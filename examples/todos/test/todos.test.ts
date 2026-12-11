@@ -1,6 +1,7 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { KeyValueStore } from "effect/persistence"
+import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { render } from "sigil/dom"
 import { History, Route, Router, RouterView } from "sigil/router"
@@ -51,6 +52,7 @@ it.live("adds, completes and filters todos through the URL", () =>
     Effect.provide([
       Todos.layer.pipe(Layer.provideMerge(KeyValueStore.layerMemory)),
       History.layerMemory("/"),
+      Reactivity.layer,
     ]),
   ),
 )

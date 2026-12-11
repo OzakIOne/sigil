@@ -6,6 +6,7 @@ import {
   Schema,
   type Scope,
 } from "effect"
+import type { Reactivity } from "effect/reactivity"
 import type { Accessor } from "../signal/core.ts"
 import type {
   Child,
@@ -98,6 +99,17 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
       readonly deps: Deps
     },
   ) => Effect.Effect<Data, E | Redirect | NotFound, R>
+  /**
+   * The reactivity keys the loader reads, as in Effect's `Reactivity`.
+   * Invalidating one (`Reactivity.invalidate`, `Reactivity.mutation`) reloads
+   * the loader: a shown match gets its new data in place, any other cached
+   * result is dropped so the next visit loads it. Prefer string keys
+   * (`[\`note:${params.id}\`]`): a record key also matches every id of its name.
+   */
+  readonly reactivityKeys?: (args: {
+    readonly params: Params
+    readonly deps: Deps
+  }) => Reactivity.KeysInput
   /** Shown when the loader takes longer than `pendingMs`. Inherited from the parent. */
   readonly pendingComponent?: Component
   /**

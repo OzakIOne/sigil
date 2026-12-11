@@ -101,6 +101,7 @@ const App = Layer.effectDiscard(
     }), // requires Notes (the loader) and a History
   ),
   Layer.provide([History.layerBrowser, Notes.layer]),
+  Layer.provide(Reactivity.layer), // the router and Notes share it
 )
 Layer.launch(App).pipe(Effect.runFork)
 ```
@@ -109,10 +110,13 @@ Layer.launch(App).pipe(Effect.runFork)
 
 `path`, `params` and `search` (Schema fields; a search field with a default is left out of URLs), `loaderDeps`,
 `beforeLoad` (redirect with `Route.redirect(href)`, `Route.notFound()`, or return route context), `loader`,
+`reactivityKeys` (`({ params, deps }) => ["note:1"]`: invalidating a key with Effect's `Reactivity` reloads
+that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gives live queries),
 `pendingComponent`, `errorComponent`, `notFoundComponent`, `meta` (`title`, `breadcrumb`),
 `staleTime`, `preloadStaleTime`, `gcTime`, `pendingMs`, `pendingMinMs`. The router (`yield* Router`) has
 `location`, `matches`, `pending`, `meta`, `preload`; the Effects `navigate`, `invalidate`, `back` and
-`settled`. Loader results are kept in a `Cache` keyed by match id.
+`settled`. Loader results are kept in a `Cache` keyed by match id. `Router.make` needs a `Reactivity`
+(`Reactivity.layer` from `effect/reactivity`), shared with the services whose writes invalidate keys.
 
 ## Errors and their fix
 

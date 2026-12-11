@@ -1,5 +1,6 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
+import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { h, render } from "sigil/dom"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
@@ -59,7 +60,7 @@ const app = (url: string, user?: string) =>
     )
     yield* router.settled
     return { container, history: yield* History, router }
-  }).pipe(Effect.provide(History.layerMemory(url)))
+  }).pipe(Effect.provide([History.layerMemory(url), Reactivity.layer]))
 
 it.live("nested routes render inside their layout's Outlet", () =>
   Effect.gen(function* () {

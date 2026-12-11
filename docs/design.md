@@ -278,9 +278,10 @@ Ordered by value for the effort. Numbers refer to the ranked ideas in
 
 1. **Split `watch` into compute + apply and forbid writes inside computations** (S; Solid). `resource`
    currently writes its result signal from inside a watcher, which re-enters the flush.
-2. **Reactivity-key invalidation** (S; Effect `Reactivity`): loaders declare keys, `action`s declare what they
-   invalidate, instead of `router.invalidate()` dropping everything. Use string keys (`"note:3"`): record
-   keys over-invalidate in effect 4.2.0.
+2. ~~**Reactivity-key invalidation**~~ (done): a route's `reactivityKeys` registers its loader with Effect's
+   `Reactivity`; invalidating a key refreshes a shown match in place and drops a hidden one from the cache.
+   Writes use `Reactivity.mutation`. Use string keys (`"note:3"`): record keys over-invalidate in effect
+   4.2.0.
 3. **A keyed `query`** shared by loaders and components (M; solid-router `query`, Effect UI `Query`), on the
    router's cache and lifetimes, with `AsyncResult` entries.
 4. **Async computeds as fibers**: `computed.effect(() => Api.user(id()))` (M; Atom `makeEffect`).

@@ -38,6 +38,7 @@ export const indexRoute = Route.make(rootRoute, {
 export const notesRoute = Route.make(rootRoute, {
   path: "notes",
   loader: () => Notes.use((notes) => notes.list("")),
+  reactivityKeys: () => ["notes"],
   meta: () => ({ breadcrumb: "Notes", title: "Notes" }),
 })
 
@@ -67,6 +68,7 @@ export const searchRoute = Route.make(rootRoute, {
   },
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: ({ deps }) => Notes.use((notes) => notes.list(deps.q)),
+  reactivityKeys: () => ["notes"],
   staleTime: 10_000,
   meta: () => ({ breadcrumb: "Search", title: "Search" }),
 })

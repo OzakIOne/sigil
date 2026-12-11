@@ -19,6 +19,7 @@ import {
 import { makeRuntime } from "../render/scoped.ts"
 import type { Runtime } from "../signal/services.ts"
 import * as FindMyWay from "effect/http/FindMyWay"
+import { Reactivity } from "effect/reactivity"
 import { batch, type Accessor, type Signal, signal } from "../signal/core.ts"
 import { History, type HistoryAction, type Location } from "./history.ts"
 import {
@@ -40,7 +41,8 @@ import {
  * `Router.make` runs in, with its services, so closing that Scope stops them
  * all, and `TestClock`, loggers and tracers apply. A navigation is traced as
  * `sigil.navigate`, with a `sigil.beforeLoad` and a `sigil.loader` span per
- * route.
+ * route. A loader with `reactivityKeys` reloads when one of its keys is
+ * invalidated through the `Reactivity` service.
  */
 
 export interface Defaults {
@@ -132,7 +134,11 @@ export interface RouterShape {
   /** Schedules an intent preload after `preloadDelay`; `cancelPreload` drops it. */
   readonly preload: (href: string) => void
   readonly cancelPreload: (href: string) => void
-  /** Drops every cached loader result and reloads the current matches. */
+  /**
+   * Drops every cached loader result and reruns the current navigation,
+   * beforeLoad included. To reload only what a write changed, give loaders
+   * `reactivityKeys` and invalidate those keys.
+   */
   readonly invalidate: Effect.Effect<void>
   readonly back: Effect.Effect<void>
   readonly meta: Accessor<ReadonlyArray<RouteMeta>>
@@ -245,9 +251,16 @@ const settle = (
       : Effect.fail(redirect)
   })
 
+/** A loader with reactivity keys: the load its key reruns, and how to stop listening. */
+interface Watched {
+  key: LoadKey
+  readonly cancel: () => void
+}
+
 /**
  * The router of an app. Requires the services of every page and loader, so a
- * missing one is a type error where the app is assembled, and a `History`.
+ * missing one is a type error where the app is assembled, a `History`, and
+ * the `Reactivity` that loaders' keys are invalidated through.
  * Its fibers belong to the Scope: closing it interrupts and awaits them.
  */
 const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
@@ -255,10 +268,14 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
 ): Effect.Effect<
   RouterShape,
   never,
-  Exclude<PagesServices<Pages>, Scope.Scope | Router> | History | Scope.Scope
+  | Exclude<PagesServices<Pages>, Scope.Scope | Router>
+  | History
+  | Reactivity.Reactivity
+  | Scope.Scope
 > =>
   Effect.gen(function* () {
     const history = yield* History
+    const reactivity = yield* Reactivity.Reactivity
     const pages = new Map(
       options.pages.map((page) => [page.route, page.component]),
     )
@@ -270,6 +287,15 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     const runNavigation = yield* FiberHandle.makeRuntime<R, unknown, void>()
     const preloads = yield* FiberMap.make<string>()
     const runPreload = yield* FiberMap.runtime(preloads)<R>()
+    const reloads = yield* FiberMap.make<string>()
+    const runReload = yield* FiberMap.runtime(reloads)<R>()
+    const watched = new Map<string, Watched>()
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const entry of watched.values()) entry.cancel()
+        watched.clear()
+      }),
+    )
     const matcher = FindMyWay.make<AnyRoute>({
       ignoreTrailingSlash: true,
       caseSensitive: true,
@@ -406,6 +432,11 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
             }),
           ),
         )
+        const keys = route.options.reactivityKeys?.({
+          params: args.params,
+          deps: args.deps,
+        })
+        if (keys !== undefined) listen(key, keys)
         const cached = yield* Cache.getSuccess(cache, key)
         if (Option.isNone(cached)) {
           // A superseded navigation stops its load, unless a preload still waits for it.
@@ -427,6 +458,59 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
               : Effect.map(Cache.refresh(cache, key), (entry) => entry.data),
         }
       })
+
+    /** Reloads one loader whose keys were invalidated; a newer invalidation of the same match interrupts it. */
+    const reload = Effect.fnUntraced(function* (id: string) {
+      const entry = watched.get(id)
+      if (entry === undefined) return
+      const key = new LoadKey(id, entry.key.route, false, entry.key.load)
+      const match = matches.peek().find((match) => match.id === id)
+      // Not shown: drop the result, so the next visit loads it again.
+      if (match === undefined) return yield* Cache.invalidate(cache, key)
+      const exit = yield* Effect.exit(Cache.refresh(cache, key))
+      if (Exit.isSuccess(exit)) {
+        batch(() => {
+          match.data.set(exit.value.data)
+          match.cause.set(undefined)
+          match.status.set("success")
+        })
+        return
+      }
+      const redirect = redirectOf(exit.cause)
+      if (redirect !== undefined) {
+        if (redirect.replace) history.replace(redirect.href)
+        else history.push(redirect.href)
+        return
+      }
+      batch(() => {
+        match.cause.set(exit.cause)
+        match.status.set(isNotFound(exit.cause) ? "notFound" : "error")
+      })
+    })
+
+    /** Listens to a loader's keys, once per match id; the latest load is the one a key reruns. */
+    const listen = (key: LoadKey, keys: Reactivity.KeysInput) => {
+      const entry = watched.get(key.id)
+      if (entry !== undefined) {
+        entry.key = key
+        return
+      }
+      watched.set(key.id, {
+        key,
+        cancel: reactivity.registerUnsafe(keys, () =>
+          runReload(key.id, reload(key.id)),
+        ),
+      })
+    }
+
+    /** Stops listening for matches that are neither shown nor cached any more. */
+    const forget = Effect.fnUntraced(function* (shown: ReadonlyArray<string>) {
+      for (const [id, entry] of watched) {
+        if (shown.includes(id) || (yield* Cache.has(cache, entry.key))) continue
+        entry.cancel()
+        watched.delete(id)
+      }
+    })
 
     /** beforeLoad down the branch; returns each route's accumulated context. */
     const runBeforeLoads = Effect.fnUntraced(function* (
@@ -585,6 +669,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         outcomes,
         resolved.notFound,
       )
+      yield* forget(ids)
 
       for (let i = 0; i < next.length; i++) {
         const outcome = outcomes[i]!
@@ -745,7 +830,10 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
   }) as Effect.Effect<
     RouterShape,
     never,
-    Exclude<PagesServices<Pages>, Scope.Scope | Router> | History | Scope.Scope
+    | Exclude<PagesServices<Pages>, Scope.Scope | Router>
+    | History
+    | Reactivity.Reactivity
+    | Scope.Scope
   >
 
 /**

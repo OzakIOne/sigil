@@ -8,6 +8,7 @@ import {
   Schema,
   Scope,
 } from "effect"
+import { Reactivity } from "effect/reactivity"
 import { TestClock } from "effect/testing"
 import { it } from "@effect/vitest"
 import { afterEach, describe, expect } from "vitest"
@@ -115,7 +116,10 @@ const setup = (url: string, user?: string) => {
         Effect.provideService(Router, router),
       )
       return { router, history: yield* History }
-    }).pipe(Effect.provide(History.layerMemory(url)), Scope.provide(scope)),
+    }).pipe(
+      Effect.provide([History.layerMemory(url), Reactivity.layer]),
+      Scope.provide(scope),
+    ),
   )
   cleanups.push(() => Effect.runSync(Scope.close(scope, Exit.void)))
   return { router, history, container, settled: router.settled }
@@ -309,7 +313,10 @@ describe("router lifetime, errors, links and traces", () => {
         root,
         pages: [Route.page(slow, () => "slow")],
         defaults: { preloadDelay: 0 },
-      }).pipe(Effect.provide(History.layerMemory("/")), Scope.provide(scope))
+      }).pipe(
+        Effect.provide([History.layerMemory("/"), Reactivity.layer]),
+        Scope.provide(scope),
+      )
       router.preload("/slow")
       yield* started.await
       yield* Scope.close(scope, Exit.void)
@@ -331,7 +338,7 @@ describe("router lifetime, errors, links and traces", () => {
         root,
         pages: [Route.page(item, () => "item")],
         defaults: { preloadDelay: 50 },
-      }).pipe(Effect.provide(History.layerMemory("/")))
+      }).pipe(Effect.provide([History.layerMemory("/"), Reactivity.layer]))
       yield* router.settled
       router.preload("/item")
       yield* TestClock.adjust(49)
@@ -378,7 +385,7 @@ describe("router lifetime, errors, links and traces", () => {
           )
           return router
         }).pipe(
-          Effect.provide(History.layerMemory("/failing")),
+          Effect.provide([History.layerMemory("/failing"), Reactivity.layer]),
           Scope.provide(scope),
         )
         yield* router.settled
@@ -421,7 +428,10 @@ describe("router lifetime, errors, links and traces", () => {
           Effect.provideService(Router, router),
         )
         return router
-      }).pipe(Effect.provide(History.layerMemory(href)), Scope.provide(scope))
+      }).pipe(
+        Effect.provide([History.layerMemory(href), Reactivity.layer]),
+        Scope.provide(scope),
+      )
       yield* router.settled
       expect(container.textContent).toBe(
         "2026-12-11T00:00:00.000Z 2026-12-12T00:00:00.000Z",
@@ -453,7 +463,7 @@ describe("router lifetime, errors, links and traces", () => {
           root,
           pages: [Route.page(traced, () => "traced")],
         }).pipe(
-          Effect.provide(History.layerMemory("/traced")),
+          Effect.provide([History.layerMemory("/traced"), Reactivity.layer]),
           Scope.provide(scope),
         )
         yield* router.settled
@@ -503,7 +513,7 @@ describe("router lifetime, errors, links and traces", () => {
               pages: [Route.page(index, () => "index")],
             })
             yield* router.settled
-          }).pipe(Effect.provide(History.layerBrowser)),
+          }).pipe(Effect.provide([History.layerBrowser, Reactivity.layer])),
         ).pipe(
           Effect.ensuring(
             Effect.sync(() => {

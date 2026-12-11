@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect"
+import { Reactivity } from "effect/reactivity"
 import { render } from "sigil/dom"
 import { History, Router, RouterView } from "sigil/router"
 import { Notes } from "./Notes.ts"
@@ -15,6 +16,8 @@ const App = Layer.effectDiscard(
 ).pipe(
   Layer.provide(Router.layer({ root: rootRoute, pages })),
   Layer.provide([History.layerBrowser, Notes.layer, Session.layer]),
+  // One Reactivity for the router and Notes: a write reloads the loaders that read its keys.
+  Layer.provide(Reactivity.layer),
 )
 
 Layer.launch(App).pipe(Effect.runFork)

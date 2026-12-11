@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect"
+import { Reactivity } from "effect/reactivity"
 import { h, render } from "sigil/dom"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 
@@ -14,7 +15,7 @@ Layer.effectDiscard(render(RouterView(), document.body)).pipe(
       ],
     }),
   ),
-  Layer.provide(History.layerBrowser),
+  Layer.provide([History.layerBrowser, Reactivity.layer]),
   Layer.launch,
   Effect.runFork,
 )

@@ -1,5 +1,6 @@
 import { it } from "@effect/vitest"
 import { Effect, Exit, Logger, Scope } from "effect"
+import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { component, h, render } from "sigil/dom"
 import { History, Route, Router, RouterView } from "sigil/router"
@@ -48,7 +49,10 @@ it.live("a page whose body dies renders its route's errorComponent", () =>
     const router = yield* Router.make({
       root,
       pages: [Route.page(index, () => Effect.die("page broke"))],
-    }).pipe(Effect.provide(History.layerMemory("/")), Scope.provide(scope))
+    }).pipe(
+      Effect.provide([History.layerMemory("/"), Reactivity.layer]),
+      Scope.provide(scope),
+    )
     yield* render(RouterView(), container).pipe(
       Effect.provideService(Router, router),
       Scope.provide(scope),

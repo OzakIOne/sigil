@@ -53,8 +53,9 @@ whose default export is the page on first use.
 ## Running it
 
 `Router` is a service. `Router.layer({ root, pages })` (or the scoped Effect `Router.make`) requires the
-services of every page and every loader, and a `History`: `History.layerBrowser` in an app (it removes its
-`popstate` listener when its Scope closes), `History.layerMemory(url)` in tests and on the server. A missing
+services of every page and every loader, a `History`: `History.layerBrowser` in an app (it removes its
+`popstate` listener when its Scope closes), `History.layerMemory(url)` in tests and on the server, and
+Effect's `Reactivity` (`Reactivity.layer` from `effect/reactivity`). A missing
 service is a type error where the app is assembled. A route that loads data must have a page, at it or below
 it, or `Router.make` fails: its loader's services would go unchecked. `RouterView()` needs `Router`; pages and
 components read it with `yield* Router`, whose `navigate`, `invalidate` and `back` are Effects.
@@ -89,6 +90,16 @@ expect(postRoute.href({ params: { id: 7 }, search: { page: 1 } })).toBe(
   "/posts/7",
 )
 ```
+
+## Reactivity keys
+
+A route's `reactivityKeys: ({ params, deps }) => [\`note:${params.id}\`]`names what its loader reads.
+Invalidating one of those keys through the same`Reactivity` service (`Reactivity.invalidate(keys)`, or a
+write wrapped in `Reactivity.mutation(keys)`) reloads only that loader: a shown match gets its new data in
+place, without a remount, and a cached match that is not shown loads again on its next visit. A server-sent
+event that carries keys, piped into `Reactivity.invalidate`, makes the page a live query. Prefer string keys:
+a record key also matches every id of its name. `router.invalidate` drops everything and reruns the whole
+navigation.
 
 Defaults (intent preload after 50 ms, `pendingMs` 1000, `staleTime` 0, …) are in
 [design.md](../design.md#defaults).

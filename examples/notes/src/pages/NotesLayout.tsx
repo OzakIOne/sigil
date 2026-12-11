@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { For } from "sigil/dom"
-import { Link, Outlet, type Route, Router } from "sigil/router"
+import { Link, Outlet, type Route } from "sigil/router"
 import { action } from "sigil/signal"
 import { Notes } from "../Notes.ts"
 import { noteRoute, notesRoute } from "../routes.tsx"
@@ -9,11 +9,9 @@ import { styles } from "../styles.ts"
 export default Effect.fnUntraced(function* (
   notes: Route.MatchHandle<typeof notesRoute>,
 ) {
-  const router = yield* Router
+  // Notes.create invalidates the "notes" key: the list reloads in place.
   const create = yield* action((title: string) =>
-    Notes.use((service) => service.create(title)).pipe(
-      Effect.tap(() => router.invalidate),
-    ),
+    Notes.use((service) => service.create(title)),
   )
   return (
     <div class={styles.split}>

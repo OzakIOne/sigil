@@ -5,6 +5,7 @@
  * router.react.ts and router.solid.tsx. `bench.loads` counts data fetches.
  */
 import { Effect, Layer, Schema } from "effect"
+import { Reactivity } from "effect/reactivity"
 import { h, render } from "sigil/dom"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 
@@ -59,7 +60,7 @@ Layer.effectDiscard(render(RouterView(), document.getElementById("app")!)).pipe(
       ],
     }),
   ),
-  Layer.provide(History.layerBrowser),
+  Layer.provide([History.layerBrowser, Reactivity.layer]),
   Layer.launch,
   Effect.runFork,
 )

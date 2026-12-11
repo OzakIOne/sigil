@@ -1,4 +1,5 @@
 import { Context, Effect, Schema, type Scope } from "effect"
+import { Reactivity } from "effect/reactivity"
 import { describe, expect, it } from "vitest"
 import { component, h, render, renderUnsafe } from "sigil/dom"
 import { History, Link, Route, Router, RouterView } from "sigil/router"
@@ -60,7 +61,7 @@ describe("mistakes", () => {
     })
     const needs: Equals<
       Needs<typeof program>,
-      Notes | History | Scope.Scope
+      Notes | History | Reactivity.Reactivity | Scope.Scope
     > = true
     void needs
   })
@@ -75,7 +76,7 @@ describe("mistakes", () => {
       Effect.runSync(
         Effect.scoped(
           Router.make({ root, pages: [] }).pipe(
-            Effect.provide(History.layerMemory("/")),
+            Effect.provide([History.layerMemory("/"), Reactivity.layer]),
           ),
         ),
       ),

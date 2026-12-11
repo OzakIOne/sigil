@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Ref, Schema } from "effect"
+import { Reactivity } from "effect/reactivity"
 
 export class Note extends Schema.Class<Note>("Note")({
   id: Schema.Number,
@@ -13,7 +14,11 @@ export class NoteNotFound extends Schema.TaggedError<NoteNotFound>()(
   },
 ) {}
 
-/** A fake backend with latency, so pending UI, preloading and cancellation are visible. */
+/**
+ * A fake backend with latency, so pending UI, preloading and cancellation are
+ * visible. A write invalidates the `"notes"` reactivity key, which reloads
+ * every loader that lists notes.
+ */
 export class Notes extends Context.Service<
   Notes,
   {
@@ -42,6 +47,7 @@ export class Notes extends Context.Service<
           body: "beforeLoad is middleware, loaders are handlers.",
         }),
       ])
+      const reactivity = yield* Reactivity.Reactivity
       const latency = (ms: number) => Effect.sleep(ms)
       return Notes.of({
         list: Effect.fn("Notes.list")(function* (query: string) {
@@ -57,13 +63,16 @@ export class Notes extends Context.Service<
           if (note === undefined) return yield* new NoteNotFound({ id })
           return note
         }),
-        create: Effect.fn("Notes.create")(function* (title: string) {
-          yield* latency(300)
-          const notes = yield* Ref.get(store)
-          const note = new Note({ id: notes.length + 1, title, body: "" })
-          yield* Ref.set(store, [...notes, note])
-          return note
-        }),
+        create: Effect.fn("Notes.create")(
+          function* (title: string) {
+            yield* latency(300)
+            const notes = yield* Ref.get(store)
+            const note = new Note({ id: notes.length + 1, title, body: "" })
+            yield* Ref.set(store, [...notes, note])
+            return note
+          },
+          (effect) => reactivity.mutation(["notes"], effect),
+        ),
       })
     }),
   )
