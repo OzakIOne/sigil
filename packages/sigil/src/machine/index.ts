@@ -5,4 +5,9 @@ export {
   makeElements,
   type Tagged,
 } from "./machine.ts"
-export { type UseMachineOptions, useMachine } from "./signal.ts"
+export {
+  type MachineHandle,
+  type UseMachineOptions,
+  useMachine,
+} from "./signal.ts"
+export type { KeyOf, Projected } from "./project.ts"

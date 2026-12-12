@@ -512,6 +512,9 @@ export const For = <T, V extends Child<unknown>>(props: {
 
     watch(() => {
       const items = props.each()
+      // Read the length tracked: a projection's array keeps its identity and
+      // signals a new length or order through it.
+      void items.length
       untrack(() =>
         withHost(host, () => {
           const parent = host.parent(start)!

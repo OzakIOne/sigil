@@ -1,4 +1,4 @@
-import { Context, Effect, type Scope } from "effect"
+import { Context, Effect, Equal, type Scope } from "effect"
 import {
   combineInspectors,
   Machine as EffectMachine,
@@ -7,7 +7,8 @@ import {
   type MachineType,
 } from "effect-machine"
 import { EventLog, note } from "../log/log.ts"
-import { signal } from "../signal/core.ts"
+import { type Accessor, computed, signal } from "../signal/core.ts"
+import { defaultKey, type KeyOf, project, type Projected } from "./project.ts"
 import { Elements, type Handle, makeElements, type Tagged } from "./machine.ts"
 
 /** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
@@ -23,6 +24,35 @@ type AnyMachine<S extends Tagged, E extends Tagged, R, I> = MachineType<
   any
 >
 /* eslint-enable typescript/no-explicit-any */
+
+/**
+ * sigil's handle: the renderer-neutral `Handle`, plus fine-grained readers of
+ * the actor's state. The actor is the only writer; these only read.
+ */
+export interface MachineHandle<
+  S extends Tagged,
+  E extends Tagged,
+> extends Handle<S, E> {
+  /**
+   * `f` of the state, as an accessor that notifies only when its value
+   * changes (`Equal.equals` by default: structurally equal data is equal).
+   * For a few values: a count, a flag, a title.
+   */
+  readonly select: <A>(
+    f: (state: S) => A,
+    equals?: (a: A, b: A) => boolean,
+  ) => Accessor<A>
+  /**
+   * `f` of the state (the whole state by default) as a projection: a
+   * read-only tree whose every property read subscribes to that property
+   * alone, arrays matched by `key` (an item's `id`, else its index). For
+   * large state: a transition that changes one row writes one row.
+   */
+  readonly project: <A = S>(
+    f?: (state: S) => A,
+    options?: { readonly key?: KeyOf },
+  ) => Accessor<Projected<A>>
+}
 
 export interface UseMachineOptions<I, P = never> {
   /** The machine's input, when its `initial` takes one. */
@@ -54,7 +84,11 @@ export const useMachine = <
 >(
   machine: AnyMachine<S, E, R, I>,
   options: UseMachineOptions<I, P> = {},
-): Effect.Effect<Handle<S, E>, never, Exclude<R, Elements | P> | Scope.Scope> =>
+): Effect.Effect<
+  MachineHandle<S, E>,
+  never,
+  Exclude<R, Elements | P> | Scope.Scope
+> =>
   Effect.gen(function* () {
     const elements = makeElements(options.name ?? "machine", options.id)
     // With an event log, the actor's transitions are recorded through an inspector.
@@ -92,18 +126,34 @@ export const useMachine = <
     )
     yield* actor.start
     const state = signal(actor.client.getSnapshot())
-    const unsubscribe = actor.client.subscribe((next) => state.set(next))
+    const projections = new Set<(next: S) => void>()
+    const unsubscribe = actor.client.subscribe((next) => {
+      state.set(next)
+      for (const reconcile of projections) reconcile(next)
+    })
     yield* Effect.addFinalizer(() => Effect.sync(unsubscribe))
     return {
-      state,
+      state: () => state(),
+      select: <A>(
+        f: (state: S) => A,
+        equals: (a: A, b: A) => boolean = Equal.equals,
+      ) => computed(() => f(state()), { equals }),
+      project: <A = S>(
+        f: (state: S) => A = (s) => s as unknown as A,
+        options: { readonly key?: KeyOf } = {},
+      ) => {
+        const projection = project(f(state.peek()), options.key ?? defaultKey)
+        projections.add((next) => projection.reconcile(f(next)))
+        return projection.value
+      },
       send: actor.client.send,
       matches: (...tags: ReadonlyArray<S["_tag"]>) =>
         tags.includes(state()._tag as S["_tag"]),
       actor,
       elements,
-    } satisfies Handle<S, E>
+    } satisfies MachineHandle<S, E>
   }) as Effect.Effect<
-    Handle<S, E>,
+    MachineHandle<S, E>,
     never,
     Exclude<R, Elements | P> | Scope.Scope
   >
