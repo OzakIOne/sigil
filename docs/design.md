@@ -93,7 +93,7 @@ No compiler: `{count}` or `{() => count() + 1}` is reactive, `{count()}` is read
 
 ### Services in the type
 
-A view is `View<Tag, R>`. `R` is the union of the services its components yield: a component whose body is
+A view is `View<Tag, E, R>`, in `Effect<A, E, R>` order. `R` is the union of the services its components yield: a component whose body is
 an Effect adds its own `R` and `Scope`, and `h`, `For` and `Show` collect the `R` of their children
 (`ServicesOf`). `render`, `mount`, `renderTree` and `renderToString` are Effects that require `R`, so a missing
 service fails to compile where the app is assembled, not when the view is built. The `Unsafe` forms run

@@ -132,7 +132,7 @@ const MatchAt = (router: RouterShape, depth: number): ServiceFreeChild => {
 }
 
 /** Renders the child match of the route that renders it. */
-export const Outlet: () => View<string, Scope.Scope> = component(
+export const Outlet: () => View<string, never, Scope.Scope> = component(
   function Outlet(): ServiceFreeChild {
     return MatchAt(
       routerFor("Outlet"),
@@ -147,7 +147,7 @@ export const Outlet: () => View<string, Scope.Scope> = component(
  * document title in sync. It needs `Router`, so a missing one is a type error
  * at `render`.
  */
-export const RouterView = (): View<string, Router> =>
+export const RouterView = (): View<string, never, Router> =>
   view(() => {
     const router = Context.getUnsafe(currentContext("RouterView"), Router)
     return withRuntime(
@@ -222,9 +222,9 @@ const isActive = (
  */
 export const Link: <T extends AnyTypedRoute>(
   props: LinkProps<T>,
-) => View<"a", Scope.Scope> = component(function Link<T extends AnyTypedRoute>(
-  props: LinkProps<T>,
-): View<"a", Scope.Scope> {
+) => View<"a", never, Scope.Scope> = component(function Link<
+  T extends AnyTypedRoute,
+>(props: LinkProps<T>): View<"a", never, Scope.Scope> {
   const router = routerFor("Link")
   const { to, params, search, hash, preload, children, ...rest } =
     props as LinkProps<T> & {

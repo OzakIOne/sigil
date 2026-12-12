@@ -1,16 +1,18 @@
 import { it } from "@effect/vitest"
-import { Data, Effect, Exit, Scope } from "effect"
+import { Context, Data, Effect, Exit, Scope } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import {
   component,
   ErrorBoundary,
   type ErrorsOf,
+  type ServicesOf,
   h,
   provideService,
   recover,
   render,
   Show,
+  type View,
 } from "sigil/dom"
 import { History, Route, Router, RouterView } from "sigil/router"
 import { signal } from "sigil/signal"
@@ -182,3 +184,37 @@ it.effect("a routed page renders its recover fallback", () =>
     yield* Scope.close(scope, Exit.void)
   }),
 )
+
+class Titles extends Context.Service<
+  Titles,
+  { readonly title: Effect.Effect<string, NoteMissing> }
+>()("test/Titles") {}
+
+it("View<T, E, R> is in Effect<A, E, R>'s order: errors, then services", () => {
+  const Title = component(() =>
+    Effect.gen(function* () {
+      return h.h1(yield* (yield* Titles).title)
+    }),
+  )
+  const order: Equals<
+    ReturnType<typeof Title>,
+    View<"h1", NoteMissing, Titles | Scope.Scope>
+  > = true
+  expect(order).toBe(true)
+  const errors: Equals<
+    ErrorsOf<View<"h1", NoteMissing, Titles>>,
+    NoteMissing
+  > = true
+  const services: Equals<
+    ServicesOf<View<"h1", NoteMissing, Titles>>,
+    Titles
+  > = true
+  expect([errors, services]).toEqual([true, true])
+})
+
+/** Type checks only: never called. */
+export const slots = (el: HTMLElement) => [
+  // @ts-expect-error: the second slot is the errors, which render refuses
+  render(null as unknown as View<"h1", NoteMissing, never>, el),
+  render(null as unknown as View<"h1", never, Titles>, el),
+]

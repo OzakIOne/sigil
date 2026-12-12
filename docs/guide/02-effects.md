@@ -2,7 +2,7 @@
 
 The signal graph is synchronous. Everything async is an Effect, tied to the component that started it and
 interrupted when it is removed. A component's body may itself be an Effect: it reads services with `yield*`,
-and those services become part of the view's type, `View<Tag, R, E>`. `render` requires them, so a missing
+and those services become part of the view's type, `View<Tag, E, R>`. `render` requires them, so a missing
 service is a type error, not a runtime one. Its typed errors become the view's `E`, and `render` takes only
 views whose `E` is `never`: a failure nothing handles is a type error too (see `recover` below).
 

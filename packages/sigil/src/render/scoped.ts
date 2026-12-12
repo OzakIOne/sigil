@@ -205,20 +205,20 @@ export const provideService: {
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
   ): <T extends string, R, E>(
-    self: View<T, R, E>,
-  ) => View<T, Exclude<R, I> | Scope.Scope, E>
+    self: View<T, E, R>,
+  ) => View<T, E, Exclude<R, I> | Scope.Scope>
   <T extends string, R, E, I, S>(
-    self: View<T, R, E>,
+    self: View<T, E, R>,
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
-  ): View<T, Exclude<R, I> | Scope.Scope, E>
+  ): View<T, E, Exclude<R, I> | Scope.Scope>
 } = dual(
   3,
   <T extends string, R, E, I, S>(
-    self: View<T, R, E>,
+    self: View<T, E, R>,
     tag: Context.Key<I, S>,
     service: S,
-  ): View<T, Exclude<R, I> | Scope.Scope, E> =>
+  ): View<T, E, Exclude<R, I> | Scope.Scope> =>
     view(() =>
       withRuntime(
         (runtime) =>
@@ -240,18 +240,18 @@ export const recover: {
   <E, F extends Child<unknown>>(
     fallback: (error: E) => F,
   ): <T extends string, R>(
-    self: View<T, R, E>,
-  ) => View<T | TagOf<F>, R | ServicesOf<F>, ErrorsOf<F>>
+    self: View<T, E, R>,
+  ) => View<T | TagOf<F>, ErrorsOf<F>, R | ServicesOf<F>>
   <T extends string, R, E, F extends Child<unknown>>(
-    self: View<T, R, E>,
+    self: View<T, E, R>,
     fallback: (error: E) => F,
-  ): View<T | TagOf<F>, R | ServicesOf<F>, ErrorsOf<F>>
+  ): View<T | TagOf<F>, ErrorsOf<F>, R | ServicesOf<F>>
 } = dual(
   2,
   <T extends string, R, E, F extends Child<unknown>>(
-    self: View<T, R, E>,
+    self: View<T, E, R>,
     fallback: (error: E) => F,
-  ): View<T | TagOf<F>, R | ServicesOf<F>, ErrorsOf<F>> =>
+  ): View<T | TagOf<F>, ErrorsOf<F>, R | ServicesOf<F>> =>
     view(() => {
       const failed = signal<{ readonly error: E } | undefined>(undefined)
       let building = false

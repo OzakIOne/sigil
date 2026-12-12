@@ -80,18 +80,19 @@ const ViewTypeId: unique symbol = Symbol.for("sigil/View")
 
 /**
  * A lazily built piece of UI. `T` is the tag of its root element, which lets
- * a view API type children: a list accepts only `View<"li">`. `R` is the
- * Effect services its components need: `render` requires them, so a missing
- * service is a type error. `E` is the typed errors its component bodies can
- * fail with: renderers take only views whose `E` is `never`, so a failure
- * nothing handles is a type error too (`recover` handles them). Views built
+ * a view API type children: a list accepts only `View<"li">`. `E` and `R`
+ * are in `Effect<A, E, R>`'s order. `E` is the typed errors its component
+ * bodies can fail with: renderers take only views whose `E` is `never`, so a
+ * failure nothing handles is a type error (`recover` handles them). `R` is
+ * the Effect services its components need: `render` requires them, so a
+ * missing service is a type error too. Views built
  * by fragments, components without a declared tag and regions are
  * `View<string>`.
  */
 export interface View<
   out T extends string = string,
-  out R = never,
   out E = never,
+  out R = never,
 > {
   readonly [ViewTypeId]: {
     readonly tag: T
@@ -116,7 +117,7 @@ export type Content<V> =
  * take; builders take `Child<unknown>` and collect them (`ErrorsOf`).
  */
 export type Child<E = never> = Content<
-  View<string, unknown, E> | string | number | true
+  View<string, E, unknown> | string | number | true
 >
 
 /** Children restricted to views whose root element is one of `T`. */
@@ -128,7 +129,7 @@ export type Only<T extends string> = Content<View<T, unknown, unknown>>
  * children, route fallbacks and islands are this.
  */
 export type ServiceFreeChild = Content<
-  View<string, Scope.Scope> | string | number | true
+  View<string, never, Scope.Scope> | string | number | true
 >
 
 /**
@@ -141,7 +142,7 @@ export type ServicesOf<
   Depth extends ReadonlyArray<0> = [],
 > = Depth["length"] extends 8
   ? never
-  : C extends View<string, infer R, unknown>
+  : C extends View<string, unknown, infer R>
     ? R
     : C extends () => infer X
       ? ServicesOf<X, [...Depth, 0]>
@@ -162,7 +163,7 @@ export type ErrorsOf<
     // no error: its own error is already reported, not a second one here.
     0 extends 1 & C
     ? never
-    : C extends View<string, unknown, infer E>
+    : C extends View<string, infer E, unknown>
       ? E
       : C extends () => infer X
         ? ErrorsOf<X, [...Depth, 0]>
@@ -172,7 +173,7 @@ export type ErrorsOf<
 
 export const view = <T extends string = string, R = never, E = never>(
   build: () => ReadonlyArray<HostNode>,
-): View<T, R, E> => ({ [ViewTypeId]: brand, build }) as unknown as View<T, R, E>
+): View<T, E, R> => ({ [ViewTypeId]: brand, build }) as unknown as View<T, E, R>
 
 const brand = { tag: undefined as never }
 
@@ -387,13 +388,13 @@ export function component<
   fn: (...args: Args) => Effect.Effect<V, E, R>,
 ): (
   ...args: Args
-) => View<TagOf<V>, ServicesOf<V> | R | Scope.Scope, ErrorsOf<V> | E>
+) => View<TagOf<V>, ErrorsOf<V> | E, ServicesOf<V> | R | Scope.Scope>
 export function component<
   Args extends [] | [props: unknown],
   V extends Child<unknown>,
 >(
   fn: (...args: Args) => V,
-): (...args: Args) => View<TagOf<V>, ServicesOf<V>, ErrorsOf<V>>
+): (...args: Args) => View<TagOf<V>, ErrorsOf<V>, ServicesOf<V>>
 export function component(
   fn: (...args: ReadonlyArray<unknown>) => unknown,
 ): (...args: ReadonlyArray<unknown>) => View {
@@ -483,7 +484,7 @@ export const For = <T, V extends Child<unknown>>(props: {
   readonly key?: (item: T) => unknown
   readonly fallback?: V
   readonly children: (item: T, index: number) => V
-}): View<TagOf<V>, ServicesOf<V>, ErrorsOf<V>> =>
+}): View<TagOf<V>, ErrorsOf<V>, ServicesOf<V>> =>
   view<TagOf<V>, ServicesOf<V>, ErrorsOf<V>>(() => {
     const host = currentHost()
     const start = host.createMarker("for")

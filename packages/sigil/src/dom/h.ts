@@ -142,10 +142,10 @@ export interface ElementBuilder<K extends keyof Tags> {
   <const C extends ReadonlyArray<ChildrenOf<K>>>(
     props: HProps<K>,
     ...children: C
-  ): View<K, ServicesOf<C[number]>, ErrorsOf<C[number]>>
+  ): View<K, ErrorsOf<C[number]>, ServicesOf<C[number]>>
   <const C extends ReadonlyArray<ChildrenOf<K>>>(
     ...children: C
-  ): View<K, ServicesOf<C[number]>, ErrorsOf<C[number]>>
+  ): View<K, ErrorsOf<C[number]>, ServicesOf<C[number]>>
 }
 
 export type H = { readonly [K in keyof Tags]: ElementBuilder<K> } & {
@@ -154,7 +154,7 @@ export type H = { readonly [K in keyof Tags]: ElementBuilder<K> } & {
     tag: string,
     props?: Props,
     ...children: C
-  ) => View<string, ServicesOf<C[number]>, ErrorsOf<C[number]>>
+  ) => View<string, ErrorsOf<C[number]>, ServicesOf<C[number]>>
 }
 
 const isProps = (u: unknown): u is Props =>
