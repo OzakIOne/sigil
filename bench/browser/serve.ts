@@ -1,0 +1,60 @@
+/**
+ * Builds a Vite config into `outDir`, serves it with `vite preview` on a free
+ * port and launches headless Chrome with a CDP session per page. Shared by
+ * bench/leaks.ts, bench/memory.ts and bench/kit-a11y.ts.
+ */
+// Drives Playwright, whose API is Promises.
+// @effect-diagnostics asyncFunction:skip-file
+import { chromium, type Browser } from "playwright-core"
+import { build, preview } from "vite"
+
+const flag = (name: string) =>
+  process.argv
+    .find((arg) => arg.startsWith(`--${name}=`))
+    ?.slice(name.length + 3)
+
+export const chrome =
+  flag("chrome") ?? "/etc/profiles/per-user/neolectron/bin/google-chrome"
+
+export interface Served {
+  readonly url: string
+  readonly browser: Browser
+  readonly close: () => Promise<void>
+}
+
+export const serve = async (
+  configFile: string,
+  outDir: string,
+  root?: string,
+): Promise<Served> => {
+  await build({
+    configFile,
+    ...(root === undefined ? {} : { root }),
+    logLevel: "warn",
+    build: { outDir, emptyOutDir: true },
+  })
+  const server = await preview({
+    configFile,
+    ...(root === undefined ? {} : { root }),
+    logLevel: "warn",
+    build: { outDir },
+    preview: { port: 4300, strictPort: false, host: "127.0.0.1" },
+  })
+  const url = server.resolvedUrls?.local[0]
+  if (url === undefined) throw new Error("vite preview has no local URL")
+  const browser = await chromium.launch({
+    executablePath: chrome,
+    headless: true,
+    args: ["--js-flags=--expose-gc", "--enable-precise-memory-info"],
+  })
+  return {
+    url: url.replace(/\/$/, ""),
+    browser,
+    close: async () => {
+      await browser.close()
+      await server.close()
+    },
+  }
+}
+
+export const here = (path: string) => new URL(path, import.meta.url).pathname

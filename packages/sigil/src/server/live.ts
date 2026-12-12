@@ -11,6 +11,7 @@ import {
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Reactivity } from "effect/reactivity"
+import { flatten, type KeysInput } from "../live/keys.ts"
 import { Invalidation, originHeader } from "../live/live.ts"
 
 /**
@@ -42,22 +43,6 @@ export const CapturedKeys = Context.Reference<Set<string> | undefined>(
   "sigil/server/CapturedKeys",
   { defaultValue: () => undefined },
 )
-
-type KeysInput =
-  ReadonlyArray<unknown> | Readonly<Record<string, ReadonlyArray<unknown>>>
-
-/** The keys as the strings the browser registers: names, and `name:id` for record ids. */
-const flatten = (keys: KeysInput): Array<string> => {
-  if (Array.isArray(keys)) return keys.map(String)
-  const out: Array<string> = []
-  for (const [name, ids] of Object.entries(keys) as Array<
-    [string, ReadonlyArray<unknown>]
-  >) {
-    out.push(name)
-    for (const id of ids) out.push(`${name}:${String(id)}`)
-  }
-  return out
-}
 
 const encode = Schema.encodeSync(Schema.fromJsonString(Invalidation))
 

@@ -1,4 +1,9 @@
 import { Context, Effect, Schema, type Scope } from "effect"
+import {
+  report,
+  SIGIL_NO_ROUTER,
+  SIGIL_UNCHECKED_LOADER,
+} from "sigil/diagnostics"
 import { Reactivity } from "effect/reactivity"
 import { describe, expect, it } from "vitest"
 import { component, h, render, renderUnsafe } from "sigil/dom"
@@ -80,9 +85,7 @@ describe("mistakes", () => {
           ),
         ),
       ),
-    ).toThrow(
-      'Router.make: route "/x" loads data but neither it nor a route below it has a page',
-    )
+    ).toThrow(report(SIGIL_UNCHECKED_LOADER, 'Router.make, route "/x"'))
   })
 
   it("a missing Router is a type error at render; a Link outside one names the fix", () => {
@@ -107,8 +110,6 @@ describe("mistakes", () => {
           ),
         ),
       ),
-    ).toThrow(
-      "Link needs a Router: render it inside RouterView(), or give it one with provideService(Router, router)",
-    )
+    ).toThrow(report(SIGIL_NO_ROUTER, "Link"))
   })
 })

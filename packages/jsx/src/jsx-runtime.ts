@@ -1,3 +1,4 @@
+import type { Effect } from "effect"
 import {
   type Child,
   component,
@@ -15,18 +16,28 @@ import {
  * For the same reason a JSX expression cannot carry the services its
  * components need. So JSX only accepts components that need none (Effect
  * bodies are fine): a component that reads a service is a type error in JSX.
- * Read services in the page body, which is typed, and pass values down.
+ * Read services in the page body, which is typed, and pass values down. A
+ * component whose body can fail with a typed error is refused too: wrap it in
+ * `recover` with `h`.
  */
 
-/** What JSX accepts: views that need no services. */
+/** What JSX accepts: views that need no services and cannot fail with a typed error. */
 export type JsxChild = ServiceFreeChild
 
 type Accessible<A> = A | (() => A)
 
+/**
+ * A function, an Effect, or a function returning an Effect that can neither
+ * fail nor need a service; it runs in the component's Scope.
+ */
+type EventHandler<Ev> =
+  | ((event: Ev) => void | Effect.Effect<void, never, never>)
+  | Effect.Effect<void, never, never>
+
 type EventHandlers = {
-  readonly [K in keyof GlobalEventHandlersEventMap as `on${Capitalize<K>}`]?: (
-    event: GlobalEventHandlersEventMap[K],
-  ) => void
+  readonly [
+    K in keyof GlobalEventHandlersEventMap as `on${Capitalize<K>}`
+  ]?: EventHandler<GlobalEventHandlersEventMap[K]>
 }
 
 /** Attributes accept a value or an accessor; an accessor binds the attribute fine-grained. */

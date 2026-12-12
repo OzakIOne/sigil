@@ -17,6 +17,14 @@ import {
   Schema,
   Scope,
 } from "effect"
+import {
+  SigilError,
+  SIGIL_LOADER_WATERFALL,
+  SIGIL_NAVIGATION_FAILED,
+  SIGIL_UNCHECKED_LOADER,
+} from "../diagnostics/codes.ts"
+import { diagnose } from "../diagnostics/index.ts"
+import { note, timed } from "../log/log.ts"
 import { makeRuntime } from "../render/scoped.ts"
 import type { Runtime } from "../signal/services.ts"
 import * as FindMyWay from "effect/http/FindMyWay"
@@ -63,6 +71,8 @@ export interface Defaults {
   readonly scrollRestoration: boolean
   /** Invalidations within this window reload each match once. */
   readonly reloadDelay: number
+  /** A `beforeLoad` slower than this, with loaders waiting below it, logs `SIGIL_LOADER_WATERFALL`. */
+  readonly slowBeforeLoadMs: number
 }
 
 export const defaults: Defaults = {
@@ -75,6 +85,7 @@ export const defaults: Defaults = {
   pendingMinMs: 500,
   scrollRestoration: true,
   reloadDelay: 32,
+  slowBeforeLoadMs: 100,
 }
 
 export type MatchStatus = "pending" | "success" | "error" | "notFound"
@@ -285,8 +296,9 @@ const checkPages = (
   const loads =
     route.options.loader !== undefined || route.options.beforeLoad !== undefined
   if (loads && !covered(route, pages))
-    throw new Error(
-      `Router.make: route "${route.fullPath}" loads data but neither it nor a route below it has a page, so the services of its loader are not checked. Add Route.page(route, (match) => ...) to pages`,
+    throw new SigilError(
+      SIGIL_UNCHECKED_LOADER,
+      `Router.make, route "${route.fullPath}"`,
     )
   for (const child of route.children) checkPages(child, pages)
 }
@@ -497,6 +509,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
           (
             loader({ ...args, preload }) as Effect.Effect<unknown, unknown, R>
           ).pipe(
+            (self) => timed(self, "loader", route.id, { match: id, preload }),
             Effect.withSpan("sigil.loader", {
               attributes: { route: route.id, preload },
             }),
@@ -584,11 +597,15 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       )
 
     /** Reloads one loader whose keys were invalidated; a newer invalidation of the same match interrupts it. */
-    const reload = Effect.fnUntraced(function* (id: string) {
+    const reload = Effect.fn("sigil.reload")(function* (id: string) {
       const entry = watched.get(id)
       if (entry === undefined) return
       const key = new LoadKey(id, entry.key.route, false, entry.key.load)
       const match = matches.peek().find((match) => match.id === id)
+      yield* note("reload", entry.key.route.id, {
+        match: id,
+        shown: match !== undefined,
+      })
       // Not shown: drop the result, so the next visit loads it again.
       if (match === undefined) return yield* Cache.invalidate(cache, key)
       yield* refreshMatch(
@@ -653,6 +670,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       for (const route of resolved.branch) {
         const beforeLoad = route.options.beforeLoad
         if (beforeLoad !== undefined) {
+          const startedAt = yield* Clock.currentTimeMillis
           const own = yield* (
             beforeLoad({
               params: resolved.params,
@@ -665,6 +683,14 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
               attributes: { route: route.id, preload },
             }),
           )
+          const took = (yield* Clock.currentTimeMillis) - startedAt
+          const waiting = resolved.branch
+            .slice(resolved.branch.indexOf(route))
+            .some((r) => r.options.loader !== undefined)
+          if (!preload && waiting && took > config.slowBeforeLoadMs)
+            yield* diagnose(SIGIL_LOADER_WATERFALL, {
+              where: `beforeLoad of "${route.fullPath}" took ${took} ms`,
+            })
           if (own !== undefined) context = { ...context, ...own }
         }
         contexts.push(context)
@@ -712,6 +738,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       force: boolean,
     ) {
       yield* Effect.annotateCurrentSpan("href", loc.href)
+      yield* note("navigate", "start", { href: loc.href })
       const resolved = resolve(loc)
       const previous = new Map(matches.peek().map((m) => [m.id, m]))
       const ids = resolved.branch.map((route) =>
@@ -800,6 +827,17 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         outcomes,
         resolved.notFound,
       )
+      yield* note("navigate", "commit", {
+        href: loc.href,
+        status: resolved.notFound
+          ? "notFound"
+          : (outcomes.flatMap((outcome) =>
+              outcome._tag === "Failed"
+                ? [isNotFound(outcome.cause) ? "notFound" : "error"]
+                : [],
+            )[0] ?? "success"),
+        routes: next.map((match) => match.route.id),
+      })
       yield* forget(ids)
 
       for (let i = 0; i < next.length; i++) {
@@ -832,7 +870,11 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
             if (redirect !== undefined) return Effect.succeed(redirect)
             if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause)
             return Effect.as(
-              Effect.logError("sigil navigation failed", cause),
+              diagnose(SIGIL_NAVIGATION_FAILED, {
+                where: loc.href,
+                cause,
+                level: "Error",
+              }),
               undefined,
             )
           }),

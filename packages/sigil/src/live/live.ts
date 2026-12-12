@@ -2,6 +2,7 @@ import { type Duration, Effect, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { HttpClient } from "effect/http"
 import { Reactivity } from "effect/reactivity"
+import { note } from "../log/log.ts"
 import { Router } from "../router/router.ts"
 import { events } from "../sse/sse.ts"
 
@@ -66,10 +67,19 @@ export const follow = (
     }).pipe(
       Stream.runForEach((event) =>
         event.event === "reset"
-          ? router.refresh
+          ? Effect.andThen(
+              note("invalidate", "reset", { from: "live", keys: [] }),
+              router.refresh,
+            )
           : event.event !== "invalidate" || event.data.origin === origin
             ? Effect.void
-            : reactivity.invalidate(event.data.keys),
+            : Effect.andThen(
+                note("invalidate", "live", {
+                  from: "live",
+                  keys: event.data.keys,
+                }),
+                reactivity.invalidate(event.data.keys),
+              ),
       ),
     )
   })

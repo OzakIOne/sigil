@@ -13,3 +13,12 @@
   goes to its "Retired words" table and `scripts/check-docs.mjs`.
 - Guide code blocks are copied from `docs/guide/snippets/*.test.ts` and labelled with that path; change the
   snippet test first, then copy it. `pnpm check` fails when they differ.
+
+## Proofs
+
+`forbidden/` holds code that must not compile: one mistake per file, with a first-line comment naming the
+mistake and its diagnostic code or rule (`forbidden/notes.ts` holds what they share and compiles).
+`node scripts/proofs.ts` (part of `pnpm check`) type-checks the folder once with the repo's tsc and the Effect
+language service, and fails when a file compiles, or fails with other errors than the code, message and line
+listed for it in the script. A new type-level guarantee gets a file there and an entry in the script; the root
+`tsc --noEmit` does not include the folder.

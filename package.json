@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "pnpm -F @sigil/example-notes dev",
     "build": "pnpm -r --filter './examples/*' --if-present build",
-    "check": "pnpm build && tsc --noEmit && oxlint && prettier --check . && node scripts/check-docs.mjs",
+    "check": "pnpm build && tsc --noEmit && oxlint && prettier --check . && node scripts/check-docs.mjs && node scripts/proofs.ts",
     "test": "vitest run",
     "bench": "node packages/sigil/bench/signals.ts",
     "prepare": "effect-tsgo patch --typescript --no-oxlint",
@@ -15,7 +15,11 @@
     "check:docs": "node scripts/check-docs.mjs",
     "dx": "node scripts/dx/render.ts",
     "size": "node bench/size/measure.ts",
-    "site": "node scripts/site/build.ts"
+    "site": "node scripts/site/build.ts",
+    "coverage": "vitest run --coverage",
+    "bench:leaks": "node bench/leaks.ts",
+    "bench:memory": "node bench/memory.ts",
+    "browser:kit": "node bench/kit-a11y.ts"
   },
   "devDependencies": {
     "@effect/tsgo": "0.70.0",
@@ -33,6 +37,8 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@vitest/coverage-v8": "5.1.0",
+    "axe-core": "4.14.1",
     "effect": "4.2.0",
     "effect-machine": "0.32.2",
     "happy-dom": "21.0.4",

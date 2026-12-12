@@ -292,4 +292,7 @@ Ordered by value for the effort. Numbers refer to the ranked ideas in
 8. **Navigation API + view transitions + blocking** (a blocker as a machine) (M).
 9. ~~**SSR**~~ (done: `sigil/server`, `hydrate`, live channel): run the navigation fiber on the server, dehydrate loader results with Atom's `Hydration` format
    through Schema, hydrate the same match ids (L).
-10. **Machine hierarchy + inspector + devtools/MCP**: transitions, navigations and loader spans in one log (L).
+10. ~~**Inspector + devtools/MCP**~~ (done: `sigil/log`, `sigil/devtools`): navigations, loaders, reloads, live
+    invalidations, actions, machine transitions and diagnostics in one log stamped with span ids, sent to an MCP
+    server (`list_pages`, `get_log`, `get_trace`, `get_diagnostics`). Machine hierarchy is still open (L).
+11. ~~**Outbox**~~ (done: `sigil/outbox`): writes saved in a `KeyValueStore` before they are sent, in order, with idempotency keys kept across sessions; refused ones become dead letters (Spar's `Outbox`).

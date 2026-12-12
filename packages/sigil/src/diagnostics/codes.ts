@@ -1,0 +1,143 @@
+/**
+ * Every mistake sigil reports, by code: what happened and what to do. Plain
+ * data with no imports, so `scripts/check-docs.mjs` reads it to write the
+ * errors table of `packages/sigil/AGENTS.md`. Each code is its own export, so
+ * a bundle carries only the reports it can make.
+ *
+ * `kind` says when it is reported: `types` by tsc, `run` as a thrown error or
+ * a logged failure, `warning` as a logged warning that changes nothing.
+ */
+export interface Diagnostic {
+  readonly code: string
+  readonly kind: "types" | "run" | "warning"
+  /** How the report starts, as a person or an agent sees it. */
+  readonly shows: string
+  readonly what: string
+  readonly fix: string
+}
+
+export const SIGIL_MISSING_SERVICE: Diagnostic = {
+  code: "SIGIL_MISSING_SERVICE",
+  kind: "types",
+  shows: "tsc: `Effect<…, never, Notes>` is not assignable / missing `Notes`",
+  what: "A component, page or loader yields a service that nothing provides.",
+  fix: "Provide its Layer to the Effect that calls `render` or `Router.make`.",
+}
+
+export const SIGIL_NEEDS_RENDER: Diagnostic = {
+  code: "SIGIL_NEEDS_RENDER",
+  kind: "types",
+  shows: "tsc: needs `render` (a scoped Effect) to provide",
+  what: "A view that needs services was given to an `Unsafe` renderer.",
+  fix: "Use `render` (or `renderTree`) instead of the `Unsafe` form.",
+}
+
+export const SIGIL_NO_RUNTIME: Diagnostic = {
+  code: "SIGIL_NO_RUNTIME",
+  kind: "run",
+  shows: "[SIGIL_NO_RUNTIME]",
+  what: "A component whose body is an Effect was built by `renderUnsafe` or `renderTreeUnsafe`.",
+  fix: "Render it with `render`, `renderTree` or `mount` (scoped Effects).",
+}
+
+export const SIGIL_VIEW_OUTSIDE_RENDERER: Diagnostic = {
+  code: "SIGIL_VIEW_OUTSIDE_RENDERER",
+  kind: "run",
+  shows: "[SIGIL_VIEW_OUTSIDE_RENDERER]",
+  what: "A view was built with no renderer running, for example at module top level.",
+  fix: "Build views inside `render` or `mount`, not at module top level.",
+}
+
+export const SIGIL_NO_ROUTER: Diagnostic = {
+  code: "SIGIL_NO_ROUTER",
+  kind: "run",
+  shows: "[SIGIL_NO_ROUTER]",
+  what: "A `Link` or an `Outlet` was rendered where no `Router` service is.",
+  fix: "Render it inside `RouterView()`, or give it one with `provideService(view, Router, router)`.",
+}
+
+export const SIGIL_UNCHECKED_LOADER: Diagnostic = {
+  code: "SIGIL_UNCHECKED_LOADER",
+  kind: "run",
+  shows: "[SIGIL_UNCHECKED_LOADER]",
+  what: "A route loads data but neither it nor a route below it has a page, so its loader's services are not checked.",
+  fix: "Add `Route.page(route, (match) => …)` for it or a child.",
+}
+
+export const SIGIL_MISSING_PARAM: Diagnostic = {
+  code: "SIGIL_MISSING_PARAM",
+  kind: "run",
+  shows: "[SIGIL_MISSING_PARAM]",
+  what: "An href was printed without one of its route's path params.",
+  fix: "Pass every param of the route: `route.href({ params: { … } })`.",
+}
+
+export const SIGIL_COMPONENT_FAILED: Diagnostic = {
+  code: "SIGIL_COMPONENT_FAILED",
+  kind: "run",
+  shows: "[SIGIL_COMPONENT_FAILED]",
+  what: "A component body failed, or waited, and no error boundary is above it.",
+  fix: "Read the cause; load data with `resource` or a `query`, and handle failures with `recover`.",
+}
+
+export const SIGIL_NAVIGATION_FAILED: Diagnostic = {
+  code: "SIGIL_NAVIGATION_FAILED",
+  kind: "run",
+  shows: "[SIGIL_NAVIGATION_FAILED]",
+  what: "A loader, `beforeLoad` or page threw a defect during a navigation.",
+  fix: "Read the cause below it; fail with a typed error instead of throwing.",
+}
+
+export const SIGIL_HYDRATION_MISMATCH: Diagnostic = {
+  code: "SIGIL_HYDRATION_MISMATCH",
+  kind: "warning",
+  shows: "[SIGIL_HYDRATION_MISMATCH]",
+  what: "The browser built another view than the server drew; the differing nodes were drawn again.",
+  fix: "Render both from the same state: give routes a `schema` and pass `Router.readState()`.",
+}
+
+export const SIGIL_DUPLICATE_LOAD: Diagnostic = {
+  code: "SIGIL_DUPLICATE_LOAD",
+  kind: "warning",
+  shows: "[SIGIL_DUPLICATE_LOAD]",
+  what: "The same lookup ran for the same key in two places while the first run was still on its way, for example a `resource` in every row of a list.",
+  fix: "Read it through a `query` (`yield* query.use(arg)`): concurrent reads of one argument share one lookup.",
+}
+
+export const SIGIL_LOADER_WATERFALL: Diagnostic = {
+  code: "SIGIL_LOADER_WATERFALL",
+  kind: "warning",
+  shows: "[SIGIL_LOADER_WATERFALL]",
+  what: "A `beforeLoad` took longer than `slowBeforeLoadMs`: every loader of the navigation waited for it, one step after the other.",
+  fix: "Keep `beforeLoad` to checks and route context; load data in `loader`, where all the loaders of a navigation run in parallel.",
+}
+
+export const SIGIL_DEAD_LETTER: Diagnostic = {
+  code: "SIGIL_DEAD_LETTER",
+  kind: "warning",
+  shows: "[SIGIL_DEAD_LETTER]",
+  what: "An outbox write was refused by the server (it failed, not the network) and moved to the dead letters.",
+  fix: "Show it to the user from `outbox.dead`, then `retry` or `discard` it.",
+}
+
+/** The report of `diagnostic`: `[CODE] what`, then where it happened, then what to do. */
+export const report = (diagnostic: Diagnostic, where?: string): string =>
+  [
+    `[${diagnostic.code}] ${diagnostic.what}`,
+    ...(where === undefined ? [] : [`  in: ${where}`]),
+    `  fix: ${diagnostic.fix}`,
+  ].join("\n")
+
+/**
+ * A mistake sigil throws, while a view is built or a router is made: a
+ * defect, never a typed failure. Its message is the report of `code`.
+ */
+// @effect-diagnostics-next-line extendsNativeError:off
+export class SigilError extends Error {
+  readonly code: string
+  constructor(diagnostic: Diagnostic, where?: string) {
+    super(report(diagnostic, where))
+    this.name = "SigilError"
+    this.code = diagnostic.code
+  }
+}

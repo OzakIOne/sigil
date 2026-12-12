@@ -1,8 +1,15 @@
 import { it } from "@effect/vitest"
-import { Cause, Context, Effect, Layer } from "effect"
+import { Cause, Context, Data, Effect, Layer } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { expect } from "vitest"
-import { ErrorBoundary, component, h, provideService, render } from "sigil/dom"
+import {
+  ErrorBoundary,
+  component,
+  h,
+  provideService,
+  recover,
+  render,
+} from "sigil/dom"
 import { type Accessor, action, resource, signal } from "sigil/signal"
 
 class Greeter extends Context.Service<
@@ -87,5 +94,54 @@ it.live("a failing body renders the nearest ErrorBoundary", () =>
       container,
     )
     expect(container.textContent).toBe("Broken failed: no data")
+  }).pipe(Effect.scoped),
+)
+
+class NoProfile extends Data.TaggedError("NoProfile")<{
+  readonly user: string
+}> {}
+
+const Profile = component((props: { readonly name: string }) =>
+  props.name === "ada"
+    ? Effect.succeed(h.p("Ada Lovelace"))
+    : Effect.fail(new NoProfile({ user: props.name })),
+)
+
+it.live("recover renders a fallback for a typed failure", () =>
+  Effect.gen(function* () {
+    const container = document.createElement("div")
+    yield* render(
+      h.main(
+        recover(Profile({ name: "bob" }), (error) =>
+          h.p(`no profile for ${error.user}`),
+        ),
+        h.p("footer"),
+      ),
+      container,
+    )
+    expect(container.textContent).toBe("no profile for bobfooter")
+  }).pipe(Effect.scoped),
+)
+
+const Save = component(() => {
+  const saved = signal(0)
+  return h.button(
+    {
+      onClick: Effect.sleep(10).pipe(
+        Effect.andThen(Effect.sync(() => saved.update((n) => n + 1))),
+      ),
+    },
+    () => `saved ${saved()}`,
+  )
+})
+
+it.live("an Effect handler runs once per press", () =>
+  Effect.gen(function* () {
+    const container = document.createElement("div")
+    yield* render(Save(), container)
+    container.querySelector("button")!.click()
+    container.querySelector("button")!.click()
+    yield* Effect.sleep(20)
+    expect(container.textContent).toBe("saved 1")
   }).pipe(Effect.scoped),
 )

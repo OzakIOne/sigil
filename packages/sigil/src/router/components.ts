@@ -1,4 +1,5 @@
 import { Cause, Context, Effect, Option, type Scope } from "effect"
+import { SigilError, SIGIL_NO_ROUTER } from "../diagnostics/codes.ts"
 import { computed, untrack, watch } from "../signal/core.ts"
 import { ErrorBoundary } from "../render/scoped.ts"
 import {
@@ -37,10 +38,7 @@ const OutletDepth = Context.Reference<number>("sigil/router/OutletDepth", {
  */
 const routerFor = (caller: string): RouterShape => {
   const router = Context.getOption(currentContext(caller), Router)
-  if (Option.isNone(router))
-    throw new Error(
-      `${caller} needs a Router: render it inside RouterView(), or give it one with provideService(Router, router)`,
-    )
+  if (Option.isNone(router)) throw new SigilError(SIGIL_NO_ROUTER, caller)
   return router.value
 }
 

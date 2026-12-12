@@ -1,5 +1,12 @@
 import { Context, Effect, type Scope } from "effect"
-import { Machine as EffectMachine, type MachineType } from "effect-machine"
+import {
+  combineInspectors,
+  Machine as EffectMachine,
+  InspectorService,
+  makeInspector,
+  type MachineType,
+} from "effect-machine"
+import { EventLog, note } from "../log/log.ts"
 import { signal } from "../signal/core.ts"
 import { Elements, type Handle, makeElements, type Tagged } from "./machine.ts"
 
@@ -50,6 +57,25 @@ export const useMachine = <
 ): Effect.Effect<Handle<S, E>, never, Exclude<R, Elements | P> | Scope.Scope> =>
   Effect.gen(function* () {
     const elements = makeElements(options.name ?? "machine", options.id)
+    // With an event log, the actor's transitions are recorded through an inspector.
+    const name = options.name ?? "machine"
+    const logged = (yield* EventLog).enabled
+      ? makeInspector((event) =>
+          event.type === "@machine.transition"
+            ? note("transition", name, {
+                actor: event.actorId,
+                from: event.fromState._tag,
+                to: event.toState._tag,
+                event: event.event._tag,
+              })
+            : undefined,
+        )
+      : undefined
+    const ambient = yield* Effect.serviceOption(InspectorService)
+    const inspector =
+      logged === undefined || ambient._tag === "None"
+        ? logged
+        : combineInspectors(ambient.value, logged)
     const actor = yield* EffectMachine.scoped(
       EffectMachine.spawn(
         machine as AnyMachine<S, E, R, void>,
@@ -57,6 +83,9 @@ export const useMachine = <
       ),
     ).pipe(
       Effect.provideService(Elements, elements),
+      inspector === undefined
+        ? (self) => self
+        : Effect.provideService(InspectorService, inspector),
       Effect.provide(
         (options.provide ?? Context.empty()) as Context.Context<P>,
       ),

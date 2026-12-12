@@ -9,6 +9,9 @@ import {
   Semaphore,
   Stream,
 } from "effect"
+import { SIGIL_DUPLICATE_LOAD } from "../diagnostics/codes.ts"
+import { diagnose } from "../diagnostics/index.ts"
+import { EventLog, note, timed } from "../log/log.ts"
 import { AsyncResult } from "effect/reactivity"
 import {
   type Accessor,
@@ -28,6 +31,34 @@ import {
  * To read a service, `yield*` it; to run a fiber for the component's
  * lifetime, `Effect.forkScoped`.
  */
+
+/** Runs of each lookup in flight, by key: a second one is a duplicate. */
+const inflight = new WeakMap<Function, Map<string, number>>()
+
+const track = (load: Function, key: unknown) => {
+  let runs = inflight.get(load)
+  if (runs === undefined) inflight.set(load, (runs = new Map()))
+  const id = keyOf(key)
+  const count = (runs.get(id) ?? 0) + 1
+  runs.set(id, count)
+  return {
+    key: id,
+    duplicate: count > 1,
+    release: () => {
+      const left = runs.get(id)! - 1
+      if (left === 0) runs.delete(id)
+      else runs.set(id, left)
+    },
+  }
+}
+
+const keyOf = (key: unknown): string => {
+  try {
+    return JSON.stringify(key) ?? String(key)
+  } catch {
+    return String(key)
+  }
+}
 
 /**
  * Runs `load(key())` whenever `key` changes and exposes the latest result.
@@ -52,7 +83,18 @@ export const resource = <K, A, E, R>(
       untrack(() => {
         const previous = result.peek()
         result.set(AsyncResult.waitingFrom(Option.some(previous)))
-        run(load(current)).addObserver((exit) => {
+        const done = track(load, current)
+        run(
+          done.duplicate
+            ? Effect.andThen(
+                diagnose(SIGIL_DUPLICATE_LOAD, {
+                  where: `resource ${load.name || "(anonymous)"}(${done.key})`,
+                }),
+                load(current),
+              )
+            : load(current),
+        ).addObserver((exit) => {
+          done.release()
           if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
             return
           result.set(
@@ -107,6 +149,15 @@ export const action = <Args extends ReadonlyArray<unknown>, A, E, R>(
 ): Effect.Effect<Action<Args, A, E>, never, R | Scope.Scope> =>
   Effect.gen(function* () {
     const mode = options.mode ?? "queue"
+    const name = fn.name || "(anonymous)"
+    /** With an event log, each run records its start and its end. */
+    const logged = (yield* EventLog).enabled
+      ? (effect: Effect.Effect<A, E, R>) =>
+          Effect.andThen(
+            note("action", name, { phase: "start", mode }),
+            timed(effect, "action", name, { phase: "end", mode }),
+          )
+      : (effect: Effect.Effect<A, E, R>) => effect
     const runSwitch = yield* FiberHandle.makeRuntime<R, E, A>()
     const runFork = Effect.runForkWith(yield* Effect.context<R | Scope.Scope>())
     const scope = yield* Scope.Scope
@@ -127,7 +178,7 @@ export const action = <Args extends ReadonlyArray<unknown>, A, E, R>(
         running.update((n) => n + 1)
         const previous = result.peek()
         result.set(AsyncResult.waitingFrom(Option.some(previous)))
-        start(fn(...args)).addObserver((exit) => {
+        start(logged(fn(...args))).addObserver((exit) => {
           running.update((n) => n - 1)
           if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
             if (running.peek() === 0) result.set(previous)

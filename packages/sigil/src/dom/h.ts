@@ -1,7 +1,9 @@
+import type { Effect } from "effect"
 import type { Accessor } from "../signal/core.ts"
 import {
   type Child,
   element,
+  type ErrorsOf,
   isView,
   type Only,
   type Props,
@@ -25,10 +27,19 @@ type Reactive<A> = A | Accessor<A>
 
 type Tags = HTMLElementTagNameMap
 
+/**
+ * An event handler: a function, an Effect, or a function returning an
+ * Effect. The Effect runs in the component's Scope; it can neither fail nor
+ * need a service (handle its errors, read services in the component body).
+ */
+export type Handler<Ev> =
+  | ((event: Ev) => void | Effect.Effect<void, never, never>)
+  | Effect.Effect<void, never, never>
+
 type EventProps<K extends keyof Tags> = {
-  readonly [E in keyof HTMLElementEventMap as `on${Capitalize<E>}`]?: (
-    event: HTMLElementEventMap[E] & { readonly currentTarget: Tags[K] },
-  ) => void
+  readonly [E in keyof HTMLElementEventMap as `on${Capitalize<E>}`]?: Handler<
+    HTMLElementEventMap[E] & { readonly currentTarget: Tags[K] }
+  >
 }
 
 interface CommonProps {
@@ -124,26 +135,26 @@ interface ContentModel {
 
 export type ChildrenOf<K extends keyof Tags> = K extends keyof ContentModel
   ? ContentModel[K]
-  : Child
+  : Child<unknown>
 
-/** One element. Its view needs the services its children need. */
+/** One element. Its view needs the services, and may fail with the errors, of its children. */
 export interface ElementBuilder<K extends keyof Tags> {
   <const C extends ReadonlyArray<ChildrenOf<K>>>(
     props: HProps<K>,
     ...children: C
-  ): View<K, ServicesOf<C[number]>>
+  ): View<K, ServicesOf<C[number]>, ErrorsOf<C[number]>>
   <const C extends ReadonlyArray<ChildrenOf<K>>>(
     ...children: C
-  ): View<K, ServicesOf<C[number]>>
+  ): View<K, ServicesOf<C[number]>, ErrorsOf<C[number]>>
 }
 
 export type H = { readonly [K in keyof Tags]: ElementBuilder<K> } & {
   /** Any tag, untyped: custom elements and tags the map does not know. */
-  readonly el: <const C extends ReadonlyArray<Child>>(
+  readonly el: <const C extends ReadonlyArray<Child<unknown>>>(
     tag: string,
     props?: Props,
     ...children: C
-  ) => View<string, ServicesOf<C[number]>>
+  ) => View<string, ServicesOf<C[number]>, ErrorsOf<C[number]>>
 }
 
 const isProps = (u: unknown): u is Props =>
@@ -156,14 +167,17 @@ const isProps = (u: unknown): u is Props =>
 const build = (tag: string, args: ReadonlyArray<unknown>): View => {
   const [first, ...rest] = args
   return isProps(first)
-    ? element(tag, first, rest as Child)
-    : element(tag, {}, args as Child)
+    ? element(tag, first, rest as Child<unknown>)
+    : element(tag, {}, args as Child<unknown>)
 }
 
 export const h: H = new Proxy({} as H, {
   get: (_, tag: string) =>
     tag === "el"
-      ? (name: string, props: Props = {}, ...children: ReadonlyArray<Child>) =>
-          element(name, props, children)
+      ? (
+          name: string,
+          props: Props = {},
+          ...children: ReadonlyArray<Child<unknown>>
+        ) => element(name, props, children)
       : (...args: ReadonlyArray<unknown>) => build(tag, args),
 })

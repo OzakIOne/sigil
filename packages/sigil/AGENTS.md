@@ -15,35 +15,45 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
    is no way to read another route's data; pass the match (or its data) to child components as a prop.
 5. **Async work is an Effect** yielded in a component body (`resource`, `action`, `useMachine`, `sse`,
    `fromStream`, `Effect.forkScoped`), a loader or a machine state; it stops when the component is removed.
+   An `on*` handler may be an Effect (or return one) that neither fails nor needs a service: it runs in the
+   component's Scope, and a `click` / `submit` is ignored while that handler's previous run goes on.
 6. **Services are checked by the compiler.** A component body that is an Effect reads a service with
    `yield* Tag`; the view's type `View<Tag, R>` carries it, and `render`, `renderTree`, `renderToString` and
    `Router.make` (for pages and loaders) require it. Provide one Layer to the Effect that runs them, or give a
    subtree a service with `provideService(view, Tag, service)`. The router is the `Router` service:
    `yield* Router`. `renderUnsafe` / `renderTreeUnsafe` take only views that need no service, and JSX only
    service-free components: build those that need services with `h`, or pass the service as a prop.
-7. **A body that fails renders the nearest `ErrorBoundary`** (a route's `errorComponent` for its page); with
-   none, it renders nothing and logs `sigil: component "Name" failed`.
+7. **Typed failures are checked by the compiler.** A body's typed errors are the view's `E` (`View<Tag, R, E>`,
+   collected by `h`, `For`, `Show`: `ErrorsOf`); `render`, `renderTree`, `renderToString`, `hydrate`, pages
+   and JSX take only views whose `E` is `never`. `recover(view, (error) => fallback)` replaces `view` with the
+   fallback when a body inside fails, and removes `E`. A body that dies renders the nearest `ErrorBoundary`
+   (a route's `errorComponent` for its page); with none, it renders nothing and logs `[SIGIL_COMPONENT_FAILED]`
+   with the component's name.
 8. **Print URLs from routes** (`noteRoute.href({ params: { id: 1 } })`, `Link to={noteRoute}`), never by hand.
 9. Component behaviour (open/close, focus, keys) goes in a machine with `connect`; markup spreads the parts with
    `bind`.
 
 ## Imports
 
-| Module          | Exports                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sigil/signal`  | `signal`, `computed`, `watch`, `batch`, `untrack`, `owner`, `onCleanup`, `getOwner`, `runWithOwner`, `selector`; Effects for a component body: `resource`, `action` (`mode`: `"queue"` by default, `"switch"`, `"concurrent"`; type `ActionMode`), `fromStream`; `optimistic`                                                                                                  |
-| `sigil/render`  | `view`, `component`, `element`, `nodes`, `isView`, `Show`, `For`, `mount`, `mountUnsafe`, `makeRuntime`, `withHost`, `provideService`, `ErrorBoundary`; types `View<Tag, R>`, `ServicesOf`, `ServiceFreeChild`                                                                                                                                                                 |
-| `sigil/dom`     | everything in `sigil/render`, plus `h`, `render`, `renderUnsafe`, `hydrate` (adopts `renderToString` HTML), `domHost`                                                                                                                                                                                                                                                          |
-| `sigil/tree`    | `treeHost`, `renderTree`, `renderTreeUnsafe`, `renderToString` (an Effect), `toHtml`, `textOf`, `findAll`, `makeElement`, `makeRoot`                                                                                                                                                                                                                                           |
-| `sigil/router`  | `Route` (`root`, `make`, `page`, `lazy`, `keys`, `redirect`, `notFound`, `Redirect`, `NotFound`, `printHref`, `parseSearchValue`, `stringifySearchValue`), `Router` (a service: `make`, `layer`, `defaults`, `readState`), `RouterState`, `History` (a service: `layerBrowser`, `layerMemory`), `RouterView`, `Outlet`, `Link`; types `MatchHandle`, `RouterShape`, `Location` |
-| `sigil/machine` | `useMachine`, `anatomy`, `Elements`, `makeElements`                                                                                                                                                                                                                                                                                                                            |
-| `sigil/query`   | `Query` (`make`: `get` for loaders, `use` for component bodies), `QueryClient` (a service: `layer`)                                                                                                                                                                                                                                                                            |
-| `sigil/live`    | `follow` (the browser side of the live channel), `Invalidation`, `origin`, `originHeader`                                                                                                                                                                                                                                                                                      |
-| `sigil/server`  | `renderPage`, `stateScript`, `singleFlight`, `Live` (`layer`, `route`, `withOrigin`), `LiveOrigin`, `CapturedKeys`                                                                                                                                                                                                                                                             |
-| `sigil/sse`     | `events` (a Stream), `sse` (a signal of `AsyncResult`)                                                                                                                                                                                                                                                                                                                         |
-| `@sigil/kit`    | `Dialog`, `Tabs`: each has `machine`, `setup`, `connect`, `parts`, its state/event Schemas and options service                                                                                                                                                                                                                                                                 |
-| `@sigil/jsx`    | optional JSX runtime (`jsxImportSource: "@sigil/jsx"`); same views, but children are not typed                                                                                                                                                                                                                                                                                 |
-| `@sigil/vite`   | `sigil()`: the Vite plugin every app needs (JSX, one copy of `effect`, tree-shaking)                                                                                                                                                                                                                                                                                           |
+| Module              | Exports                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sigil/signal`      | `signal`, `computed`, `watch`, `batch`, `untrack`, `owner`, `onCleanup`, `getOwner`, `runWithOwner`, `selector`; Effects for a component body: `resource`, `action` (`mode`: `"queue"` by default, `"switch"`, `"concurrent"`; type `ActionMode`), `fromStream`; `optimistic`                                                                                                  |
+| `sigil/render`      | `view`, `component`, `element`, `nodes`, `isView`, `Show`, `For`, `mount`, `mountUnsafe`, `makeRuntime`, `withHost`, `provideService`, `ErrorBoundary`, `recover`; types `View<Tag, R, E>`, `ServicesOf`, `ErrorsOf`, `ServiceFreeChild`                                                                                                                                       |
+| `sigil/dom`         | everything in `sigil/render`, plus `h`, `render`, `renderUnsafe`, `hydrate` (adopts `renderToString` HTML), `domHost`                                                                                                                                                                                                                                                          |
+| `sigil/tree`        | `treeHost`, `renderTree`, `renderTreeUnsafe`, `renderToString` (an Effect), `toHtml`, `textOf`, `findAll`, `makeElement`, `makeRoot`                                                                                                                                                                                                                                           |
+| `sigil/router`      | `Route` (`root`, `make`, `page`, `lazy`, `keys`, `redirect`, `notFound`, `Redirect`, `NotFound`, `printHref`, `parseSearchValue`, `stringifySearchValue`), `Router` (a service: `make`, `layer`, `defaults`, `readState`), `RouterState`, `History` (a service: `layerBrowser`, `layerMemory`), `RouterView`, `Outlet`, `Link`; types `MatchHandle`, `RouterShape`, `Location` |
+| `sigil/machine`     | `useMachine`, `anatomy`, `Elements`, `makeElements`                                                                                                                                                                                                                                                                                                                            |
+| `sigil/query`       | `Query` (`make`: `get` for loaders, `use` for component bodies), `QueryClient` (a service: `layer`)                                                                                                                                                                                                                                                                            |
+| `sigil/live`        | `follow` (the browser side of the live channel), `Invalidation`, `origin`, `originHeader`, `layerCrossTab` (a `Reactivity` shared by the app's tabs)                                                                                                                                                                                                                           |
+| `sigil/server`      | `renderPage`, `stateScript`, `singleFlight`, `Live` (`layer`, `route`, `withOrigin`), `LiveOrigin`, `CapturedKeys`                                                                                                                                                                                                                                                             |
+| `sigil/diagnostics` | each code (`SIGIL_NO_ROUTER`, …), `report`, `SigilError`, `diagnose`; type `Diagnostic`                                                                                                                                                                                                                                                                                        |
+| `sigil/outbox`      | `Outbox` (`make`: writes saved first, sent in order, retried; `Online`, the connectivity it waits for), `Online`                                                                                                                                                                                                                                                               |
+| `sigil/log`         | `EventLog` (a service: `layer`, `layerRemote`; `entries`, `subscribe`), `note`, the Schemas `Entry`, `Kind`, `Batch`; types `EventLogShape`, `Json`                                                                                                                                                                                                                            |
+| `sigil/devtools`    | `Devtools` (`layer`: the log intake and an MCP server on the app's `HttpRouter`), `DevtoolsToolkit` (the MCP tools), the Schemas `PageEntry`, `PageSummary`                                                                                                                                                                                                                    |
+| `sigil/sse`         | `events` (a Stream), `sse` (a signal of `AsyncResult`)                                                                                                                                                                                                                                                                                                                         |
+| `@sigil/kit`        | `Dialog`, `Tabs`: each has `machine`, `setup`, `connect`, `parts`, its state/event Schemas and options service                                                                                                                                                                                                                                                                 |
+| `@sigil/jsx`        | optional JSX runtime (`jsxImportSource: "@sigil/jsx"`); same views, but children are not typed                                                                                                                                                                                                                                                                                 |
+| `@sigil/vite`       | `sigil()`: the Vite plugin every app needs (JSX, one copy of `effect`, tree-shaking)                                                                                                                                                                                                                                                                                           |
 
 ## A routed page with loader data and a dialog
 
@@ -127,7 +137,8 @@ that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gi
   a write is `reactivity.mutation([key("notes")], write)`. Invalidations within `reloadDelay` (32 ms) reload each
   match once; the page keeps its data while it reloads (`match.refreshing()`), and a failed reload keeps it too
   (`match.refreshError()`). `router.refresh` reloads every keyed loader.
-- **Shared data**: `Query.make({ name, lookup, keys })`; a loader returns `query.get(arg)`, a component
+- **Shared data**: `Query.make({ name, arg, lookup, keys, retry })` (`arg` is the argument's Schema: results
+  are cached by its encoding; shown results look up again on tab focus when stale, and when back online); a loader returns `query.get(arg)`, a component
   `yield* query.use(arg)`: one cache (`QueryClient.layer`), one lookup, both reload on the same keys.
 - **Optimistic**: `const list = optimistic(source)`, read `list.value`, and inside the write's `Effect.scoped`
   `yield* list.apply(update)`: dropped if the write fails, kept until the source changes if it succeeds.
@@ -141,19 +152,55 @@ that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gi
 - **Single flight**: `singleFlight(write, { root, pages, href })` returns the write's value and the new data of
   the loaders it invalidated; the browser calls `router.apply(state)` and sends `originHeader: origin` so the
   live echo is skipped.
+- **Tabs**: provide `layerCrossTab()` instead of `Reactivity.layer`: a key one tab invalidates is invalidated in
+  every tab of the app (`BroadcastChannel`), so a write in one tab reloads what the others show.
+- **Outbox**: `const notes = yield* Outbox.make({ name, item, send, isRefused, retry })` (needs a `KeyValueStore`
+  and a Scope); `notes.add(item)` saves the write with a new idempotency key, then the sender sends saved writes
+  one at a time, in order, waiting while `Online` says offline and retrying network failures. A write left by a
+  closed tab is sent next session with the same key. A refused write goes to `notes.dead` (warns
+  `SIGIL_DEAD_LETTER`): `notes.retry(id)` or `notes.discard(id)`; `notes.pending` lists the unconfirmed ones.
+  One tab sends per name (`navigator.locks`).
+
+## Event log and devtools
+
+- **Event log**: provide `EventLog.layer({ capacity })` (1000) and sigil records, in order, each navigation
+  (`navigate` start and commit with `href` and `status`), loader (`loader`: route id, match id, `ms`, `outcome`),
+  keyed reload (`reload`), invalidation from the live channel (`invalidate`), `action` run (start, end, `outcome`,
+  `mode`), `useMachine` transition (`transition`: `from`, `to`, `event`) and diagnostic (`diagnostic`: code,
+  `where`). An entry is `{ seq, at, kind, name, detail, traceId, spanId }`; the ids are the Effect span's, so a
+  navigation's loaders share its `traceId`. Read `(yield* EventLog).entries()`; record your own with
+  `yield* note(kind, name, detail)`. Without the layer nothing is recorded.
+- **Devtools**: in the browser, `EventLog.layerRemote({ url: "/__sigil/log", page })` (needs an `HttpClient`)
+  posts new entries every 250 ms and resends what failed. On the Node server, `Devtools.layer({ path: "/__sigil" })`
+  adds `POST`/`GET /__sigil/log` and an MCP server at `/__sigil/mcp` with the tools `list_pages`, `get_log`
+  (`page`, `kinds`, `since`, `limit`), `get_trace` (`traceId`) and `get_diagnostics` (each with its what and fix).
 
 ## Errors and their fix
 
-| Message starts with                                                                 | Fix                                                                                                     |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `Link needs a Router` (or `Outlet`)                                                 | render inside `RouterView()`, or `provideService(view, Router, router)`                                 |
-| tsc: `Effect<…, never, Notes>` is not assignable / missing `Notes`                  | provide its Layer to the Effect that calls `render` or `Router.make`                                    |
-| tsc: `needs \`render\` (a scoped Effect) to provide`                                | the view needs services: use `render` (or `renderTree`) instead of the `Unsafe` form                    |
-| `sigil: component "Name" failed` in the log                                         | its body failed or waited: read the cause; load data with `resource`                                    |
-| `Router.make: route "/x" loads data but neither it nor a route below it has a page` | add `Route.page(route, …)` for it or a child                                                            |
-| `a View was built outside of a renderer`                                            | build views inside `render`/`mount`, not at module top level                                            |
-| `sigil: hydration mismatch` in the log                                              | the browser built another view than the server (other data or signals): render both from the same state |
-| `sigil navigation failed` in the console                                            | a loader, `beforeLoad` or component threw; read the cause below it                                      |
+Every report starts with its code, then says where it happened (`in:`) and what to do (`fix:`), such as
+`[SIGIL_NO_ROUTER] A Link or an Outlet was rendered where no Router service is.` Logged reports carry the
+`sigil.code` log annotation. `sigil/diagnostics` exports each code as a constant (`SIGIL_NO_ROUTER`, …),
+`report`, `SigilError` (what is thrown), `diagnose` (logs one) and the type `Diagnostic`.
+
+<!-- diagnostics: written by `node scripts/check-docs.mjs --write` from src/diagnostics/codes.ts -->
+
+| Code                                 | You see                                                            | What happened                                                                                                                                 | Fix                                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `SIGIL_COMPONENT_FAILED` (run)       | [SIGIL_COMPONENT_FAILED]                                           | A component body failed, or waited, and no error boundary is above it.                                                                        | Read the cause; load data with `resource` or a `query`, and handle failures with `recover`.                                  |
+| `SIGIL_DEAD_LETTER` (warning)        | [SIGIL_DEAD_LETTER]                                                | An outbox write was refused by the server (it failed, not the network) and moved to the dead letters.                                         | Show it to the user from `outbox.dead`, then `retry` or `discard` it.                                                        |
+| `SIGIL_DUPLICATE_LOAD` (warning)     | [SIGIL_DUPLICATE_LOAD]                                             | The same lookup ran for the same key in two places while the first run was still on its way, for example a `resource` in every row of a list. | Read it through a `query` (`yield* query.use(arg)`): concurrent reads of one argument share one lookup.                      |
+| `SIGIL_HYDRATION_MISMATCH` (warning) | [SIGIL_HYDRATION_MISMATCH]                                         | The browser built another view than the server drew; the differing nodes were drawn again.                                                    | Render both from the same state: give routes a `schema` and pass `Router.readState()`.                                       |
+| `SIGIL_LOADER_WATERFALL` (warning)   | [SIGIL_LOADER_WATERFALL]                                           | A `beforeLoad` took longer than `slowBeforeLoadMs`: every loader of the navigation waited for it, one step after the other.                   | Keep `beforeLoad` to checks and route context; load data in `loader`, where all the loaders of a navigation run in parallel. |
+| `SIGIL_MISSING_PARAM` (run)          | [SIGIL_MISSING_PARAM]                                              | An href was printed without one of its route's path params.                                                                                   | Pass every param of the route: `route.href({ params: { … } })`.                                                              |
+| `SIGIL_MISSING_SERVICE` (types)      | tsc: `Effect<…, never, Notes>` is not assignable / missing `Notes` | A component, page or loader yields a service that nothing provides.                                                                           | Provide its Layer to the Effect that calls `render` or `Router.make`.                                                        |
+| `SIGIL_NAVIGATION_FAILED` (run)      | [SIGIL_NAVIGATION_FAILED]                                          | A loader, `beforeLoad` or page threw a defect during a navigation.                                                                            | Read the cause below it; fail with a typed error instead of throwing.                                                        |
+| `SIGIL_NEEDS_RENDER` (types)         | tsc: needs `render` (a scoped Effect) to provide                   | A view that needs services was given to an `Unsafe` renderer.                                                                                 | Use `render` (or `renderTree`) instead of the `Unsafe` form.                                                                 |
+| `SIGIL_NO_ROUTER` (run)              | [SIGIL_NO_ROUTER]                                                  | A `Link` or an `Outlet` was rendered where no `Router` service is.                                                                            | Render it inside `RouterView()`, or give it one with `provideService(view, Router, router)`.                                 |
+| `SIGIL_NO_RUNTIME` (run)             | [SIGIL_NO_RUNTIME]                                                 | A component whose body is an Effect was built by `renderUnsafe` or `renderTreeUnsafe`.                                                        | Render it with `render`, `renderTree` or `mount` (scoped Effects).                                                           |
+| `SIGIL_UNCHECKED_LOADER` (run)       | [SIGIL_UNCHECKED_LOADER]                                           | A route loads data but neither it nor a route below it has a page, so its loader's services are not checked.                                  | Add `Route.page(route, (match) => …)` for it or a child.                                                                     |
+| `SIGIL_VIEW_OUTSIDE_RENDERER` (run)  | [SIGIL_VIEW_OUTSIDE_RENDERER]                                      | A view was built with no renderer running, for example at module top level.                                                                   | Build views inside `render` or `mount`, not at module top level.                                                             |
+
+<!-- /diagnostics -->
 
 ## Testing
 

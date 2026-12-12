@@ -1,5 +1,10 @@
 import type { Effect, Scope } from "effect"
 import {
+  SigilError,
+  SIGIL_NO_RUNTIME,
+  SIGIL_VIEW_OUTSIDE_RENDERER,
+} from "../diagnostics/codes.ts"
+import {
   type Accessor,
   computed,
   getOwner,
@@ -67,7 +72,7 @@ export const withHost = <A>(host: Host, fn: () => A): A => {
 
 const currentHost = (): Host => {
   if (activeHost === undefined)
-    throw new Error("sigil: a View was built outside of a renderer")
+    throw new SigilError(SIGIL_VIEW_OUTSIDE_RENDERER)
   return activeHost
 }
 
@@ -77,11 +82,22 @@ const ViewTypeId: unique symbol = Symbol.for("sigil/View")
  * A lazily built piece of UI. `T` is the tag of its root element, which lets
  * a view API type children: a list accepts only `View<"li">`. `R` is the
  * Effect services its components need: `render` requires them, so a missing
- * service is a type error. Views built by fragments, components without a
- * declared tag and regions are `View<string>`.
+ * service is a type error. `E` is the typed errors its component bodies can
+ * fail with: renderers take only views whose `E` is `never`, so a failure
+ * nothing handles is a type error too (`recover` handles them). Views built
+ * by fragments, components without a declared tag and regions are
+ * `View<string>`.
  */
-export interface View<out T extends string = string, out R = never> {
-  readonly [ViewTypeId]: { readonly tag: T; readonly services: () => R }
+export interface View<
+  out T extends string = string,
+  out R = never,
+  out E = never,
+> {
+  readonly [ViewTypeId]: {
+    readonly tag: T
+    readonly services: () => R
+    readonly errors: () => E
+  }
   readonly build: () => ReadonlyArray<HostNode>
 }
 
@@ -94,11 +110,17 @@ export type Content<V> =
   | Accessor<Content<V>>
   | ReadonlyArray<Content<V>>
 
-/** Any child: views, text, and their reactive or list forms. */
-export type Child = Content<View<string, unknown> | string | number | true>
+/**
+ * Any child: views, text, and their reactive or list forms. `E` is the typed
+ * errors its views may fail with: `never` by default, which is what renderers
+ * take; builders take `Child<unknown>` and collect them (`ErrorsOf`).
+ */
+export type Child<E = never> = Content<
+  View<string, unknown, E> | string | number | true
+>
 
 /** Children restricted to views whose root element is one of `T`. */
-export type Only<T extends string> = Content<View<T, unknown>>
+export type Only<T extends string> = Content<View<T, unknown, unknown>>
 
 /**
  * A child that needs no services. Components with Effect bodies (`Scope`)
@@ -119,7 +141,7 @@ export type ServicesOf<
   Depth extends ReadonlyArray<0> = [],
 > = Depth["length"] extends 8
   ? never
-  : C extends View<string, infer R>
+  : C extends View<string, infer R, unknown>
     ? R
     : C extends () => infer X
       ? ServicesOf<X, [...Depth, 0]>
@@ -127,9 +149,30 @@ export type ServicesOf<
         ? ServicesOf<X, [...Depth, 0]>
         : never
 
-export const view = <T extends string = string, R = never>(
+/**
+ * The typed errors every view in `C` may fail with, through accessors and
+ * lists: what a `recover` above them must handle.
+ */
+export type ErrorsOf<
+  C,
+  Depth extends ReadonlyArray<0> = [],
+> = Depth["length"] extends 8
+  ? never
+  : // A child whose type is `any` (an expression that did not type-check) adds
+    // no error: its own error is already reported, not a second one here.
+    0 extends 1 & C
+    ? never
+    : C extends View<string, unknown, infer E>
+      ? E
+      : C extends () => infer X
+        ? ErrorsOf<X, [...Depth, 0]>
+        : C extends ReadonlyArray<infer X>
+          ? ErrorsOf<X, [...Depth, 0]>
+          : never
+
+export const view = <T extends string = string, R = never, E = never>(
   build: () => ReadonlyArray<HostNode>,
-): View<T, R> => ({ [ViewTypeId]: brand, build }) as unknown as View<T, R>
+): View<T, R, E> => ({ [ViewTypeId]: brand, build }) as unknown as View<T, R, E>
 
 const brand = { tag: undefined as never }
 
@@ -138,7 +181,7 @@ export const isView = (u: unknown): u is View =>
 
 /** Builds every node of `child`, in order. Accessors become reactive regions. */
 export const nodes = (
-  child: Child,
+  child: Child<unknown>,
   out: Array<HostNode> = [],
 ): Array<HostNode> => {
   if (child === null || child === undefined || typeof child === "boolean")
@@ -146,11 +189,11 @@ export const nodes = (
   if (typeof child === "string" || typeof child === "number") {
     out.push(currentHost().createText(String(child)))
   } else if (Array.isArray(child)) {
-    for (const c of child as ReadonlyArray<Child>) nodes(c, out)
+    for (const c of child as ReadonlyArray<Child<unknown>>) nodes(c, out)
   } else if (isView(child)) {
     out.push(...child.build())
   } else if (typeof child === "function") {
-    region(child as Accessor<Child>, out)
+    region(child as Accessor<Child<unknown>>, out)
   }
   return out
 }
@@ -185,7 +228,10 @@ const range = (host: Host, start: HostNode, end: HostNode): Array<HostNode> => {
  * between two markers, and updates replace whatever is between them now
  * (including nodes a nested region inserted later).
  */
-const region = (accessor: Accessor<Child>, out: Array<HostNode>): void => {
+const region = (
+  accessor: Accessor<Child<unknown>>,
+  out: Array<HostNode>,
+): void => {
   const host = currentHost()
   let text: HostNode | undefined
   let start: HostNode | undefined
@@ -246,7 +292,7 @@ export type Props = Readonly<Record<string, unknown>>
 export const element = <T extends string>(
   tag: T,
   props: Props,
-  children?: Child,
+  children?: Child<unknown>,
 ): View<T> =>
   view<T>(() => {
     const host = currentHost()
@@ -274,7 +320,7 @@ export const element = <T extends string>(
         previous = next
       })
     }
-    for (const node of nodes(children ?? (props["children"] as Child)))
+    for (const node of nodes(children ?? (props["children"] as Child<unknown>)))
       host.insert(el, node, null)
     const ref = props["ref"]
     if (typeof ref === "function") (ref as (el: HostNode) => void)(el)
@@ -282,17 +328,16 @@ export const element = <T extends string>(
   })
 
 /** The tag a view-returning function produces, for typed children. */
-export type TagOf<V> = V extends View<infer T, unknown> ? T : string
+export type TagOf<V> = V extends View<infer T, unknown, unknown> ? T : string
 
-const isEffect = (u: unknown): u is Effect.Effect<Child, unknown, never> =>
+const isEffect = (
+  u: unknown,
+): u is Effect.Effect<Child<unknown>, unknown, never> =>
   typeof u === "object" && u !== null && "~effect/Effect" in u
 
 const runtimeOf = (caller: string): Runtime => {
   const runtime = getOwner()?.runtime
-  if (runtime === undefined)
-    throw new Error(
-      `sigil: ${caller} needs an Effect runtime: render it with \`render\`, \`renderTree\` or \`mount\` (scoped Effects). \`renderUnsafe\` and \`renderTreeUnsafe\` only build views whose components are plain functions`,
-    )
+  if (runtime === undefined) throw new SigilError(SIGIL_NO_RUNTIME, caller)
   return runtime
 }
 
@@ -326,20 +371,29 @@ export const currentContext = (caller: string) => runtimeOf(caller).context
  * notes = yield* Notes; ... }))`. It runs synchronously (a body must not
  * wait: load data with `resource`), with a Scope that closes when the
  * component is removed. Its services, and `Scope`, become the view's `R`, so
- * the app only compiles once `render` provides them. A body that fails (or
- * waits) renders what the nearest `ErrorBoundary` returns for its Cause; with
- * none, it renders nothing and the failure is logged with the function's name.
+ * the app only compiles once `render` provides them. Its typed errors become
+ * the view's `E`, so it only compiles once a `recover` above it handles them;
+ * a body that fails with one renders that `recover`'s fallback. A defect (or
+ * a body that waits) renders what the nearest `ErrorBoundary` returns for its
+ * Cause; with none, it renders nothing and the failure is logged with the
+ * function's name.
  */
 export function component<
   Args extends [] | [props: unknown],
-  V extends Child,
+  V extends Child<unknown>,
+  E,
   R,
 >(
-  fn: (...args: Args) => Effect.Effect<V, never, R>,
-): (...args: Args) => View<TagOf<V>, ServicesOf<V> | R | Scope.Scope>
-export function component<Args extends [] | [props: unknown], V extends Child>(
+  fn: (...args: Args) => Effect.Effect<V, E, R>,
+): (
+  ...args: Args
+) => View<TagOf<V>, ServicesOf<V> | R | Scope.Scope, ErrorsOf<V> | E>
+export function component<
+  Args extends [] | [props: unknown],
+  V extends Child<unknown>,
+>(
   fn: (...args: Args) => V,
-): (...args: Args) => View<TagOf<V>, ServicesOf<V>>
+): (...args: Args) => View<TagOf<V>, ServicesOf<V>, ErrorsOf<V>>
 export function component(
   fn: (...args: ReadonlyArray<unknown>) => unknown,
 ): (...args: ReadonlyArray<unknown>) => View {
@@ -350,15 +404,19 @@ export function component(
         const out = fn(...args)
         return isEffect(out)
           ? runtimeOf(`component "${name}"`).runBody(name, out, (child) =>
-              nodes(child as Child),
+              nodes(child as Child<unknown>),
             )
-          : nodes(out as Child)
+          : nodes(out as Child<unknown>)
       }),
     )
 }
 
 /** Renders `children` while `when` is truthy, else `fallback`. */
-export const Show = <T, V extends Child, F extends Child = undefined>(props: {
+export const Show = <
+  T,
+  V extends Child<unknown>,
+  F extends Child<unknown> = undefined,
+>(props: {
   readonly when: Accessor<T | null | undefined | false>
   readonly fallback?: F
   readonly children: V | ((value: Accessor<T>) => V)
@@ -420,13 +478,13 @@ const longestIncreasing = (indices: ReadonlyArray<number>): Set<number> => {
  * one go, and an emptied list is cleared in one host call when it can be.
  * The result keeps the row tag.
  */
-export const For = <T, V extends Child>(props: {
+export const For = <T, V extends Child<unknown>>(props: {
   readonly each: Accessor<ReadonlyArray<T>>
   readonly key?: (item: T) => unknown
   readonly fallback?: V
   readonly children: (item: T, index: number) => V
-}): View<TagOf<V>, ServicesOf<V>> =>
-  view<TagOf<V>, ServicesOf<V>>(() => {
+}): View<TagOf<V>, ServicesOf<V>, ErrorsOf<V>> =>
+  view<TagOf<V>, ServicesOf<V>, ErrorsOf<V>>(() => {
     const host = currentHost()
     const start = host.createMarker("for")
     host.insert(host.createFragment(), start, null)

@@ -7,6 +7,8 @@ import {
   Fiber,
   Layer,
   Option,
+  Schedule,
+  Schema,
   Scope,
 } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
@@ -27,13 +29,23 @@ import {
  * (`query.get(arg)`) and component bodies (`yield* query.use(arg)`). Its
  * reactivity keys mark a result stale when one is invalidated; a result a
  * component shows reloads at once, in place, the others on their next read.
- * Concurrent reads of the same argument share one lookup.
+ * Concurrent reads of the same argument share one lookup. Shown results
+ * look up again when the tab comes back (if stale) and when the network
+ * comes back (always: invalidations may have been missed).
  */
 
 export interface QueryOptions<Arg, A, E, R> {
   /** Unique among the app's queries: part of each result's cache key. */
   readonly name: string
+  /**
+   * The argument's Schema. Results are cached by its JSON encoding, so equal
+   * arguments share an entry whatever their shape (an `Option`, a `Date`, a
+   * class) and different ones never do.
+   */
+  readonly arg: Schema.Codec<Arg, unknown>
   readonly lookup: (arg: Arg) => Effect.Effect<A, E, R>
+  /** Retries a failed lookup, as `Effect.retry` does; a lookup that still fails is a `Failure`. */
+  readonly retry?: Schedule.Schedule<unknown, NoInfer<E>>
   /** The reactivity keys a result depends on. */
   readonly keys?: (arg: Arg) => ReadonlyArray<ReactivityKey>
   /** How long a result is fresh; a stale one is looked up again when read. Default 0. */
@@ -66,6 +78,7 @@ export interface Query<Arg, A, E, R> {
 type AnyQuery = Query<any, any, any, any>
 
 interface Entry {
+  readonly query: AnyQuery
   readonly result: Signal<AsyncResult.AsyncResult<unknown, unknown>>
   /** The last result a lookup settled on: what `result` falls back to. */
   settled: AsyncResult.AsyncResult<unknown, unknown>
@@ -125,13 +138,65 @@ export class QueryClient extends Context.Service<
       )
 
       const cacheKey = (query: AnyQuery, arg: unknown) =>
-        `${query.name}|${JSON.stringify(arg)}`
+        `${query.name}|${JSON.stringify(
+          Schema.encodeSync(Schema.toCodecJson(query.options.arg))(arg),
+        )}`
+
+      /** The lookup of `arg` with the query's retry, run with `services`. */
+      const loadOf = (
+        query: AnyQuery,
+        arg: unknown,
+        services: Context.Context<never>,
+      ): Effect.Effect<unknown, unknown> => {
+        const lookup = query.options.lookup(arg) as Effect.Effect<
+          unknown,
+          unknown
+        >
+        return Effect.provide(
+          query.options.retry === undefined
+            ? lookup
+            : Effect.retry(lookup, query.options.retry),
+          services,
+        )
+      }
+
+      /** Marks `entry` stale; a shown one looks up again, a lookup on its way is dropped. */
+      const invalidate = (entry: Entry) => {
+        entry.stale = true
+        if (entry.inflight !== undefined) entry.outdated = true
+        else if (entry.users > 0) start(entry)
+      }
+
+      if (typeof window !== "undefined" && typeof document !== "undefined") {
+        // Back to the tab: shown results that went stale meanwhile look up again.
+        const onVisible = () => {
+          if (document.visibilityState !== "visible") return
+          for (const entry of entries.values())
+            if (entry.users > 0 && !fresh(entry, entry.query)) invalidate(entry)
+        }
+        // Back online: invalidations may have been missed, every shown result looks up again.
+        const onOnline = () => {
+          for (const entry of entries.values()) invalidate(entry)
+        }
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            document.addEventListener("visibilitychange", onVisible)
+            window.addEventListener("online", onOnline)
+          }),
+          () =>
+            Effect.sync(() => {
+              document.removeEventListener("visibilitychange", onVisible)
+              window.removeEventListener("online", onOnline)
+            }),
+        )
+      }
 
       const entryOf = (query: AnyQuery, arg: unknown): Entry => {
         const id = cacheKey(query, arg)
         const existing = entries.get(id)
         if (existing !== undefined) return existing
         const entry: Entry = {
+          query,
           result: signal<AsyncResult.AsyncResult<unknown, unknown>>(
             AsyncResult.initial(),
           ),
@@ -143,11 +208,9 @@ export class QueryClient extends Context.Service<
           load: undefined,
           inflight: undefined,
           gc: undefined,
-          cancel: reactivity.registerUnsafe(query.keys(arg), () => {
-            entry.stale = true
-            if (entry.inflight !== undefined) entry.outdated = true
-            else if (entry.users > 0) start(entry)
-          }),
+          cancel: reactivity.registerUnsafe(query.keys(arg), () =>
+            invalidate(entry),
+          ),
         }
         entries.set(id, entry)
         collectLater(id, entry, query.options.gcTime ?? 5 * 60_000)
@@ -223,10 +286,7 @@ export class QueryClient extends Context.Service<
           Effect.gen(function* () {
             const services = yield* Effect.context<R>()
             const entry = entryOf(query, arg)
-            entry.load = Effect.provide(
-              query.options.lookup(arg),
-              services,
-            ) as Effect.Effect<unknown, unknown>
+            entry.load = loadOf(query, arg, services as Context.Context<never>)
             const current = entry.result.peek()
             if (fresh(entry, query) && AsyncResult.isSuccess(current))
               return current.value as A
@@ -241,10 +301,7 @@ export class QueryClient extends Context.Service<
           const entry = entryOf(query, arg)
           entry.users++
           entry.gc?.interruptUnsafe()
-          entry.load = Effect.provide(
-            query.options.lookup(arg),
-            services,
-          ) as Effect.Effect<unknown, unknown>
+          entry.load = loadOf(query, arg, services as Context.Context<never>)
           if (!fresh(entry, query)) start(entry)
           let released = false
           return {

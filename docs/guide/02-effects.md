@@ -2,8 +2,9 @@
 
 The signal graph is synchronous. Everything async is an Effect, tied to the component that started it and
 interrupted when it is removed. A component's body may itself be an Effect: it reads services with `yield*`,
-and those services become part of the view's type, `View<Tag, R>`. `render` requires them, so a missing
-service is a type error, not a runtime one.
+and those services become part of the view's type, `View<Tag, R, E>`. `render` requires them, so a missing
+service is a type error, not a runtime one. Its typed errors become the view's `E`, and `render` takes only
+views whose `E` is `never`: a failure nothing handles is a type error too (see `recover` below).
 
 ```ts snippets/effects.test.ts
 const Greeting = component((props: { readonly name: Accessor<string> }) =>
@@ -51,11 +52,54 @@ view's `R`. It is the only way to pass a value down without props:
 h.main(provideService(h.div(Badge()), Theme, { name: "dark" }))
 ```
 
+## Event handlers
+
+A handler (`onClick`, `onSubmit`, …) is a function, an Effect, or a function returning an Effect. The Effect
+runs in the component's Scope, so removing the component interrupts it. A `click` or `submit` that arrives
+while the previous run of the same handler on that element still goes on is ignored, so a double click saves
+once. A handler Effect can neither fail nor need a service: handle its errors, and read services in the body.
+
+```ts snippets/effects.test.ts
+const Save = component(() => {
+  const saved = signal(0)
+  return h.button(
+    {
+      onClick: Effect.sleep(10).pipe(
+        Effect.andThen(Effect.sync(() => saved.update((n) => n + 1))),
+      ),
+    },
+    () => `saved ${saved()}`,
+  )
+})
+```
+
+## Typed failures
+
+A body that fails with a typed error carries it in the view's `E`; `h`, `For` and `Show` collect it from their
+children (`ErrorsOf`). `recover(view, (error) => fallback)` handles it: when a body inside `view` fails with an
+error, the whole of `view` is replaced by the fallback, and the error leaves `E`. Its siblings render as usual.
+JSX accepts only children whose `E` is `never`, so recover with `h`.
+
+```ts snippets/effects.test.ts
+const Profile = component((props: { readonly name: string }) =>
+  props.name === "ada"
+    ? Effect.succeed(h.p("Ada Lovelace"))
+    : Effect.fail(new NoProfile({ user: props.name })),
+)
+```
+
+```ts snippets/effects.test.ts
+        recover(Profile({ name: "bob" }), (error) =>
+          h.p(`no profile for ${error.user}`),
+        ),
+```
+
 ## When a body fails
 
-A body runs to an `Exit`. When it fails (a defect, or an Effect that waits, which a body must not), the
-component renders what the nearest `ErrorBoundary` returns for its `Cause`, and its siblings render as usual.
-With no boundary it renders nothing and the failure is logged as `sigil: component "Name" failed`, named after
+A body runs to an `Exit`. A typed failure goes to the nearest `recover`. When it dies (a defect, or an Effect
+that waits, which a body must not), the component renders what the nearest `ErrorBoundary` returns for its
+`Cause`, and its siblings render as usual.
+With no boundary it renders nothing and the failure is logged as `[SIGIL_COMPONENT_FAILED]` with `in: component "Name"`, named after
 the function given to `component`. A route's `errorComponent` is the boundary of its page.
 
 ```ts snippets/effects.test.ts

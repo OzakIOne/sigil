@@ -6,6 +6,7 @@ import {
   Schema,
   type Scope,
 } from "effect"
+import { SigilError, SIGIL_MISSING_PARAM } from "../diagnostics/codes.ts"
 import type { Accessor } from "../signal/core.ts"
 import type {
   Child,
@@ -452,7 +453,10 @@ export const printHref = (
     (match, name: string | undefined) => {
       const value = name === undefined ? params["*"] : params[name]
       if (value === undefined)
-        throw new Error(`Missing param ${match} for ${route.fullPath}`)
+        throw new SigilError(
+          SIGIL_MISSING_PARAM,
+          `${match} of ${route.fullPath}`,
+        )
       return name === undefined
         ? String(value)
         : encodeURIComponent(String(value))

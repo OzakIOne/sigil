@@ -1,5 +1,7 @@
 import type { Effect, Scope } from "effect"
-import { mount } from "../render/scoped.ts"
+import { SigilError, SIGIL_NO_RUNTIME } from "../diagnostics/codes.ts"
+import { type HandlerRuntime, mount } from "../render/scoped.ts"
+import { getOwner } from "../signal/core.ts"
 import {
   type Child,
   type Host,
@@ -39,18 +41,44 @@ type Handler = (event: Event) => void
  * One listener function shared by every element: it reads the handler from a
  * property on the element, so swapping a handler (a machine part changing)
  * never re-adds a listener, and an element costs no Map and no closure.
+ *
+ * An element built under a runtime (`render`, `mount`) gives its events to
+ * it, which also runs handlers that are Effects (`HandlerRuntime.handle`).
+ * Without one (`renderUnsafe`) only functions are handlers, and one that
+ * returns an Effect throws `SIGIL_NO_RUNTIME` instead of dropping it.
  */
 function dispatch(this: Element, event: Event): void {
-  ;(this as unknown as Record<string, Handler | undefined>)[
-    `$$${event.type}`
-  ]?.(event)
+  const slot = this as unknown as Record<string, unknown>
+  const runtime = slot["$$runtime"] as HandlerRuntime | undefined
+  if (runtime !== undefined) return runtime.handle(slot, event.type, event)
+  const result: unknown = (slot[`$$${event.type}`] as Handler | undefined)?.(
+    event,
+  )
+  // Recognised by its shape (pipeable, yieldable), so this bundle carries no Effect code.
+  if (
+    typeof result === "object" &&
+    result !== null &&
+    typeof (result as { pipe?: unknown }).pipe === "function" &&
+    Symbol.iterator in result
+  )
+    throw new SigilError(
+      SIGIL_NO_RUNTIME,
+      `an "${event.type}" handler returned an Effect under renderUnsafe`,
+    )
 }
 
 const setEvent = (el: Element, type: string, value: unknown): void => {
   const slot = el as unknown as Record<string, unknown>
   const key = `$$${type}`
   if (!(key in slot)) el.addEventListener(type, dispatch)
-  slot[key] = typeof value === "function" ? value : undefined
+  slot["$$runtime"] ??= getOwner()?.runtime
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    slot["$$runtime"] === undefined
+  )
+    throw new SigilError(SIGIL_NO_RUNTIME, `an Effect "${type}" handler`)
+  slot[key] = value ?? undefined
 }
 
 const setProp = (node: HostNode, key: string, value: unknown): void => {

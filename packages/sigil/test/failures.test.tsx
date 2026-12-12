@@ -32,7 +32,11 @@ it.effect(
       )
       expect(exit).toEqual(Exit.succeed("healthy"))
       expect(
-        logs.some((line) => line.includes('component "Slow" failed')),
+        logs.some(
+          (line) =>
+            line.includes("[SIGIL_COMPONENT_FAILED]") &&
+            line.includes('component "Slow"'),
+        ),
       ).toBe(true)
     }),
 )

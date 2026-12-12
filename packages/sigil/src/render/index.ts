@@ -3,6 +3,7 @@ export {
   component,
   type Content,
   element,
+  type ErrorsOf,
   For,
   type Host,
   type HostNode,
@@ -19,4 +20,10 @@ export {
   type View,
   withHost,
 } from "./view.ts"
-export { ErrorBoundary, makeRuntime, mount, provideService } from "./scoped.ts"
+export {
+  ErrorBoundary,
+  makeRuntime,
+  mount,
+  provideService,
+  recover,
+} from "./scoped.ts"

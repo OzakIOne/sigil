@@ -5,3 +5,4 @@ export {
   origin,
   originHeader,
 } from "./live.ts"
+export { layerCrossTab } from "./tabs.ts"

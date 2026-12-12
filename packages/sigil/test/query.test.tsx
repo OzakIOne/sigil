@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Context, Effect, Fiber, Layer, Schema } from "effect"
+import { Context, Effect, Fiber, Layer, Schedule, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { component, h, provideService, render } from "sigil/dom"
@@ -34,6 +34,7 @@ class Notes extends Context.Service<
 /** One query, read by a loader and by components. */
 const noteQuery = Query.make({
   name: "note",
+  arg: Schema.Number,
   lookup: (id: number) => Notes.use((notes) => notes.get(id)),
   keys: (id) => [key("note", id)],
   staleTime: 60_000,
@@ -256,6 +257,7 @@ const items: Array<string> = []
 const itemsKey = Route.keys<{ readonly items: void }>()
 const itemsQuery = Query.make({
   name: "items",
+  arg: Schema.Literal("all"),
   lookup: (list: "all") =>
     Effect.suspend(() => {
       void list
@@ -307,5 +309,121 @@ it.live(
       expect(container.textContent).toBe("a,b")
       yield* wait(30)
       expect(container.textContent).toBe("a,b")
+    }).pipe(Effect.scoped, Effect.provide(services)),
+)
+
+/** A query whose argument is a filter: an object and a set, where JSON.stringify gets keys wrong. */
+const filterQuery = Query.make({
+  name: "filter",
+  arg: Schema.Struct({
+    tag: Schema.String,
+    ids: Schema.ReadonlySet(Schema.Number),
+  }),
+  lookup: (filter) =>
+    Effect.sync(() => {
+      lookups.push(filter.ids.size)
+      return `${filter.tag}:${[...filter.ids].join("+")}`
+    }),
+  staleTime: 60_000,
+})
+
+it.effect("results are cached by the argument's Schema encoding", () =>
+  Effect.gen(function* () {
+    reset()
+    const a = yield* filterQuery.get({ tag: "x", ids: new Set([1]) })
+    // Another set: JSON.stringify writes every set as {}, the Schema does not.
+    const b = yield* filterQuery.get({ tag: "x", ids: new Set([2, 3]) })
+    expect([a, b]).toEqual(["x:1", "x:2+3"])
+    // The same filter written in another key order is the same entry.
+    const c = yield* filterQuery.get({ ids: new Set([1]), tag: "x" })
+    expect(c).toBe("x:1")
+    expect(lookups).toEqual([1, 2])
+  }).pipe(Effect.scoped, Effect.provide(services)),
+)
+
+let failures = 0
+const flakyQuery = Query.make({
+  name: "flaky",
+  arg: Schema.Number,
+  lookup: (id: number) =>
+    Effect.suspend(() => {
+      lookups.push(id)
+      return failures-- > 0
+        ? Effect.fail("down" as const)
+        : Effect.succeed(`note ${id}`)
+    }),
+  retry: Schedule.recurs(2),
+})
+
+it.effect("a failed lookup is retried with the query's Schedule", () =>
+  Effect.gen(function* () {
+    reset()
+    failures = 2
+    expect(yield* flakyQuery.get(1)).toBe("note 1")
+    expect(lookups).toEqual([1, 1, 1])
+    failures = 3
+    lookups.length = 0
+    expect(yield* Effect.flip(flakyQuery.get(2))).toBe("down")
+    expect(lookups).toEqual([2, 2, 2])
+  }).pipe(Effect.scoped, Effect.provide(services)),
+)
+
+const setVisibility = (state: "visible" | "hidden") => {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => state,
+  })
+  document.dispatchEvent(new Event("visibilitychange"))
+}
+
+const staleQuery = Query.make({
+  name: "stale",
+  arg: Schema.Number,
+  lookup: (id: number) => Notes.use((notes) => notes.get(id)),
+  staleTime: 30,
+})
+
+it.live(
+  "a shown result that went stale looks up again when the tab comes back",
+  () =>
+    Effect.gen(function* () {
+      reset()
+      const container = document.createElement("div")
+      const Stale = component(() =>
+        Effect.map(
+          staleQuery.use(() => 1),
+          (note) => h.span(() => show(note())),
+        ),
+      )
+      yield* render(Stale(), container)
+      yield* wait(5)
+      setVisibility("hidden")
+      db.set(1, "uno")
+      // Still fresh: coming back does not look up.
+      setVisibility("visible")
+      yield* wait(5)
+      expect(lookups).toEqual([1])
+      yield* wait(40)
+      setVisibility("hidden")
+      setVisibility("visible")
+      yield* wait(5)
+      expect(lookups).toEqual([1, 1])
+      expect(container.textContent).toBe("uno")
+    }).pipe(Effect.scoped, Effect.provide(services)),
+)
+
+it.live(
+  "back online, every shown result looks up again, even a fresh one",
+  () =>
+    Effect.gen(function* () {
+      reset()
+      const container = document.createElement("div")
+      yield* render(Title({ id: () => 1 }), container)
+      yield* wait(5)
+      db.set(1, "uno")
+      window.dispatchEvent(new Event("online"))
+      yield* wait(5)
+      expect(container.textContent).toBe("uno")
+      expect(lookups).toEqual([1, 1])
     }).pipe(Effect.scoped, Effect.provide(services)),
 )

@@ -56,5 +56,8 @@ expect(app.querySelector("button")).toBe(button)
 expect(button.textContent).toBe("Clicked 1")
 ```
 
-`hydrate` has the type and Scope of `render`. When the HTML does not match the view (another tag, a missing
-node), it logs `sigil: hydration mismatch` as a warning, clears the container and renders from scratch.
+`hydrate` has the type and Scope of `render`. When the HTML does not match the view (another tag, other text, a
+missing node), it draws again only the nodes that differ: a new node takes the place of the server's, a missing
+one is created, and server nodes the view does not have are removed. Every other server node is kept, and the
+result is the DOM `render` would build. It logs one `[SIGIL_HYDRATION_MISMATCH]` warning, saying where the
+HTML first differed and how many nodes were drawn again.

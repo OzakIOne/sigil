@@ -1,8 +1,11 @@
 // Keeps the docs honest:
 // 1. every ```ts <file> block in docs/guide is copied from that file (whitespace and trailing commas ignored);
-// 2. retired words (docs/glossary.md, "Retired words") appear nowhere but the glossary and docs/research.
+// 2. retired words (docs/glossary.md, "Retired words") appear nowhere but the glossary and docs/research;
+// 3. the errors table of packages/sigil/AGENTS.md is the one made from packages/sigil/src/diagnostics/codes.ts
+//    (`node scripts/check-docs.mjs --write` writes it).
 import fs from "node:fs"
 import path from "node:path"
+import * as diagnostics from "../packages/sigil/src/diagnostics/codes.ts"
 
 const root = path.resolve(import.meta.dirname, "..")
 const failures = []
@@ -111,6 +114,37 @@ for (const file of sources) {
         )
     }
   })
+}
+
+const agentsFile = path.join(root, "packages/sigil/AGENTS.md")
+const agents = fs.readFileSync(agentsFile, "utf8")
+const cell = (text) => text.replace(/\|/g, "\\|")
+const table = [
+  "<!-- diagnostics: written by `node scripts/check-docs.mjs --write` from src/diagnostics/codes.ts -->",
+  "",
+  "| Code | You see | What happened | Fix |",
+  "| ---- | ------- | ------------- | --- |",
+  ...Object.values(diagnostics)
+    .filter((value) => typeof value === "object" && "code" in value)
+    .map(
+      (d) =>
+        `| \`${d.code}\` (${d.kind}) | ${cell(d.shows)} | ${cell(d.what)} | ${cell(d.fix)} |`,
+    ),
+  "",
+  "<!-- /diagnostics -->",
+].join("\n")
+const block = /<!-- diagnostics:[\s\S]*?<!-- \/diagnostics -->/
+if (!block.test(agents)) {
+  failures.push("packages/sigil/AGENTS.md: no <!-- diagnostics --> block")
+} else if (process.argv.includes("--write")) {
+  fs.writeFileSync(agentsFile, agents.replace(block, table))
+} else if (
+  // Prettier pads the table: compare without spaces and dashes.
+  agents.match(block)[0].replace(/[\s-]+/g, "") !== table.replace(/[\s-]+/g, "")
+) {
+  failures.push(
+    "packages/sigil/AGENTS.md: the errors table is not the one made from src/diagnostics/codes.ts; run `node scripts/check-docs.mjs --write`",
+  )
 }
 
 if (failures.length > 0) {

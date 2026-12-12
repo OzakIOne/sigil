@@ -1,4 +1,6 @@
 import { Cause, Context, Effect, Exit, Fiber, FiberSet, Scope } from "effect"
+import { diagnose } from "../diagnostics/index.ts"
+import { SIGIL_COMPONENT_FAILED } from "../diagnostics/codes.ts"
 import { dual } from "effect/Function"
 import {
   getOwner,
@@ -7,14 +9,18 @@ import {
   owner,
   runWithOwner,
   setFiberOwner,
+  signal,
 } from "../signal/core.ts"
 import type { Runtime } from "../signal/services.ts"
 import {
   type Child,
+  type ErrorsOf,
   type HostNode,
   type Host,
   mountUnsafe,
+  nodes,
   type ServicesOf,
+  type TagOf,
   view,
   type View,
   withRuntime,
@@ -33,6 +39,38 @@ export const ErrorBoundary = Context.Reference<
     }) => Child)
   | undefined
 >("sigil/ErrorBoundary", { defaultValue: () => undefined })
+
+/**
+ * Where a typed failure of a component body goes: set by the nearest
+ * `recover`. Defects (and bodies that wait) still go to `ErrorBoundary`.
+ */
+const Recover = Context.Reference<((error: unknown) => void) | undefined>(
+  "sigil/Recover",
+  { defaultValue: () => undefined },
+)
+
+/**
+ * A runtime that also runs event handlers. A host keeps each element's
+ * handlers in `slot` (under `$$type`) and gives events to the runtime of the
+ * owner the element was built under, so Effect enters the bundle only through
+ * `makeRuntime`.
+ */
+export interface HandlerRuntime extends Runtime {
+  /**
+   * Calls the `type` handler in `slot`. When it is an Effect, or returns one,
+   * the Effect is forked in the component's Scope (interrupted when the
+   * component is removed). A `click` or `submit` arriving while the previous
+   * run of that element's handler goes on is ignored.
+   */
+  readonly handle: (
+    slot: Record<string, unknown>,
+    type: string,
+    event: unknown,
+  ) => void
+}
+
+/** Events whose Effect handler ignores a new event while its last run goes on. */
+const oncePerPress = new Set(["click", "submit"])
 
 /** The owner of the component whose fibers run with this Context. */
 const ComponentOwner = Context.Reference<Owner | undefined>(
@@ -59,9 +97,30 @@ const runtimeOf = (
   context: Context.Context<never>,
   closing: (finalizers: Effect.Effect<void>) => void,
   report: Report,
-): Runtime => ({
+): HandlerRuntime => ({
   context,
   provide: (f) => runtimeOf(f(context), closing, report),
+  handle: (slot, type, event) => {
+    const busy = `$$busy${type}`
+    if (slot[busy] === true) return
+    const handler = slot[`$$${type}`]
+    const out =
+      typeof handler === "function"
+        ? (handler as (event: unknown) => unknown)(event)
+        : handler
+    if (!Effect.isEffect(out)) return
+    const fiber = Effect.runSyncWith(context)(
+      Effect.forkIn(
+        out as Effect.Effect<unknown>,
+        Context.getUnsafe(context, Scope.Scope),
+      ),
+    )
+    if (!oncePerPress.has(type)) return
+    slot[busy] = true
+    fiber.addObserver(() => {
+      slot[busy] = false
+    })
+  },
   runBody: (name, body, build) => {
     const parent = getOwner()
     const scope = Scope.forkUnsafe(Context.getUnsafe(context, Scope.Scope))
@@ -80,6 +139,12 @@ const runtimeOf = (
       self.runtime = runtimeOf(own, closing, report)
       const exit = Effect.runSyncExitWith(own)(body)
       if (Exit.isSuccess(exit)) return build(exit.value)
+      const recovering = Context.get(context, Recover)
+      const error = Cause.findError(exit.cause)
+      if (recovering !== undefined && error._tag === "Success") {
+        recovering(error.success)
+        return build(null)
+      }
       const boundary = Context.get(context, ErrorBoundary)
       if (boundary !== undefined)
         return build(boundary({ cause: exit.cause, component: name }))
@@ -106,7 +171,11 @@ export const makeRuntime: Effect.Effect<Runtime, never, Scope.Scope> =
       },
       (component, cause, context) =>
         Effect.runSyncWith(context)(
-          Effect.logError(`sigil: component "${component}" failed`, cause),
+          diagnose(SIGIL_COMPONENT_FAILED, {
+            where: `component "${component}"`,
+            cause,
+            level: "Error",
+          }),
         ),
     )
   })
@@ -135,21 +204,21 @@ export const provideService: {
   <I, S>(
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
-  ): <T extends string, R>(
-    self: View<T, R>,
-  ) => View<T, Exclude<R, I> | Scope.Scope>
-  <T extends string, R, I, S>(
-    self: View<T, R>,
+  ): <T extends string, R, E>(
+    self: View<T, R, E>,
+  ) => View<T, Exclude<R, I> | Scope.Scope, E>
+  <T extends string, R, E, I, S>(
+    self: View<T, R, E>,
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
-  ): View<T, Exclude<R, I> | Scope.Scope>
+  ): View<T, Exclude<R, I> | Scope.Scope, E>
 } = dual(
   3,
-  <T extends string, R, I, S>(
-    self: View<T, R>,
+  <T extends string, R, E, I, S>(
+    self: View<T, R, E>,
     tag: Context.Key<I, S>,
     service: S,
-  ): View<T, Exclude<R, I> | Scope.Scope> =>
+  ): View<T, Exclude<R, I> | Scope.Scope, E> =>
     view(() =>
       withRuntime(
         (runtime) =>
@@ -157,4 +226,65 @@ export const provideService: {
         () => self.build(),
       ),
     ),
+)
+
+/**
+ * Handles the typed errors of the component bodies inside `self`: when one
+ * fails with an error, the whole of `self` is replaced by what `fallback`
+ * returns for it. The errors leave the view's `E` (`fallback`'s own join it):
+ * `recover(Note({ id }), (error) => h.p(error.message))`. Defects still go to
+ * the nearest `ErrorBoundary`. A failure after `self` was built shows the
+ * fallback a microtask later.
+ */
+export const recover: {
+  <E, F extends Child<unknown>>(
+    fallback: (error: E) => F,
+  ): <T extends string, R>(
+    self: View<T, R, E>,
+  ) => View<T | TagOf<F>, R | ServicesOf<F>, ErrorsOf<F>>
+  <T extends string, R, E, F extends Child<unknown>>(
+    self: View<T, R, E>,
+    fallback: (error: E) => F,
+  ): View<T | TagOf<F>, R | ServicesOf<F>, ErrorsOf<F>>
+} = dual(
+  2,
+  <T extends string, R, E, F extends Child<unknown>>(
+    self: View<T, R, E>,
+    fallback: (error: E) => F,
+  ): View<T | TagOf<F>, R | ServicesOf<F>, ErrorsOf<F>> =>
+    view(() => {
+      const failed = signal<{ readonly error: E } | undefined>(undefined)
+      let building = false
+      const fail = (error: unknown): void => {
+        if (failed.peek() !== undefined) return
+        // A failure while `self` is built is read right after; a later one
+        // switches the region once the update that caused it has finished.
+        if (building) failed.set({ error: error as E })
+        else queueMicrotask(() => failed.set({ error: error as E }))
+      }
+      const inner = view(() => {
+        const parent = getOwner()
+        if (parent?.runtime === undefined) return self.build()
+        const built = owner((dispose) => {
+          runWithOwner(parent, () => onCleanup(dispose))
+          getOwner()!.runtime = parent.runtime!.provide((context) =>
+            Context.add(context, Recover, fail),
+          )
+          building = true
+          try {
+            const built = self.build()
+            if (failed.peek() === undefined) return built
+          } finally {
+            building = false
+          }
+          dispose()
+          return undefined
+        })
+        return built ?? nodes(fallback(failed.peek()!.error))
+      })
+      return nodes(() => {
+        const failure = failed()
+        return failure === undefined ? inner : fallback(failure.error)
+      })
+    }),
 )

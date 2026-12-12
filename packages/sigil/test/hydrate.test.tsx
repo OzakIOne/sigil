@@ -1,4 +1,5 @@
 import { it } from "@effect/vitest"
+import { report, SIGIL_HYDRATION_MISMATCH } from "sigil/diagnostics"
 import { Context, Effect, Exit, Logger, Scope } from "effect"
 import { expect } from "vitest"
 import {
@@ -7,6 +8,7 @@ import {
   For,
   h,
   hydrate,
+  render,
   type ServicesOf,
   Show,
 } from "sigil/dom"
@@ -218,49 +220,284 @@ it.effect(
     }),
 )
 
-it.effect("a mismatch warns once, then renders the view from scratch", () =>
+/** Hydrates and returns the warnings it logged. */
+const hydrateLogged = Effect.fnUntraced(function* <C extends Child>(
+  child: C,
+  container: Node,
+): Effect.fn.Return<Array<string>, never, Scope.Scope | ServicesOf<C>> {
+  const logs: Array<string> = []
+  yield* hydrate(child, container).pipe(
+    Effect.provide(
+      Logger.layer([
+        Logger.make(({ message }) => {
+          logs.push([message].flat().join(" "))
+        }),
+      ]),
+    ),
+  )
+  return logs
+})
+
+/** The HTML `render` builds for the same view: what a repair must reach. */
+const rendered = Effect.fnUntraced(function* <C extends Child>(
+  child: C,
+): Effect.fn.Return<string, never, Scope.Scope | ServicesOf<C>> {
+  const container = document.createElement("div")
+  yield* render(child, container)
+  return container.innerHTML
+})
+
+it.effect(
+  "a mismatch redraws the differing nodes, keeps the others and warns once",
+  () =>
+    Effect.gen(function* () {
+      const text = signal("a")
+      const app = () => h.div(h.span(text), h.p("client"))
+      const { container } = yield* serve(() =>
+        h.div(h.p("server"), h.p("extra")),
+      )
+      const div = container.querySelector("div")
+      const extra = container.querySelectorAll("p")[1]
+      const logs = yield* hydrateLogged(app(), container)
+      expect(logs).toEqual([
+        report(
+          SIGIL_HYDRATION_MISMATCH,
+          "expected <span>, found <p>; 3 nodes redrawn, 2 removed",
+        ),
+      ])
+      expect(container.innerHTML).toBe(
+        "<!--sigil--><div><span>a</span><p>client</p></div><!--/sigil-->",
+      )
+      expect(container.innerHTML).toBe(yield* rendered(app()))
+      expect(container.querySelector("div")).toBe(div)
+      expect(container.querySelector("p")).toBe(extra)
+      text.set("b")
+      expect(container.querySelector("span")!.textContent).toBe("b")
+    }).pipe(Effect.scoped),
+)
+
+it.effect("extra server nodes are removed, the rest is kept", () =>
   Effect.gen(function* () {
-    const logs: Array<string> = []
-    const text = signal("a")
-    const { container } = yield* serve(() => h.div(h.p("server"), h.p("extra")))
-    yield* hydrate(h.div(h.span(text), h.p("client")), container).pipe(
-      Effect.provide(
-        Logger.layer([
-          Logger.make(({ message }) => {
-            logs.push([message].flat().join(" "))
-          }),
-        ]),
-      ),
+    const app = () => h.div(h.ul(h.li("a")), h.p("after"))
+    const { container } = yield* serve(() =>
+      h.div(h.ul(h.li("a"), h.li("b"), h.li("c")), h.p("after")),
     )
+    const ul = container.querySelector("ul")
+    const [a] = Array.from(container.querySelectorAll("li"))
+    const after = container.querySelector("p")
+    const logs = yield* hydrateLogged(app(), container)
     expect(logs).toEqual([
-      "sigil: hydration mismatch, expected <span>, found <p>; rendering again",
+      report(SIGIL_HYDRATION_MISMATCH, "expected <p>, found <li>; 2 removed"),
     ])
-    expect(container.innerHTML).toBe(
-      "<!--sigil--><div><span>a</span><p>client</p></div><!--/sigil-->",
-    )
-    text.set("b")
-    expect(container.querySelector("span")!.textContent).toBe("b")
+    expect(container.innerHTML).toBe(yield* rendered(app()))
+    expect(container.querySelector("ul")).toBe(ul)
+    expectSame(container.querySelectorAll("li"), [a])
+    expect(container.querySelector("p")).toBe(after)
   }).pipe(Effect.scoped),
 )
 
-it.effect("extra server nodes are a mismatch", () =>
+it.effect("extra server nodes at the end of the view are removed", () =>
   Effect.gen(function* () {
-    const logs: Array<string> = []
     const { container } = yield* serve(() => h.ul(h.li("a"), h.li("b")))
-    yield* hydrate(h.ul(h.li("a")), container).pipe(
-      Effect.provide(
-        Logger.layer([
-          Logger.make(({ message }) => {
-            logs.push([message].flat().join(" "))
-          }),
-        ]),
-      ),
-    )
+    const ul = container.querySelector("ul")
+    const a = container.querySelector("li")
+    const logs = yield* hydrateLogged(h.ul(h.li("a")), container)
     expect(logs).toEqual([
-      "sigil: hydration mismatch, expected <!--/sigil-->, found <li>; rendering again",
+      report(
+        SIGIL_HYDRATION_MISMATCH,
+        "expected <!--/sigil-->, found <li>; 1 removed",
+      ),
     ])
     expect(container.innerHTML).toBe(
       "<!--sigil--><ul><li>a</li></ul><!--/sigil-->",
     )
+    expect(container.querySelector("ul")).toBe(ul)
+    expect(container.querySelector("li")).toBe(a)
   }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "a mismatch inside one element keeps its parent and its siblings",
+  () =>
+    Effect.gen(function* () {
+      const app = (tag: "p" | "span") =>
+        h.section(
+          h.h1("title"),
+          h.div(tag === "p" ? h.p("x") : h.span("x"), h.b("kept")),
+          h.footer("end"),
+        )
+      const { container } = yield* serve(() => app("p"))
+      const before = nodesOf(container)
+      const p = container.querySelector("p")!
+      const logs = yield* hydrateLogged(app("span"), container)
+      expect(logs).toEqual([
+        report(
+          SIGIL_HYDRATION_MISMATCH,
+          "expected <span>, found <p>; 2 nodes redrawn, 1 removed",
+        ),
+      ])
+      expect(container.innerHTML).toBe(yield* rendered(app("span")))
+      const after = nodesOf(container)
+      const kept = before.filter((node) => node !== p && node.parentNode !== p)
+      expect(kept.every((node) => after.includes(node))).toBe(true)
+      expect(container.querySelector("span")!.parentNode).toBe(
+        container.querySelector("div"),
+      )
+      expect(container.contains(p)).toBe(false)
+    }).pipe(Effect.scoped),
+)
+
+it.effect("a wrong text is replaced between the kept elements", () =>
+  Effect.gen(function* () {
+    const app = (said: string) => h.p(h.b("a"), said, h.i("c"))
+    const { container } = yield* serve(() => app("server"))
+    const p = container.querySelector("p")
+    const b = container.querySelector("b")!
+    const i = container.querySelector("i")!
+    const old = p!.childNodes[1]
+    const logs = yield* hydrateLogged(app("client"), container)
+    expect(logs).toEqual([
+      report(
+        SIGIL_HYDRATION_MISMATCH,
+        'expected text "client", found text "server"; 1 node redrawn, 1 removed',
+      ),
+    ])
+    expect(container.innerHTML).toBe(yield* rendered(app("client")))
+    expectSame(p!.childNodes, [b, p!.childNodes[1], i])
+    expect(p!.childNodes[1]).not.toBe(old)
+    expect(container.querySelector("p")).toBe(p)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("a node missing from the HTML is created", () =>
+  Effect.gen(function* () {
+    const app = (more: boolean) =>
+      h.div(h.ul(h.li("a"), more ? h.li("b") : null), h.p("after"))
+    const { container } = yield* serve(() => app(false))
+    const ul = container.querySelector("ul")
+    const a = container.querySelector("li")
+    const after = container.querySelector("p")
+    const logs = yield* hydrateLogged(app(true), container)
+    expect(logs).toEqual([
+      report(
+        SIGIL_HYDRATION_MISMATCH,
+        "expected <li>, found <p>; 2 nodes redrawn",
+      ),
+    ])
+    expect(container.innerHTML).toBe(yield* rendered(app(true)))
+    expect(container.querySelector("ul")).toBe(ul)
+    expect(container.querySelector("li")).toBe(a)
+    expect(container.querySelector("p")).toBe(after)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("a mismatch inside a For row keeps the other rows", () =>
+  Effect.gen(function* () {
+    const items = signal(["a", "b", "c"])
+    const pairs = signal([
+      { k: "x", v: "1" },
+      { k: "y", v: "2" },
+    ])
+    const app = (client: boolean) =>
+      h.div(
+        h.ul(
+          For({
+            each: items,
+            children: (item) =>
+              h.li(client && item === "b" ? h.i(item) : h.b(item)),
+          }),
+        ),
+        h.p(
+          For({
+            each: pairs,
+            key: (pair) => pair.k,
+            children: (pair) => [
+              h.b(pair.k),
+              h.i(client && pair.k === "x" ? "one" : pair.v),
+            ],
+          }),
+        ),
+      )
+    const { container } = yield* serve(() => app(false))
+    const [a, b, c] = Array.from(container.querySelectorAll("li"))
+    const [ba, , bc] = Array.from(container.querySelectorAll("li b"))
+    const [x, y] = Array.from(container.querySelectorAll("p b"))
+    const [one, two] = Array.from(container.querySelectorAll("p i"))
+    const logs = yield* hydrateLogged(app(true), container)
+    expect(logs).toEqual([
+      report(
+        SIGIL_HYDRATION_MISMATCH,
+        "expected <i>, found <b>; 3 nodes redrawn, 2 removed",
+      ),
+    ])
+    expect(container.innerHTML).toBe(yield* rendered(app(true)))
+    expectSame(container.querySelectorAll("li"), [a, b, c])
+    expectSame(container.querySelectorAll("li b"), [ba, bc])
+    expect(b!.firstChild!.nodeName).toBe("I")
+    expectSame(container.querySelectorAll("p b"), [x, y])
+    expect(container.querySelectorAll("p i")[0]).toBe(one)
+    expect(one!.textContent).toBe("one")
+    expect(container.querySelectorAll("p i")[1]).toBe(two)
+    items.set(["c", "b", "a", "d"])
+    expectSame(Array.from(container.querySelectorAll("li")).slice(0, 3), [
+      c,
+      b,
+      a,
+    ])
+    expect(container.querySelector("ul")!.textContent).toBe("cbad")
+    pairs.set([...pairs.peek()].reverse())
+    expectSame(container.querySelectorAll("p b"), [y, x])
+    expect(container.querySelector("p")!.textContent).toBe("y2xone")
+  }).pipe(Effect.scoped),
+)
+
+it.effect("a mismatch inside a Show branch keeps what is around it", () =>
+  Effect.gen(function* () {
+    const open = signal(false)
+    const app = () =>
+      h.div(
+        h.h1("title"),
+        Show({ when: open, children: h.b("yes"), fallback: h.i("no") }),
+        h.span("after"),
+      )
+    const { container } = yield* serve(app)
+    const h1 = container.querySelector("h1")
+    const after = container.querySelector("span")
+    open.set(true)
+    const logs = yield* hydrateLogged(app(), container)
+    expect(logs).toEqual([
+      report(
+        SIGIL_HYDRATION_MISMATCH,
+        "expected <b>, found <i>; 2 nodes redrawn, 1 removed",
+      ),
+    ])
+    expect(container.innerHTML).toBe(yield* rendered(app()))
+    expect(container.querySelector("h1")).toBe(h1)
+    expect(container.querySelector("span")).toBe(after)
+    open.set(false)
+    expect(container.querySelector("div")!.textContent).toBe("titlenoafter")
+    expect(container.querySelector("span")).toBe(after)
+    open.set(true)
+    expect(container.querySelector("div")!.textContent).toBe("titleyesafter")
+  }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "signals update the adopted and the redrawn nodes after a repair",
+  () =>
+    Effect.gen(function* () {
+      const count = signal(0)
+      const app = (tag: "b" | "u") =>
+        h.div(tag === "b" ? h.b(count) : h.u(count), h.i(count))
+      const { container } = yield* serve(() => app("b"))
+      const i = container.querySelector("i")!
+      const value = i.firstChild
+      yield* hydrateLogged(app("u"), container)
+      expect(container.innerHTML).toBe(yield* rendered(app("u")))
+      count.set(5)
+      expect(container.querySelector("u")!.textContent).toBe("5")
+      expect(container.querySelector("i")).toBe(i)
+      expect(i.firstChild).toBe(value)
+      expect(i.textContent).toBe("5")
+    }).pipe(Effect.scoped),
 )
