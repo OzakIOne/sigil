@@ -1,16 +1,25 @@
 import { Dialog, Tabs } from "@sigil/kit"
+import { Event, Machine, State } from "effect-machine"
 import { useMachine } from "sigil/machine"
-import { signal } from "sigil/signal"
 import { Effect } from "effect"
 import { styles } from "../styles.ts"
 
 const sections = ["profile", "danger"] as const
 
+const AccountState = State({ Active: {}, Deleted: {} })
+const AccountEvent = Event({ Delete: {} })
+const accountMachine = Machine.make({
+  state: AccountState,
+  event: AccountEvent,
+  initial: AccountState.Active,
+}).on(AccountState.Active, AccountEvent.Delete, () => AccountState.Deleted)
+
 export default Effect.fnUntraced(function* () {
   const tabs = Tabs.connect(
     yield* useMachine(Tabs.machine, Tabs.setup({ values: sections })),
   )
-  const deleted = signal(false)
+  const account = yield* useMachine(accountMachine)
+  const deleted = account.select((s) => s._tag === "Deleted")
   const deleteDialog = Dialog.setup({ autoCloseMs: 10_000 })
   const dialog = Dialog.connect(
     yield* useMachine(Dialog.machine, deleteDialog),
@@ -47,7 +56,7 @@ export default Effect.fnUntraced(function* () {
             <button
               class={styles.button}
               onClick={() => {
-                deleted.set(true)
+                account.send(AccountEvent.Delete)
                 dialog.setOpen(false)
               }}
             >

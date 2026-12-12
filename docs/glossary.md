@@ -20,38 +20,41 @@ page and on guide snippets that no longer match the code.
 - **"render" vs "mount"**: `mount` takes a host; `render` is mount with a specific host (`render` for the DOM,
   `renderTree` and `renderToString` for the tree, `renderTerminal` for the terminal).
 
-## Reactivity — `sigil/signal`
+## State — `sigil/machine`, `sigil/signal`
 
-| Term         | Meaning                                                                                                                              | Code                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| **signal**   | A writable value. Reading it inside a computed or a watcher subscribes.                                                              | `signal(0)`, `.set`, `.update`, `.peek`                      |
-| **accessor** | Any function that returns a reactive value: a signal, a computed, `() => a() + 1`.                                                   | `Accessor<A>`                                                |
-| **computed** | A lazy, cached derivation of other accessors.                                                                                        | `computed(() => …)`                                          |
-| **watcher**  | A computation that reruns when what it read changes. Created by `watch`. Used for side effects on the DOM or the outside world.      | `watch(() => …)`                                             |
-| **batch**    | Several writes, one rerun of each affected watcher.                                                                                  | `batch(() => …)`                                             |
-| **untrack**  | Read without subscribing. `signal.peek()` does it for one signal.                                                                    | `untrack(fn)`                                                |
-| **owner**    | A node of the ownership tree. Computations, components and list rows are owners; disposing one disposes everything created under it. | `owner((dispose) => …)`, `Owner`, `getOwner`, `runWithOwner` |
-| **cleanup**  | A function run when its owner reruns or is disposed.                                                                                 | `onCleanup(fn)`                                              |
-| **selector** | `isSelected(key)` that notifies only keys whose answer changed.                                                                      | `selector(source)`                                           |
+Machines are the only writers of app state; views read it through their handle. `sigil/signal` holds the
+read-only inputs.
+
+| Term           | Meaning                                                                                                                                                   | Code                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **select**     | An accessor of a function of a machine's state that notifies only when its value changes (`Equal.equals` by default).                                     | `handle.select(f, equals?)`                                  |
+| **projection** | A read-only tree of a machine's state: reading a property subscribes to that property alone; arrays are matched by key (`id` by default). Writing throws. | `handle.project(f?, { key })`, `Projected<A>`, `KeyOf`       |
+| **signal**     | The engine's writable cell, internal to sigil: `useMachine`, the router and `resource` write signals; apps read them through accessors.                   | `signal/core.ts`                                             |
+| **accessor**   | Any function that returns a reactive value: a `select`, a `computed`, `() => a() + 1`.                                                                    | `Accessor<A>`                                                |
+| **computed**   | A lazy, cached derivation of other accessors.                                                                                                             | `computed(() => …)`                                          |
+| **watcher**    | A computation that reruns when what it read changes. Created by `watch`. Used for side effects on the DOM or the outside world.                           | `watch(() => …)`                                             |
+| **untrack**    | Read without subscribing.                                                                                                                                 | `untrack(fn)`                                                |
+| **owner**      | A node of the ownership tree. Computations, components and list rows are owners; disposing one disposes everything created under it.                      | `owner((dispose) => …)`, `Owner`, `getOwner`, `runWithOwner` |
+| **cleanup**    | A function run when its owner reruns or is disposed.                                                                                                      | `onCleanup(fn)`                                              |
+| **selector**   | `isSelected(key)` that notifies only keys whose answer changed.                                                                                           | `selector(source)`                                           |
 
 ## Effect — `sigil/signal`
 
-| Term                | Meaning                                                                                                                                                                                                   | Code                                              |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| **subtree service** | A service given to the components inside one view; it leaves that view's `R`. The only way to pass a value down without props.                                                                            | `provideService(view, Tag, service)`              |
-| **error boundary**  | What a component renders when its body fails or waits: a function of the `Cause`. A route's `errorComponent` is its page's.                                                                               | `ErrorBoundary`                                   |
-| **recover**         | What a view shows instead when a component body inside it fails with a typed error; the errors leave the view's `E`, so renderers accept it.                                                              | `recover(view, (error) => …)`, `ErrorsOf<C>`      |
-| **services**        | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.                                                                              | `View<Tag, E, R>`, `ServicesOf<C>`                |
-| **component body**  | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal, a child of its parent component's Scope.                                        | `component(() => Effect.gen(function* () { … }))` |
-| **resource**        | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`.                                                                         | `yield* resource(key, load)`                      |
-| **action**          | An Effect-returning function bound to the UI: `run`, `result`, `pending`. A call made while one runs waits its turn (`mode: "queue"`), or interrupts it (`"switch"`), or runs beside it (`"concurrent"`). | `yield* action(fn, { mode })`                     |
-| **AsyncResult**     | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                                                                                                       | `effect/reactivity`                               |
+| Term                | Meaning                                                                                                                                                            | Code                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| **subtree service** | A service given to the components inside one view; it leaves that view's `R`. The only way to pass a value down without props.                                     | `provideService(view, Tag, service)`              |
+| **error boundary**  | What a component renders when its body fails or waits: a function of the `Cause`. A route's `errorComponent` is its page's.                                        | `ErrorBoundary`                                   |
+| **recover**         | What a view shows instead when a component body inside it fails with a typed error; the errors leave the view's `E`, so renderers accept it.                       | `recover(view, (error) => …)`, `ErrorsOf<C>`      |
+| **services**        | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.                                       | `View<Tag, E, R>`, `ServicesOf<C>`                |
+| **component body**  | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal, a child of its parent component's Scope. | `component(() => Effect.gen(function* () { … }))` |
+| **resource**        | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`.                                  | `yield* resource(key, load)`                      |
+| **AsyncResult**     | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                                                                | `effect/reactivity`                               |
 
 ## Server-sent events — `sigil/sse`
 
-| Term                   | Meaning                                                                             | Code                                                        |
-| ---------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| **server-sent events** | A `text/event-stream` response; each event's `data:` is JSON decoded with a Schema. | `events(url, schema)` (Stream), `sse(url, schema)` (signal) |
+| Term                   | Meaning                                                                             | Code                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| **server-sent events** | A `text/event-stream` response; each event's `data:` is JSON decoded with a Schema. | `events(url, schema)` (Stream), `sse(url, schema)` (accessor) |
 
 ## Views — `sigil/render`, `sigil/dom`
 
@@ -78,21 +81,21 @@ page and on guide snippets that no longer match the code.
 Machines are [`effect-machine`](https://github.com/cevr/effect-machine) machines; `Machine` always means its
 module. `sigil/machine` only adds the renderer side.
 
-| Term                           | Meaning                                                                                                                    | Code                                                                                         |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| **machine**                    | A statechart: Schema states and events, transitions, and work owned by states. No renderer.                                | `Machine.make({ state, event, initial })` (effect-machine)                                   |
-| **state / event**              | Schema tagged unions; data lives in the state that has it.                                                                 | `State({ … })`, `Event({ … })`                                                               |
-| **transition**                 | A handler from (state, event) to the next state.                                                                           | `.on(State.X, Event.Y, …)`, `.onAny(…)`                                                      |
-| **state work**                 | Effects owned by a state and interrupted when it is left: long-running work, a task that sends a result event, a timeout.  | `.spawn`, `.task`, `.timeout`                                                                |
-| **actor**                      | A running machine.                                                                                                         | `Machine.spawn`, `ActorRef`, `actor.client` (synchronous `send`, `getSnapshot`, `subscribe`) |
-| **simulate**                   | Runs events through transitions only, for tests.                                                                           | `simulate(machine, events)`                                                                  |
-| **elements**                   | The Effect service holding stable DOM ids and lookup for one actor's parts.                                                | `Elements`, `makeElements`, `elements.id("trigger")`, `.get("content")`                      |
-| **handle**                     | The renderer-neutral face of an actor that `connect` reads; each renderer makes its `state()` reactive its own way.        | `Handle`, `yield* useMachine(machine)`                                                       |
-| **setup**                      | A kit component's `{ name, input, provide }` for any renderer's `useMachine`: the machine's input and its options service. | `Dialog.setup({ … })`, `Tabs.setup({ … })`                                                   |
-| **options service**            | A kit component's per-instance configuration, read by its machine as a service.                                            | `DialogOptions`, `TabsOptions`                                                               |
-| **controlled prop**            | A prop the parent owns; the renderer sends the matching event when it changes.                                             | `Dialog.follow(open)`                                                                        |
-| **anatomy / part**             | The named pieces of a component, stamped `data-component` / `data-part`.                                                   | `anatomy("dialog", ["trigger", …])`                                                          |
-| **connect / API / part props** | `connect(handle)` returns the component's API: values, commands, and one function per part that returns its props.         | `Dialog.connect(handle, setup).trigger()`                                                    |
+| Term                           | Meaning                                                                                                                                                          | Code                                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| **machine**                    | A statechart: Schema states and events, transitions, and work owned by states. The only writer of app state. No renderer.                                        | `Machine.make({ state, event, initial })` (effect-machine)                                   |
+| **state / event**              | Schema tagged unions; data lives in the state that has it.                                                                                                       | `State({ … })`, `Event({ … })`                                                               |
+| **transition**                 | A handler from (state, event) to the next state.                                                                                                                 | `.on(State.X, Event.Y, …)`, `.onAny(…)`                                                      |
+| **state work**                 | Effects owned by a state and interrupted when it is left: long-running work, a task that sends a result event (work the user causes, such as a save), a timeout. | `.spawn`, `.task`, `.timeout`                                                                |
+| **actor**                      | A running machine.                                                                                                                                               | `Machine.spawn`, `ActorRef`, `actor.client` (synchronous `send`, `getSnapshot`, `subscribe`) |
+| **simulate**                   | Runs events through transitions only, for tests.                                                                                                                 | `simulate(machine, events)`                                                                  |
+| **elements**                   | The Effect service holding stable DOM ids and lookup for one actor's parts.                                                                                      | `Elements`, `makeElements`, `elements.id("trigger")`, `.get("content")`                      |
+| **handle**                     | The renderer-neutral face of an actor that `connect` reads; each renderer makes its `state()` reactive its own way. sigil's also has `select` and `project`.     | `Handle`, `MachineHandle`, `yield* useMachine(machine)`                                      |
+| **setup**                      | A kit component's `{ name, input, provide }` for any renderer's `useMachine`: the machine's input and its options service.                                       | `Dialog.setup({ … })`, `Tabs.setup({ … })`                                                   |
+| **options service**            | A kit component's per-instance configuration, read by its machine as a service.                                                                                  | `DialogOptions`, `TabsOptions`                                                               |
+| **controlled prop**            | A prop the parent owns; the renderer sends the matching event when it changes.                                                                                   | `Dialog.follow(open)`                                                                        |
+| **anatomy / part**             | The named pieces of a component, stamped `data-component` / `data-part`.                                                                                         | `anatomy("dialog", ["trigger", …])`                                                          |
+| **connect / API / part props** | `connect(handle)` returns the component's API: values, commands, and one function per part that returns its props.                                               | `Dialog.connect(handle, setup).trigger()`                                                    |
 
 ## Router — `sigil/router`
 
@@ -107,7 +110,7 @@ module. `sigil/machine` only adds the renderer side.
 | **reactivity keys**            | The keys a loader reads; invalidating one through Effect's `Reactivity` reloads that loader in place.                                                 | `reactivityKeys: ({ params }) => [\`note:${params.id}\`]` |
 | **refreshing**                 | A shown match reloading in the background; its data stays. A failed reload keeps it and sets the refresh error.                                       | `match.refreshing()`, `match.refreshError()`              |
 | **query**                      | A named lookup cached by argument and shared by loaders and components; its keys reload it.                                                           | `Query.make`, `query.get`, `yield* query.use(arg)`        |
-| **optimistic update**          | A change shown before its write finishes; dropped when the write fails.                                                                               | `optimistic(source)`, `apply(update)`                     |
+| **optimistic update**          | A change shown before its write finishes: state of the machine whose `.task` writes it, dropped by the failure event's transition.                    | `.task(State.Saving, …, { onFailure })`                   |
 | **live channel**               | Server-sent events carrying the reactivity keys each server write invalidated.                                                                        | `Live.route`, `follow`                                    |
 | **router state**               | Loader results encoded with each route's `schema`, sent from the server: in the first page, or a single-flight write's response.                      | `RouterState`, `router.dehydrate`, `router.apply`         |
 | **cross-tab invalidation**     | Keys invalidated in one tab are invalidated in every tab of the app.                                                                                  | `layerCrossTab()`                                         |
@@ -154,26 +157,29 @@ module. `sigil/machine` only adds the renderer side.
 
 `check-docs.mjs` rejects these outside `docs/research/` (research describes other products in their own words).
 
-| Retired                                                     | Use                                                          |
-| ----------------------------------------------------------- | ------------------------------------------------------------ |
-| `renderSync`                                                | `renderUnsafe`                                               |
-| `startSync`, `startUnsafe`, `Machine.start` (sigil)         | `useMachine`, or effect-machine's `Machine.spawn`            |
-| `mountScoped`                                               | `mount` (Effect)                                             |
-| `root(` from `sigil/signal`                                 | `owner(`                                                     |
-| `contextKey`, `ContextKey`, `provideContext`, `readContext` | `provideService(view, Tag, service)`                         |
-| `MachineScope`, a machine's `scope`, `Machine.Elements`     | `Elements`, `elements`                                       |
-| `Machine.Service`, `Machine.Actor`, a machine's `service`   | effect-machine `ActorRef`, `handle.actor`                    |
-| `Machine.Handle`, `Machine.anatomy`                         | `Handle`, `anatomy` from `sigil/machine`                     |
-| `sync:`, `reconcile:`, `setProps`                           | a controlled prop sends an event                             |
-| `Machine.transition`                                        | `simulate`                                                   |
-| `Ctx`, `TransitionCtx`, `StateArgs`, `TransitionArgs`       | effect-machine handler contexts                              |
-| `RouteApi`                                                  | `MatchHandle`                                                |
-| `data-scope`                                                | `data-component`                                             |
-| `useService(Tag)`                                           | `yield* Tag` in a component body                             |
-| `useMatch(route)`                                           | the match a page receives: `Route.page(route, (match) => …)` |
-| `fork(effect)` (sigil)                                      | `yield* Effect.forkScoped(effect)` in a component body       |
-| `services()`, `ServicesKey`                                 | the services in a view's type, `R` of `View<Tag, E, R>`      |
-| `injectionKey`, `provide` / `inject` (sigil)                | `provideService(view, Tag, service)`, `yield* Tag`           |
-| `useRouter()`, `usePending()`, `RouterProvider`             | `yield* Router`, `router.pending`, `provideService`          |
-| `History.browser()`, `History.memory(url)`                  | `History.layerBrowser`, `History.layerMemory(url)`           |
-| `RouterView({ router })`                                    | `RouterView()` with the `Router` service                     |
+| Retired                                                     | Use                                                             |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| `renderSync`                                                | `renderUnsafe`                                                  |
+| `startSync`, `startUnsafe`, `Machine.start` (sigil)         | `useMachine`, or effect-machine's `Machine.spawn`               |
+| `mountScoped`                                               | `mount` (Effect)                                                |
+| `root(` from `sigil/signal`                                 | `owner(`                                                        |
+| `contextKey`, `ContextKey`, `provideContext`, `readContext` | `provideService(view, Tag, service)`                            |
+| `MachineScope`, a machine's `scope`, `Machine.Elements`     | `Elements`, `elements`                                          |
+| `Machine.Service`, `Machine.Actor`, a machine's `service`   | effect-machine `ActorRef`, `handle.actor`                       |
+| `Machine.Handle`, `Machine.anatomy`                         | `Handle`, `anatomy` from `sigil/machine`                        |
+| `sync:`, `reconcile:`, `setProps`                           | a controlled prop sends an event                                |
+| `Machine.transition`                                        | `simulate`                                                      |
+| `Ctx`, `TransitionCtx`, `StateArgs`, `TransitionArgs`       | effect-machine handler contexts                                 |
+| `RouteApi`                                                  | `MatchHandle`                                                   |
+| `data-scope`                                                | `data-component`                                                |
+| `useService(Tag)`                                           | `yield* Tag` in a component body                                |
+| `useMatch(route)`                                           | the match a page receives: `Route.page(route, (match) => …)`    |
+| `fork(effect)` (sigil)                                      | `yield* Effect.forkScoped(effect)` in a component body          |
+| `services()`, `ServicesKey`                                 | the services in a view's type, `R` of `View<Tag, E, R>`         |
+| `injectionKey`, `provide` / `inject` (sigil)                | `provideService(view, Tag, service)`, `yield* Tag`              |
+| `useRouter()`, `usePending()`, `RouterProvider`             | `yield* Router`, `router.pending`, `provideService`             |
+| `History.browser()`, `History.memory(url)`                  | `History.layerBrowser`, `History.layerMemory(url)`              |
+| `RouterView({ router })`                                    | `RouterView()` with the `Router` service                        |
+| `signal(`, `batch(`, `Signal` from `sigil/signal`           | a machine's state, read with `handle.select` / `handle.project` |
+| `action(`, `ActionMode`                                     | a state's `.task` in a machine                                  |
+| `optimistic(`                                               | machine state dropped by the failure event's transition         |

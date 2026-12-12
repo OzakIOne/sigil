@@ -1,11 +1,11 @@
 import { css } from "@sigil/design"
-import { Effect } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import { Effect, Schema } from "effect"
+import { Event, Machine, State } from "effect-machine"
 import { component, For, h, Show } from "sigil/dom"
-import { useMachine } from "sigil/machine"
-import { onCleanup, resource, signal } from "sigil/signal"
+import { type Projected, useMachine } from "sigil/machine"
+import { onCleanup } from "sigil/signal"
 import { ConnectionEvent, connection } from "./connection.ts"
-import { Market, type Quote } from "./Market.ts"
+import { Market, type Quote, quotes } from "./Market.ts"
 
 const cell = {
   textAlign: "left",
@@ -96,31 +96,45 @@ const badges = {
 }
 
 /** Two text bindings per row; the row itself is built once. */
-const QuoteRow = (quote: Quote) =>
+const QuoteRow = (quote: Projected<Quote>) =>
   h.tr(
     h.th({ scope: "row", class: styles.cell }, quote.symbol),
-    h.td({ class: styles.num }, () => quote.price().toFixed(2)),
+    h.td({ class: styles.num }, () => quote.price.toFixed(2)),
     h.td(
       {
         class: () =>
-          quote.change() > 0
+          quote.change > 0
             ? styles.up
-            : quote.change() < 0
+            : quote.change < 0
               ? styles.down
               : styles.num,
       },
       () =>
-        (quote.change() > 0 ? "▲ " : quote.change() < 0 ? "▼ " : "") +
-        Math.abs(quote.change()).toFixed(2),
+        (quote.change > 0 ? "▲ " : quote.change < 0 ? "▼ " : "") +
+        Math.abs(quote.change).toFixed(2),
     ),
   )
 
+const CountState = State({ Counted: { n: Schema.Number } })
+const CountEvent = Event({ Add: { n: Schema.Number } })
+
+/** A number that only goes up, for the page's own measurements. */
+const counter = Machine.make({
+  state: CountState,
+  event: CountEvent,
+  initial: CountState.Counted({ n: 0 }),
+}).on(CountState.Counted, CountEvent.Add, ({ state, event }) =>
+  CountState.Counted({ n: state.n + event.n }),
+)
+
 const Feed = component(() =>
   Effect.gen(function* () {
-    const market = yield* Market
     const feed = yield* useMachine(connection, { name: "feed" })
+    const prices = yield* useMachine(quotes, { name: "quotes" })
+    const writes = yield* useMachine(counter, { name: "writes" })
     const status = () => feed.state()._tag
-    const writes = signal(0)
+    const ticks = prices.select((s) => s.ticks)
+    const written = writes.select((s) => s.n)
     return h.section(
       { class: styles.card },
       h.header(
@@ -181,7 +195,7 @@ const Feed = component(() =>
           class: styles.table,
           ref: (table) => {
             const observer = new MutationObserver((records) =>
-              writes.update((n) => n + records.length),
+              writes.send(CountEvent.Add({ n: records.length })),
             )
             observer.observe(table, {
               subtree: true,
@@ -199,43 +213,75 @@ const Feed = component(() =>
             h.th({ class: styles.num }, "Change"),
           ),
         ),
-        h.tbody(For({ each: () => market.quotes, children: QuoteRow })),
+        h.tbody(
+          For({ each: prices.project((s) => s.quotes), children: QuoteRow }),
+        ),
       ),
       h.p(
         { class: styles.muted },
         () =>
-          `${market.ticks()} ticks · ${writes()} DOM mutations (text and class only)`,
+          `${ticks()} ticks · ${written()} DOM mutations (text and class only)`,
       ),
     )
   }),
 )
 
+const fields = {
+  text: Schema.String,
+  results: Schema.NullOr(Schema.Array(Schema.String)),
+  cancelled: Schema.Number,
+}
+const SearchState = State({
+  Waiting: fields,
+  Searching: fields,
+  Shown: fields,
+})
+const SearchEvent = Event({
+  Typed: { text: Schema.String },
+  Settled: {},
+  Found: { results: Schema.Array(Schema.String) },
+})
+
 /**
- * Type-ahead: the query is debounced by a `resource` keyed on the input, so
- * the next keystroke interrupts the pending sleep, and a second `resource`
- * interrupts a superseded search. The counter
- * shows how many searches were cancelled instead of racing.
+ * Type-ahead: a keystroke re-enters `Waiting`, which restarts its 200 ms
+ * timeout; typing while `Searching` leaves it, which interrupts the search,
+ * and counts it. The counter shows how many searches were cancelled instead
+ * of racing.
  */
+const search = Machine.make({
+  state: SearchState,
+  event: SearchEvent,
+  initial: SearchState.Searching({ text: "", results: null, cancelled: 0 }),
+})
+  .reenter(
+    [SearchState.Waiting, SearchState.Shown],
+    SearchEvent.Typed,
+    ({ state, event }) => SearchState.Waiting.with(state, { text: event.text }),
+  )
+  .on(SearchState.Searching, SearchEvent.Typed, ({ state, event }) =>
+    SearchState.Waiting.with(state, {
+      text: event.text,
+      cancelled: state.cancelled + 1,
+    }),
+  )
+  .timeout(SearchState.Waiting, { duration: 200, event: SearchEvent.Settled })
+  .on(SearchState.Waiting, SearchEvent.Settled, ({ state }) =>
+    SearchState.Searching.with(state, {}),
+  )
+  .task(
+    SearchState.Searching,
+    ({ state }) => Market.use((market) => market.search(state.text)),
+    { onSuccess: (results) => SearchEvent.Found({ results }) },
+  )
+  .on(SearchState.Searching, SearchEvent.Found, ({ state, event }) =>
+    SearchState.Shown.with(state, { results: event.results }),
+  )
+
 const Search = component(() =>
   Effect.gen(function* () {
-    const market = yield* Market
-    const input = signal("")
-    const query = signal("")
-    const cancelled = signal(0)
-    yield* resource(input, (value) =>
-      Effect.sleep(200).pipe(
-        Effect.andThen(Effect.sync(() => query.set(value))),
-      ),
-    )
-    const results = yield* resource(query, (q) =>
-      market
-        .search(q)
-        .pipe(
-          Effect.onInterrupt(() =>
-            Effect.sync(() => cancelled.update((n) => n + 1)),
-          ),
-        ),
-    )
+    const query = yield* useMachine(search, { name: "search" })
+    const results = query.select((s) => s.results)
+    const cancelled = query.select((s) => s.cancelled)
     return h.section(
       { class: styles.card },
       h.header(
@@ -245,23 +291,23 @@ const Search = component(() =>
       h.input({
         class: styles.search,
         placeholder: "Type fast…",
-        value: input,
-        onInput: (event) => input.set(event.currentTarget.value),
+        value: query.select((s) => s.text),
+        onInput: (event) =>
+          query.send(SearchEvent.Typed({ text: event.currentTarget.value })),
       }),
-      h.p({ class: styles.muted }, () => {
-        const result = results()
-        return `${result.waiting ? "searching… " : ""}${cancelled()} superseded searches interrupted`
-      }),
-      h.ul({ class: styles.results }, () =>
-        AsyncResult.match(results(), {
-          onInitial: () => h.li({ class: styles.muted }, "…"),
-          onFailure: () => h.li("failed"),
-          onSuccess: ({ value }) =>
-            value.length === 0
-              ? h.li({ class: styles.muted }, "no match")
-              : value.map((symbol) => h.li(symbol)),
-        }),
+      h.p(
+        { class: styles.muted },
+        () =>
+          `${query.matches("Searching") ? "searching… " : ""}${cancelled()} superseded searches interrupted`,
       ),
+      h.ul({ class: styles.results }, () => {
+        const value = results()
+        return value === null
+          ? h.li({ class: styles.muted }, "…")
+          : value.length === 0
+            ? h.li({ class: styles.muted }, "no match")
+            : value.map((symbol) => h.li(symbol))
+      }),
     )
   }),
 )

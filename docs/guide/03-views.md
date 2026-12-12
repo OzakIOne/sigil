@@ -4,18 +4,20 @@ The default syntax is the `h` builder: one typed function per HTML element. A fu
 child is reactive and updates one attribute or one text node.
 
 ```ts snippets/views.test.ts
-    h.button(
+    const count = handle.select((state) => state.count)
+    return h.button(
       {
         class: () => (count() > 2 ? "hot" : "cold"),
-        onClick: () => count.update((n) => n + 1),
+        onClick: () => handle.send(CounterEvent.Increment),
       },
       "clicked ",
       count,
       " times",
-    ),
+    )
 ```
 
-Write `count` or `() => count() * 2`. `count()` reads once.
+`count` is an accessor of the machine's state (see [State](01-state.md)). Write `count` or
+`() => count() * 2`. `count()` reads once.
 
 ## Typed children
 
@@ -57,5 +59,5 @@ build a component that needs one with `h`, or give it the service as a prop.
     }),
 ```
 
-`For` keeps each row's nodes and owner while its key stays in the list, and moves only the rows that changed
+`todos` is a projection of a machine's list (`list.project((state) => state.todos)`). `For` keeps each row's nodes and owner while its key stays in the list, and moves only the rows that changed
 position.

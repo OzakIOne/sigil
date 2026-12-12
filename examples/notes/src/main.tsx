@@ -7,8 +7,8 @@ import { pages, rootRoute } from "./routes.tsx"
 import { Session } from "./Session.ts"
 
 /**
- * The only wiring: the app's services are one Layer. Loaders, beforeLoad,
- * actions and machine effects all run with these services, and closing the
+ * The only wiring: the app's services are one Layer. Loaders, beforeLoad
+ * and machine tasks all run with these services, and closing the
  * Layer's scope disposes the UI and interrupts every fiber it started.
  */
 const App = Layer.effectDiscard(

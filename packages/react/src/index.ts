@@ -28,8 +28,8 @@ import {
 import { type Accessor, owner, untrack, watch } from "sigil/signal"
 
 /**
- * React adapter for sigil: signals and effect-machine actors become external
- * stores read through `useSyncExternalStore`, and the kit's DOM-flavoured prop bags are
+ * React adapter for sigil: sigil accessors and effect-machine actors become
+ * external stores read through `useSyncExternalStore`, and the kit's DOM-flavoured prop bags are
  * renamed to React props by `normalizeProps`.
  */
 
@@ -43,7 +43,8 @@ export const SigilProvider = (props: {
   createElement(ServicesContext, { value: props.services }, props.children)
 
 /**
- * Reads a signal or computed and re-renders when it changes. The value is
+ * Reads a sigil accessor (a machine handle's `select`, a `computed`) and
+ * re-renders when it changes. The value is
  * cached, so an accessor returning a fresh object per call does not loop.
  * Pass a stable accessor: a new one resubscribes.
  */

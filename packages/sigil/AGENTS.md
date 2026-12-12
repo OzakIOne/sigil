@@ -1,48 +1,56 @@
 # sigil for agents
 
-sigil is an Effect frontend framework: fine-grained signals (no virtual DOM), statechart machines for component
-behaviour, and a typed router whose loaders and guards are Effects. This file is the whole public API in one
+sigil is an Effect frontend framework: fine-grained updates (no virtual DOM), statechart machines that are the
+only writers of app state, and a typed router whose loaders and guards are Effects. This file is the whole public API in one
 page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has runnable examples.
 
 ## Rules that prevent most bugs
 
 1. **Pass accessors, not values.** A function prop or child is reactive: write `count` or `() => count() * 2`.
    `count()` in a view or a component body reads once and never updates (no error, no warning).
-2. **A component runs once**, when its view is built. Put reactive reads inside functions in the markup, in
+2. **State changes only through machine events.** App state lives in a machine (`yield* useMachine(machine)`);
+   a handler sends an event (`handle.send(Event.Save)`) and a transition makes the next state. Views read it
+   with `handle.select((state) => state.count)` (notifies only when the value changes) or
+   `handle.project((state) => state.rows)` (a read-only tree: a property read subscribes to that property
+   alone; arrays matched by `id`). A projection's properties are `readonly`, and writing one throws. Async
+   work the user causes is a state's `.task`: leaving the state interrupts it; a `Saving` state without a
+   `Save` transition ignores a double click; "pending" is `handle.matches("Saving")`; an item shown before its
+   write finishes is state the failure event's transition drops.
+3. **A component runs once**, when its view is built. Put reactive reads inside functions in the markup, in
    `computed`, or in `watch`.
-3. **`use*` functions only work while a view is built** (component body), not in handlers or after an `await`.
-4. **A page reads its own route through the match it receives**: `Route.page(noteRoute, (match) => …)`. There
+4. **`use*` functions only work while a view is built** (component body), not in handlers or after an `await`.
+5. **A page reads its own route through the match it receives**: `Route.page(noteRoute, (match) => …)`. There
    is no way to read another route's data; pass the match (or its data) to child components as a prop.
-5. **Async work is an Effect** yielded in a component body (`resource`, `action`, `useMachine`, `sse`,
-   `fromStream`, `Effect.forkScoped`), a loader or a machine state; it stops when the component is removed.
+6. **Async work is an Effect** yielded in a component body (`resource`, `useMachine`, `sse`, `fromStream`,
+   `Effect.forkScoped`), a loader or a machine state; it stops when the component is removed or the state is left.
    An `on*` handler may be an Effect (or return one) that neither fails nor needs a service: it runs in the
    component's Scope, and a `click` / `submit` is ignored while that handler's previous run goes on.
-6. **Services are checked by the compiler.** A component body that is an Effect reads a service with
+7. **Services are checked by the compiler.** A component body that is an Effect reads a service with
    `yield* Tag`; the view's type `View<Tag, E, R>` carries it in `R`, and `render`, `renderTree`, `renderToString` and
    `Router.make` (for pages and loaders) require it. Provide one Layer to the Effect that runs them, or give a
    subtree a service with `provideService(view, Tag, service)`. The router is the `Router` service:
    `yield* Router`. `renderUnsafe` / `renderTreeUnsafe` take only views that need no service, and JSX only
    service-free components: build those that need services with `h`, or pass the service as a prop.
-7. **Typed failures are checked by the compiler.** A body's typed errors are the view's `E` (`View<Tag, E, R>`, in `Effect<A, E, R>` order,
+8. **Typed failures are checked by the compiler.** A body's typed errors are the view's `E` (`View<Tag, E, R>`, in `Effect<A, E, R>` order,
    collected by `h`, `For`, `Show`: `ErrorsOf`); `render`, `renderTree`, `renderToString`, `hydrate`, pages
    and JSX take only views whose `E` is `never`. `recover(view, (error) => fallback)` replaces `view` with the
    fallback when a body inside fails, and removes `E`. A body that dies renders the nearest `ErrorBoundary`
    (a route's `errorComponent` for its page); with none, it renders nothing and logs `[SIGIL_COMPONENT_FAILED]`
    with the component's name.
-8. **Print URLs from routes** (`noteRoute.href({ params: { id: 1 } })`, `Link to={noteRoute}`), never by hand.
-9. Component behaviour (open/close, focus, keys) goes in a machine with `connect`; markup spreads the parts with
-   `bind`.
+9. **Print URLs from routes** (`noteRoute.href({ params: { id: 1 } })`, `Link to={noteRoute}`), never by hand.
+10. Component behaviour (open/close, focus, keys) goes in a machine with `connect`; markup spreads the parts with
+    `bind`.
 
 ## Imports
 
 | Module              | Exports                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sigil/signal`      | `signal`, `computed`, `watch`, `batch`, `untrack`, `owner`, `onCleanup`, `getOwner`, `runWithOwner`, `selector`; Effects for a component body: `resource`, `action` (`mode`: `"queue"` by default, `"switch"`, `"concurrent"`; type `ActionMode`), `fromStream`; `optimistic`                                                                                                  |
+| `sigil/signal`      | read-only inputs: `computed`, `watch`, `untrack`, `selector`, `owner`, `onCleanup`, `getOwner`, `runWithOwner`; type `Accessor`; Effects for a component body: `resource`, `fromStream`. No writable value: app state is a machine's                                                                                                                                           |
 | `sigil/render`      | `view`, `component`, `element`, `nodes`, `isView`, `Show`, `For`, `mount`, `mountUnsafe`, `makeRuntime`, `withHost`, `provideService`, `ErrorBoundary`, `recover`; types `View<Tag, E, R>`, `ServicesOf`, `ErrorsOf`, `ServiceFreeChild`                                                                                                                                       |
 | `sigil/dom`         | everything in `sigil/render`, plus `h`, `render`, `renderUnsafe`, `hydrate` (adopts `renderToString` HTML), `domHost`                                                                                                                                                                                                                                                          |
 | `sigil/tree`        | `treeHost`, `renderTree`, `renderTreeUnsafe`, `renderToString` (an Effect), `toHtml`, `textOf`, `findAll`, `makeElement`, `makeRoot`                                                                                                                                                                                                                                           |
 | `sigil/router`      | `Route` (`root`, `make`, `page`, `lazy`, `keys`, `redirect`, `notFound`, `Redirect`, `NotFound`, `printHref`, `parseSearchValue`, `stringifySearchValue`), `Router` (a service: `make`, `layer`, `defaults`, `readState`), `RouterState`, `History` (a service: `layerBrowser`, `layerMemory`), `RouterView`, `Outlet`, `Link`; types `MatchHandle`, `RouterShape`, `Location` |
-| `sigil/machine`     | `useMachine`, `anatomy`, `Elements`, `makeElements`                                                                                                                                                                                                                                                                                                                            |
+| `sigil/machine`     | `useMachine` (returns a `MachineHandle`: `state`, `select`, `project`, `send`, `matches`, `actor`, `elements`), `anatomy`, `Elements`, `makeElements`; types `MachineHandle`, `Handle`, `Projected`, `KeyOf`, `UseMachineOptions`                                                                                                                                              |
 | `sigil/query`       | `Query` (`make`: `get` for loaders, `use` for component bodies), `QueryClient` (a service: `layer`)                                                                                                                                                                                                                                                                            |
 | `sigil/live`        | `follow` (the browser side of the live channel), `Invalidation`, `origin`, `originHeader`, `layerCrossTab` (a `Reactivity` shared by the app's tabs)                                                                                                                                                                                                                           |
 | `sigil/server`      | `renderPage`, `stateScript`, `singleFlight`, `Live` (`layer`, `route`, `withOrigin`), `LiveOrigin`, `CapturedKeys`                                                                                                                                                                                                                                                             |
@@ -50,7 +58,7 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
 | `sigil/outbox`      | `Outbox` (`make`: writes saved first, sent in order, retried; `Online`, the connectivity it waits for), `Online`                                                                                                                                                                                                                                                               |
 | `sigil/log`         | `EventLog` (a service: `layer`, `layerRemote`; `entries`, `subscribe`), `note`, the Schemas `Entry`, `Kind`, `Batch`; types `EventLogShape`, `Json`                                                                                                                                                                                                                            |
 | `sigil/devtools`    | `Devtools` (`layer`: the log intake and an MCP server on the app's `HttpRouter`), `DevtoolsToolkit` (the MCP tools), the Schemas `PageEntry`, `PageSummary`                                                                                                                                                                                                                    |
-| `sigil/sse`         | `events` (a Stream), `sse` (a signal of `AsyncResult`)                                                                                                                                                                                                                                                                                                                         |
+| `sigil/sse`         | `events` (a Stream), `sse` (an accessor of `AsyncResult`)                                                                                                                                                                                                                                                                                                                      |
 | `@sigil/kit`        | `Dialog`, `Tabs`: each has `machine`, `setup`, `connect`, `parts`, its state/event Schemas and options service                                                                                                                                                                                                                                                                 |
 | `@sigil/jsx`        | optional JSX runtime (`jsxImportSource: "@sigil/jsx"`); same views, but children are not typed                                                                                                                                                                                                                                                                                 |
 | `@sigil/vite`       | `sigil()`: the Vite plugin every app needs (JSX, one copy of `effect`, tree-shaking)                                                                                                                                                                                                                                                                                           |
@@ -74,14 +82,13 @@ export const noteRoute = Route.make(rootRoute, {
 export default (note: Route.MatchHandle<typeof noteRoute>) =>
   Effect.gen(function* () {
     const setup = Dialog.setup({ modal: true })
-    const dialog = Dialog.connect(
-      yield* useMachine(Dialog.machine, setup),
-      setup,
-    )
+    const handle = yield* useMachine(Dialog.machine, setup) // the dialog's state: only events change it
+    const dialog = Dialog.connect(handle, setup)
+    const open = handle.select((state) => state._tag === "Open")
     return (
       <section>
         <h1>{() => note.data().title}</h1>
-        <button bind={dialog.trigger}>Open</button>
+        <button bind={dialog.trigger}>{() => (open() ? "Close" : "Open")}</button>
         <div bind={dialog.content}>
           <h2 bind={dialog.title}>{() => note.data().title}</h2>
           <button bind={dialog.closeTrigger}>Close</button>
@@ -140,8 +147,8 @@ that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gi
 - **Shared data**: `Query.make({ name, arg, lookup, keys, retry })` (`arg` is the argument's Schema: results
   are cached by its encoding; shown results look up again on tab focus when stale, and when back online); a loader returns `query.get(arg)`, a component
   `yield* query.use(arg)`: one cache (`QueryClient.layer`), one lookup, both reload on the same keys.
-- **Optimistic**: `const list = optimistic(source)`, read `list.value`, and inside the write's `Effect.scoped`
-  `yield* list.apply(update)`: dropped if the write fails, kept until the source changes if it succeeds.
+- **Optimistic**: an item shown before its write finishes is machine state: the `Adding` state holds it, its
+  `.task` runs the write and sends `Added` or `Failed` (`onFailure`), and `Failed`'s transition drops it.
 - **Server**: give routes a `schema` for their data. `renderPage(href, { root, pages })` returns `status` (302 /
   404 / 500), `location`, `html`, `title`, `state`; embed `stateScript(state)`. In the browser,
   `Router.make({ ..., state: Router.readState() })` runs no loader for that page and `hydrate(RouterView(), el)`
@@ -165,8 +172,7 @@ that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gi
 
 - **Event log**: provide `EventLog.layer({ capacity })` (1000) and sigil records, in order, each navigation
   (`navigate` start and commit with `href` and `status`), loader (`loader`: route id, match id, `ms`, `outcome`),
-  keyed reload (`reload`), invalidation from the live channel (`invalidate`), `action` run (start, end, `outcome`,
-  `mode`), `useMachine` transition (`transition`: `from`, `to`, `event`) and diagnostic (`diagnostic`: code,
+  keyed reload (`reload`), invalidation from the live channel (`invalidate`), `useMachine` transition (`transition`: `from`, `to`, `event`) and diagnostic (`diagnostic`: code,
   `where`). An entry is `{ seq, at, kind, name, detail, traceId, spanId }`; the ids are the Effect span's, so a
   navigation's loaders share its `traceId`. Read `(yield* EventLog).entries()`; record your own with
   `yield* note(kind, name, detail)`. Without the layer nothing is recorded.
@@ -204,7 +210,8 @@ Every report starts with its code, then says where it happened (`in:`) and what 
 
 ## Testing
 
-- Signals and owners run without a DOM: `owner((dispose) => …)`, then assert values.
+- State runs without a DOM: `const handle = yield* useMachine(machine)` in `Effect.scoped`, `handle.send(event)`,
+  then assert `handle.select(f)()`. Owners too: `owner((dispose) => …)`.
 - Machines: `simulate(machine, events)` from `effect-machine` runs transitions only.
 - Views without a DOM: `yield* renderTree(view)` / `yield* renderToString(view)` (or `renderTreeUnsafe` for a
   view that needs no service) and `textOf`, `findAll`.

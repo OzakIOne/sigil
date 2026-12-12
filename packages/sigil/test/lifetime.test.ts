@@ -1,8 +1,12 @@
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
+import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { component, h } from "sigil/dom"
-import { action, resource, signal, watch } from "sigil/signal"
+import { useMachine } from "sigil/machine"
+import { resource, watch } from "sigil/signal"
+// test driver: a source the test writes from outside any component
+import { signal } from "../src/signal/core.ts"
 import { renderTree } from "sigil/tree"
 
 const slowly = (log: Array<string>, message: string) =>
@@ -38,10 +42,12 @@ it.live("closing the render Scope waits for a resource's interruption", () =>
     const log: Array<string> = []
     const Loader = component(() =>
       Effect.gen(function* () {
-        yield* resource(signal(1), () =>
-          Effect.never.pipe(
-            Effect.onInterrupt(() => slowly(log, "load stopped")),
-          ),
+        yield* resource(
+          () => 1,
+          () =>
+            Effect.never.pipe(
+              Effect.onInterrupt(() => slowly(log, "load stopped")),
+            ),
         )
         return "loading"
       }),
@@ -52,21 +58,33 @@ it.live("closing the render Scope waits for a resource's interruption", () =>
   }),
 )
 
-it.live("closing the render Scope waits for an action in flight", () =>
+const SaveState = State({ Saving: {} })
+const SaveEvent = Event({ Saved: {} })
+
+it.live("closing the render Scope waits for a machine task in flight", () =>
   Effect.gen(function* () {
     const log: Array<string> = []
+    const saver = Machine.make({
+      state: SaveState,
+      event: SaveEvent,
+      initial: SaveState.Saving,
+    }).task(
+      SaveState.Saving,
+      () =>
+        Effect.never.pipe(
+          Effect.onInterrupt(() => slowly(log, "save stopped")),
+        ),
+      { onSuccess: () => SaveEvent.Saved },
+    )
     const Saver = component(() =>
       Effect.gen(function* () {
-        const save = yield* action(() =>
-          Effect.never.pipe(
-            Effect.onInterrupt(() => slowly(log, "save stopped")),
-          ),
-        )
-        save.run()
+        yield* useMachine(saver)
         return "saving"
       }),
     )
-    yield* Effect.scoped(renderTree(Saver()))
+    yield* Effect.scoped(
+      renderTree(Saver()).pipe(Effect.andThen(Effect.sleep(5))),
+    )
     log.push("render Scope closed")
     expect(log).toEqual(["save stopped", "render Scope closed"])
   }),

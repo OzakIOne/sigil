@@ -6,7 +6,6 @@ export const Kind = Schema.Literals([
   "loader",
   "reload",
   "invalidate",
-  "action",
   "transition",
   "diagnostic",
 ])

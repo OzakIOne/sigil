@@ -1,11 +1,12 @@
 import { css } from "@sigil/design"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
+import { Event, Machine, State } from "effect-machine"
 import { Dialog, Tabs } from "@sigil/kit"
 import { Island, MachineBinding } from "@sigil/effect-ui"
 import { Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { h as sigil } from "sigil/dom"
-import { computed, signal } from "sigil/signal"
+import { component, For, h as sigil } from "sigil/dom"
+import { useMachine } from "sigil/machine"
 
 const sections = ["Profile", "Billing", "Danger"]
 const TabsMachine = MachineBinding.make(Tabs.machine, "tabs")
@@ -202,32 +203,61 @@ export const DeleteDialog = Html.component({
     ),
   )
 
+const TallyState = State({
+  Counting: {
+    items: Schema.Array(Schema.Struct({ id: Schema.Number, n: Schema.Number })),
+  },
+})
+const TallyEvent = Event({ Add: { n: Schema.Number } })
+const tally = Machine.make({
+  state: TallyState,
+  event: TallyEvent,
+  initial: TallyState.Counting({ items: [] }),
+}).on(TallyState.Counting, TallyEvent.Add, ({ state, event }) =>
+  TallyState.Counting({
+    items: [...state.items, { id: state.items.length, n: event.n }],
+  }),
+)
+
 /**
  * A sigil island: a fine-grained list. Adding an item inserts one row; the total is one text node
- * that updates in place. effect/ui owns `step` and hears the total through `emit`.
+ * that updates in place. effect/ui owns `step` and hears the total through `emit`; the list is the
+ * island's own machine.
  */
 const Tally = Island.make(
   "Tally",
   { step: Schema.Number },
-  (args, emit: (total: number) => void) => {
-    const items = signal<ReadonlyArray<number>>([])
-    const total = computed(() => items().reduce((sum, n) => sum + n, 0))
-    return sigil.div(
-      { class: styles.island },
-      sigil.button(
-        {
-          class: styles.button,
-          onClick: () => {
-            items.update((list) => [...list, args().step])
-            emit(total())
-          },
-        },
-        () => `Add ${args().step}`,
-      ),
-      sigil.output(() => `total ${total()}`),
-      sigil.ul(() => items().map((n) => sigil.li(String(n)))),
-    )
-  },
+  (args, emit: (total: number) => void) =>
+    component(() =>
+      Effect.gen(function* () {
+        const list = yield* useMachine(tally, { name: "tally" })
+        const items = list.project((s) => s.items)
+        const total = list.select((s) =>
+          s.items.reduce((sum, item) => sum + item.n, 0),
+        )
+        return sigil.div(
+          { class: styles.island },
+          sigil.button(
+            {
+              class: styles.button,
+              onClick: () => {
+                list.send(TallyEvent.Add({ n: args().step }))
+                emit(total())
+              },
+            },
+            () => `Add ${args().step}`,
+          ),
+          sigil.output(() => `total ${total()}`),
+          sigil.ul(
+            For({
+              each: items,
+              key: (item) => item.id,
+              children: (item) => sigil.li(String(item.n)),
+            }),
+          ),
+        )
+      }),
+    )(),
 )
 
 const AppMessage = UiSchema.TaggedEnum({

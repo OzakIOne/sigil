@@ -7,7 +7,6 @@ import { provideService, render } from "sigil/dom"
 import { EventLog } from "sigil/log"
 import { useMachine } from "sigil/machine"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
-import { action } from "sigil/signal"
 
 const LampState = State({ Off: {}, On: {} })
 const LampEvent = Event({ Switch: {} })
@@ -19,12 +18,30 @@ const lamp = Machine.make({
   .on(LampState.Off, LampEvent.Switch, () => LampState.On)
   .on(LampState.On, LampEvent.Switch, () => LampState.Off)
 
+/** Saving a note: a task owned by `Saving`. */
+const SaverState = State({ Idle: {}, Saving: { id: Schema.Number } })
+const SaverEvent = Event({ Save: { id: Schema.Number }, Saved: {} })
+const saver = Machine.make({
+  state: SaverState,
+  event: SaverEvent,
+  initial: SaverState.Idle,
+})
+  .on(SaverState.Idle, SaverEvent.Save, ({ event }) =>
+    SaverState.Saving({ id: event.id }),
+  )
+  .task(
+    SaverState.Saving,
+    ({ state }) => Effect.sync(() => saved.push(state.id)),
+    { onSuccess: () => SaverEvent.Saved },
+  )
+  .on(SaverState.Saving, SaverEvent.Saved, () => SaverState.Idle)
+
+const saved: Array<number> = []
+
 const titles = new Map([
   [1, "one"],
   [2, "two"],
 ])
-const saved: Array<number> = []
-
 const key = Route.keys<{ readonly note: number }>()
 const rootRoute = Route.root({})
 const noteRoute = Route.make(rootRoute, {
@@ -46,16 +63,17 @@ const pages = [
   Route.page(noteRoute, (note) =>
     Effect.gen(function* () {
       const handle = yield* useMachine(lamp, { name: "lamp" })
-      const save = yield* action(function saveNote() {
-        return Effect.sync(() => saved.push(note.params.id))
-      })
+      const save = yield* useMachine(saver, { name: "saver" })
       return (
         <article>
           <h1>{() => note.data()}</h1>
           <button id="lamp" onClick={() => handle.send(LampEvent.Switch)}>
             {() => handle.state()._tag}
           </button>
-          <button id="save" onClick={() => save.run()}>
+          <button
+            id="save"
+            onClick={() => save.send(SaverEvent.Save({ id: note.params.id }))}
+          >
             save
           </button>
         </article>
@@ -91,7 +109,7 @@ const provide = <L extends Layer.Layer<never> | undefined>(log?: L) =>
 const flush = Effect.sleep(Router.defaults.reloadDelay + 20)
 
 it.live(
-  "the event log records navigations, loaders, reloads, actions, transitions and diagnostics in order",
+  "the event log records navigations, loaders, reloads, transitions (with machine tasks) and diagnostics in order",
   () =>
     Effect.gen(function* () {
       const { container, click } = yield* app
@@ -119,8 +137,8 @@ it.live(
         "loader note",
         "navigate commit",
         "transition lamp",
-        "action saveNote start",
-        "action saveNote end",
+        "transition saver",
+        "transition saver",
         "reload note",
         "loader note",
       ])
@@ -128,8 +146,16 @@ it.live(
         entries.map((_, i) => i + 1),
       )
 
-      const [start, diagnostic, loader, commit, transition, , end, reload] =
-        entries
+      const [
+        start,
+        diagnostic,
+        loader,
+        commit,
+        transition,
+        saving,
+        done,
+        reload,
+      ] = entries
       // The navigation, its beforeLoad's diagnostic and its loader share one trace.
       expect(start!.traceId).toBeDefined()
       expect(diagnostic!.traceId).toBe(start!.traceId)
@@ -151,9 +177,11 @@ it.live(
         to: "On",
         event: "Switch",
       })
-      expect(end!.detail).toMatchObject({
-        mode: "queue",
-        outcome: "success",
+      expect(saving!.detail).toMatchObject({ from: "Idle", to: "Saving" })
+      expect(done!.detail).toMatchObject({
+        from: "Saving",
+        to: "Idle",
+        event: "Saved",
       })
       expect(reload!.detail).toEqual({ match: "note|[1]|", shown: true })
       // The reload's loader is in the reload's trace, not the navigation's.

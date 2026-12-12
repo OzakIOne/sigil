@@ -1,6 +1,10 @@
+/**
+ * Read-only reactive inputs for views. App state is written by machines
+ * (`sigil/machine`); views read it with `select` and `project`, and derive
+ * from it here with `computed`, `watch` (side effects out) and `selector`.
+ */
 export {
   type Accessor,
-  batch,
   computed,
   getOwner,
   onCleanup,
@@ -8,9 +12,7 @@ export {
   type Owner,
   runWithOwner,
   selector,
-  signal,
-  type Signal,
   untrack,
   watch,
 } from "./core.ts"
-export * from "./effect.ts"
+export { fromStream, resource } from "./effect.ts"

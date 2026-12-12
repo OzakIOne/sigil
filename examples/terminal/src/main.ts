@@ -7,7 +7,8 @@ const width = Math.min(process.stdout.columns ?? 72, 72)
 
 if (process.argv.includes("--once")) {
   const ansi = process.stdout.isTTY === true
-  Effect.runSync(
+  // Not runSync: closing the Scope stops the machines' actors, which is asynchronous.
+  void Effect.runPromise(
     Effect.scoped(
       Effect.map(renderTree(App({ keys: Stream.empty })), (root) =>
         process.stdout.write(`${paint(root, width, { ansi }).join("\n")}\n`),

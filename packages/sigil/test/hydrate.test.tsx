@@ -12,7 +12,8 @@ import {
   type ServicesOf,
   Show,
 } from "sigil/dom"
-import { signal } from "sigil/signal"
+// test driver: these tests exercise the renderer, fed by a plain signal
+import { signal } from "../src/signal/core.ts"
 import { renderToString } from "sigil/tree"
 
 /** The server's HTML for `app()`, parsed into a container as a browser would. */

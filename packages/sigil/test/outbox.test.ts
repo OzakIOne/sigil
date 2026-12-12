@@ -250,7 +250,9 @@ test("a write saved by another tab wakes this tab's sender", () =>
       }),
     )
     yield* eventually(() => server.applied.has("other-tab"))
-    expect(outbox.pending()).toEqual([])
+    // The server records the write before the outbox drops it from pending.
+    yield* eventually(() => outbox.pending().length === 0)
+    expect(server.applied.size).toBe(1)
   }).pipe(Effect.scoped))
 
 test("a send that dies is not retried: it goes to the dead letters", () =>

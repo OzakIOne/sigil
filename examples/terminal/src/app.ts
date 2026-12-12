@@ -1,10 +1,11 @@
-import { Effect, Random, Schedule, Stream } from "effect"
+import { Effect, Random, Schedule, Schema, Stream } from "effect"
+import { Event, Machine, State } from "effect-machine"
 import { box, text } from "@sigil/design/terminal"
 import { Tabs } from "@sigil/kit"
 import { type Key, t } from "@sigil/terminal"
 import { useMachine } from "sigil/machine"
 import { component, For } from "sigil/render"
-import { fromStream, type Signal, signal } from "sigil/signal"
+import { fromStream, selector } from "sigil/signal"
 
 export const panels = ["Overview", "CPU", "Todos"] as const
 
@@ -30,10 +31,74 @@ const ok = text({ $text: { color: "$green-400" } })
 const warm = text({ $text: { color: "$amber-400" } })
 const strong = text({ $text: { weight: "strong" } })
 
-interface Todo {
-  readonly id: number
-  readonly title: string
-  readonly done: Signal<boolean>
+const Todo = Schema.Struct({
+  id: Schema.Number,
+  title: Schema.String,
+  done: Schema.Boolean,
+})
+const TodosState = State({
+  Shown: { todos: Schema.Array(Todo), selected: Schema.Number },
+})
+const TodosEvent = Event({
+  Move: { by: Schema.Number },
+  Toggle: {},
+  Add: {},
+  Delete: {},
+})
+type Shown = typeof TodosState.Type
+
+const indexOf = (state: Shown) =>
+  state.todos.findIndex((todo) => todo.id === state.selected)
+const at = (state: Shown, index: number) =>
+  state.todos[Math.min(state.todos.length - 1, Math.max(0, index))]?.id ??
+  state.selected
+
+/** The Todos panel: the list and the selection are one machine's state. */
+const todosMachine = Machine.make({
+  state: TodosState,
+  event: TodosEvent,
+  initial: TodosState.Shown({
+    todos: ["Port the renderer", "Paint with ANSI", "Ship the demo"].map(
+      (title, i) => ({ id: i + 1, title, done: i === 0 }),
+    ),
+    selected: 1,
+  }),
+})
+  .on(TodosState.Shown, TodosEvent.Move, ({ state, event }) =>
+    TodosState.Shown.with(state, {
+      selected: at(state, indexOf(state) + event.by),
+    }),
+  )
+  .on(TodosState.Shown, TodosEvent.Toggle, ({ state }) =>
+    TodosState.Shown.with(state, {
+      todos: state.todos.map((todo) =>
+        todo.id === state.selected ? { ...todo, done: !todo.done } : todo,
+      ),
+    }),
+  )
+  .on(TodosState.Shown, TodosEvent.Add, ({ state }) => {
+    const id = Math.max(0, ...state.todos.map((todo) => todo.id)) + 1
+    return TodosState.Shown({
+      todos: [...state.todos, { id, title: `Todo #${id}`, done: false }],
+      selected: id,
+    })
+  })
+  .on(TodosState.Shown, TodosEvent.Delete, ({ state }) => {
+    if (state.todos.length === 1) return state
+    const index = indexOf(state)
+    const todos = state.todos.filter((todo) => todo.id !== state.selected)
+    return TodosState.Shown({
+      todos,
+      selected: todos[Math.min(index, todos.length - 1)]!.id,
+    })
+  })
+
+const todoKeys: Record<string, typeof TodosEvent.Type> = {
+  ArrowUp: TodosEvent.Move({ by: -1 }),
+  ArrowDown: TodosEvent.Move({ by: 1 }),
+  " ": TodosEvent.Toggle,
+  a: TodosEvent.Add,
+  d: TodosEvent.Delete,
 }
 
 /**
@@ -58,50 +123,16 @@ export const App = component((props: { readonly keys: Stream.Stream<Key> }) =>
       ),
       wave,
     )
-    let nextId = 4
-    const todos = signal<ReadonlyArray<Todo>>(
-      ["Port the renderer", "Paint with ANSI", "Ship the demo"].map(
-        (title, i) => ({
-          id: i + 1,
-          title,
-          done: signal(i === 0),
-        }),
-      ),
-    )
-    const selected = signal(1)
-    const moveSelection = (by: number) => {
-      const list = todos()
-      const index = list.findIndex((todo) => todo.id === selected())
-      const next = list[Math.min(list.length - 1, Math.max(0, index + by))]
-      if (next !== undefined) selected.set(next.id)
-    }
+    const list = yield* useMachine(todosMachine, { name: "todos" })
+    const todos = list.project((s) => s.todos)
+    const selected = selector(list.select((s) => s.selected))
     yield* Effect.forkScoped(
       Stream.runForEach(props.keys, (key) =>
         Effect.sync(() => {
           const move = tabKeys[key.key]
           if (move !== undefined) return tabs.send(move)
-          if (api.value() !== "Todos") return
-          if (key.key === "ArrowUp") moveSelection(-1)
-          else if (key.key === "ArrowDown") moveSelection(1)
-          else if (key.key === " ")
-            todos()
-              .find((todo) => todo.id === selected())
-              ?.done.update((d) => !d)
-          else if (key.key === "a") {
-            const id = nextId++
-            todos.update((list) => [
-              ...list,
-              { id, title: `Todo #${id}`, done: signal(false) },
-            ])
-            selected.set(id)
-          } else if (key.key === "d") {
-            moveSelection(1)
-            todos.update((list) =>
-              list.filter(
-                (todo) => todo.id !== selected() || list.length === 1,
-              ),
-            )
-          }
+          const event = todoKeys[key.key]
+          if (api.value() === "Todos" && event !== undefined) list.send(event)
         }),
       ),
     )
@@ -146,8 +177,8 @@ export const App = component((props: { readonly keys: Stream.Stream<Key> }) =>
           key: (todo) => todo.id,
           children: (todo) =>
             t.text(
-              { inverse: () => selected() === todo.id, dim: todo.done },
-              () => (todo.done() ? "[x] " : "[ ] "),
+              { inverse: () => selected(todo.id), dim: () => todo.done },
+              () => (todo.done ? "[x] " : "[ ] "),
               todo.title,
             ),
         }),

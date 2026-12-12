@@ -2,11 +2,11 @@
 
 sigil splits a UI into three parts that do not depend on each other:
 
-| Part                                             | Lives in                                          | Knows about                                         |
-| ------------------------------------------------ | ------------------------------------------------- | --------------------------------------------------- |
-| **Behaviour**: statecharts + `connect` prop bags | `sigil/machine`, `@sigil/kit`                     | Effect only (and the DOM for focus/dismiss effects) |
-| **State**: signals, owners, Effect fibers        | `sigil/signal`                                    | nothing about rendering                             |
-| **Views**: host-independent `View`s              | `sigil/render` (+ the `h` builder in `sigil/dom`) | a `Host`, given at build time                       |
+| Part                                                                             | Lives in                                          | Knows about                                         |
+| -------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------- |
+| **Behaviour**: statecharts + `connect` prop bags                                 | `sigil/machine`, `@sigil/kit`                     | Effect only (and the DOM for focus/dismiss effects) |
+| **State**: machines (the only writers); the signal engine, owners, Effect fibers | `sigil/machine`, `sigil/signal`                   | nothing about rendering                             |
+| **Views**: host-independent `View`s                                              | `sigil/render` (+ the `h` builder in `sigil/dom`) | a `Host`, given at build time                       |
 
 A renderer is either a **Host** for sigil's views, or a **binding** that lets another framework drive
 sigil machines and signals.
@@ -81,12 +81,12 @@ the effect/ui example and the terminal example. The machines are `effect-machine
 `elements`. Each adapter spawns the actor with `Kit.setup(...)` and only decides how `state()` becomes
 reactive:
 
-| Renderer  | `state()` is                                   |
-| --------- | ---------------------------------------------- |
-| sigil     | a signal (`useMachine` in `sigil/machine`)     |
-| React     | a `useSyncExternalStore` snapshot              |
-| effect/ui | the component Model, updated by a Subscription |
-| terminal  | a signal (the terminal is a sigil host)        |
+| Renderer  | `state()` is                                                                        |
+| --------- | ----------------------------------------------------------------------------------- |
+| sigil     | the signal engine, read with `select` / `project` (`useMachine` in `sigil/machine`) |
+| React     | a `useSyncExternalStore` snapshot                                                   |
+| effect/ui | the component Model, updated by a Subscription                                      |
+| terminal  | the same as sigil (the terminal is a sigil host)                                    |
 
 ## What the adapters taught us
 

@@ -8,37 +8,58 @@
 // @effect-diagnostics asyncFunction:skip-file
 import { Dialog } from "@sigil/kit"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
+import { Event, Machine, State } from "effect-machine"
 import { Reactivity } from "effect/reactivity"
 import { component, For, h, render } from "sigil/dom"
 import { useMachine } from "sigil/machine"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
-import { signal } from "sigil/signal"
 
-const List = () => {
-  const rows = signal(
-    Array.from({ length: 1000 }, (_, id) => ({
-      id,
-      label: signal(`row ${id}`),
-    })),
-  )
-  return h.table(
-    h.tbody(
-      For({
-        each: rows,
-        children: (row) =>
-          h.tr(
-            h.td(String(row.id)),
-            h.td(
-              h.a(
-                { onClick: () => row.label.update((l) => `${l}!`) },
-                row.label,
+const ListState = State({
+  Shown: {
+    rows: Schema.Array(
+      Schema.Struct({ id: Schema.Number, label: Schema.String }),
+    ),
+  },
+})
+const ListEvent = Event({ Shout: { id: Schema.Number } })
+const listMachine = Machine.make({
+  state: ListState,
+  event: ListEvent,
+  initial: ListState.Shown({
+    rows: Array.from({ length: 1000 }, (_, id) => ({ id, label: `row ${id}` })),
+  }),
+}).on(ListState.Shown, ListEvent.Shout, ({ state, event }) =>
+  ListState.Shown({
+    rows: state.rows.map((row) =>
+      row.id === event.id ? { ...row, label: `${row.label}!` } : row,
+    ),
+  }),
+)
+
+const List = component(() =>
+  Effect.gen(function* () {
+    const list = yield* useMachine(listMachine)
+    const rows = list.project((s) => s.rows)
+    return h.table(
+      h.tbody(
+        For({
+          each: rows,
+          key: (row) => row.id,
+          children: (row) =>
+            h.tr(
+              h.td(String(row.id)),
+              h.td(
+                h.a(
+                  { onClick: () => list.send(ListEvent.Shout({ id: row.id })) },
+                  () => row.label,
+                ),
               ),
             ),
-          ),
-      }),
-    ),
-  )
-}
+        }),
+      ),
+    )
+  }),
+)
 
 const DialogDemo = component(() =>
   Effect.gen(function* () {
@@ -86,7 +107,7 @@ const pages = [
 ]
 
 const parts = {
-  list: (el: HTMLElement) => render(List, el),
+  list: (el: HTMLElement) => render(List(), el),
   dialog: (el: HTMLElement) => render(() => <DialogDemo />, el),
   route: (el: HTMLElement) =>
     Layer.build(

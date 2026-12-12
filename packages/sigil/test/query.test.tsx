@@ -5,7 +5,8 @@ import { expect } from "vitest"
 import { component, h, provideService, render } from "sigil/dom"
 import { Query, QueryClient } from "sigil/query"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
-import { action, optimistic, signal } from "sigil/signal"
+// test driver: an argument the test changes from outside the component
+import { signal } from "../src/signal/core.ts"
 
 const key = Route.keys<{ readonly note: number }>()
 const db = new Map<number, string>()
@@ -249,66 +250,6 @@ it.live(
       db.set(1, "uno")
       yield* Reactivity.invalidate([key("note", 1)])
       expect(yield* Fiber.join(fiber)).toBe("uno")
-    }).pipe(Effect.scoped, Effect.provide(services)),
-)
-
-/** A list query whose answer is the database as it was when the lookup started. */
-const items: Array<string> = []
-const itemsKey = Route.keys<{ readonly items: void }>()
-const itemsQuery = Query.make({
-  name: "items",
-  arg: Schema.Literal("all"),
-  lookup: (list: "all") =>
-    Effect.suspend(() => {
-      void list
-      const snapshot = [...items]
-      return Effect.as(Effect.sleep(backend.delay), snapshot)
-    }),
-  keys: () => [itemsKey("items")],
-  staleTime: 60_000,
-})
-
-it.live(
-  "an optimistic update survives an answer that left before the write",
-  () =>
-    Effect.gen(function* () {
-      reset()
-      items.splice(0, items.length, "a")
-      let add!: (item: string) => void
-      const List = component(() =>
-        Effect.gen(function* () {
-          const loaded = yield* itemsQuery.use(() => "all" as const)
-          const list = optimistic(() =>
-            AsyncResult.getOrElse(loaded(), (): ReadonlyArray<string> => []),
-          )
-          const write = yield* action((item: string) =>
-            Effect.scoped(
-              Effect.gen(function* () {
-                yield* list.apply((all) => [...all, item])
-                items.push(item)
-                yield* Reactivity.invalidate([itemsKey("items")])
-              }),
-            ),
-          )
-          add = write.run
-          return h.p(() => list.value().join(","))
-        }),
-      )
-      const container = document.createElement("div")
-      yield* render(List(), container)
-      yield* wait(5)
-      expect(container.textContent).toBe("a")
-      // A reload is on its way with ["a"] when "b" is written.
-      backend.delay = 20
-      yield* Reactivity.invalidate([itemsKey("items")])
-      yield* wait(5)
-      add("b")
-      expect(container.textContent).toBe("a,b")
-      yield* wait(20)
-      // The old reload landed: "b" must not disappear.
-      expect(container.textContent).toBe("a,b")
-      yield* wait(30)
-      expect(container.textContent).toBe("a,b")
     }).pipe(Effect.scoped, Effect.provide(services)),
 )
 

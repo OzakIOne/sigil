@@ -5,7 +5,6 @@ import { render } from "sigil/dom"
 import { History, Route, Router, RouterView } from "sigil/router"
 import { rootRoute, todosRoute } from "./routes.ts"
 import { TodoPage } from "./TodoPage.ts"
-import { Todos } from "./Todos.ts"
 
 const App = Layer.effectDiscard(
   render(RouterView(), document.getElementById("app")!),
@@ -16,7 +15,7 @@ const App = Layer.effectDiscard(
       pages: [Route.page(todosRoute, TodoPage)],
     }),
   ),
-  Layer.provide([History.layerBrowser, Todos.layer, Reactivity.layer]),
+  Layer.provide([History.layerBrowser, Reactivity.layer]),
   Layer.provide(KeyValueStore.layerStorage(() => localStorage)),
 )
 

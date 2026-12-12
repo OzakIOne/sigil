@@ -92,7 +92,27 @@ const retired = [
     "`yield* Effect.forkScoped(effect)` in a component body",
   ],
   [/\bServicesKey\b/, "the services in a view's type, View<Tag, R>"],
+  [
+    /(?<![.\w$])action\(|\bActionMode\b/,
+    "a state's `.task` in a machine (docs/guide/02-effects.md)",
+  ],
+  [
+    /(?<![.\w$])optimistic\(/,
+    "machine state dropped by the failure event's transition",
+  ],
 ]
+// App state is written by machines only: these names left `sigil/signal`. Imports span lines, so they are
+// matched on the whole file.
+const retiredImports = new Set([
+  "signal",
+  "batch",
+  "Signal",
+  "action",
+  "ActionMode",
+  "optimistic",
+])
+const signalImport =
+  /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"sigil\/signal"/g
 const sources = [
   "packages",
   "examples",
@@ -105,7 +125,24 @@ const sources = [
   .flatMap((p) => (fs.statSync(p).isDirectory() ? walk(p) : [p]))
   .filter((f) => !f.endsWith(path.join("docs", "glossary.md")))
 for (const file of sources) {
-  const lines = fs.readFileSync(file, "utf8").split("\n")
+  const text = fs.readFileSync(file, "utf8")
+  for (const match of text.matchAll(signalImport)) {
+    const names = match[1]
+      .split(",")
+      .map(
+        (name) =>
+          name
+            .trim()
+            .replace(/^type\s+/, "")
+            .split(/\s+as\s+/)[0],
+      )
+      .filter((name) => retiredImports.has(name))
+    if (names.length > 0)
+      failures.push(
+        `${path.relative(root, file)}:${text.slice(0, match.index).split("\n").length}: retired import ${names.join(", ")} from sigil/signal, use a machine's state with handle.select / handle.project (docs/glossary.md)`,
+      )
+  }
+  const lines = text.split("\n")
   lines.forEach((line, i) => {
     for (const [pattern, replacement] of retired) {
       if (pattern.test(line))

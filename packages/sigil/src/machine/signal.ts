@@ -143,7 +143,7 @@ export const useMachine = <
         options: { readonly key?: KeyOf } = {},
       ) => {
         const projection = project(f(state.peek()), options.key ?? defaultKey)
-        projections.add((next) => projection.reconcile(f(next)))
+        projections.add((next) => projection.show(f(next)))
         return projection.value
       },
       send: actor.client.send,

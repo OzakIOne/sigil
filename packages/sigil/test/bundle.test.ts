@@ -5,9 +5,16 @@ import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { expect } from "vitest"
 
-/** A signals-only app (signals, `h`, `renderUnsafe`) must not bundle Effect. */
+/**
+ * The smallest app: a counter whose count is a machine's state, read with
+ * `select`, rendered with `render`. Machines bring Effect, effect-machine and
+ * Schema. Measured 2026-12-12: 57,704 B gzip (the signals-only counter it
+ * replaced was 3,111 B, without Effect); the budget is that +10%.
+ */
+const budget = 63_474
+
 it.live(
-  "a signals-only counter ships without Effect",
+  "a machine counter stays within its size budget",
   () =>
     Effect.gen(function* () {
       const entry = new URL(
@@ -29,8 +36,7 @@ it.live(
       const code = result.output
         .map((chunk) => ("code" in chunk ? chunk.code : ""))
         .join("")
-      expect(code).not.toContain("~effect/Effect")
-      expect(gzipSync(code).length).toBeLessThan(4096)
+      expect(gzipSync(code).length).toBeLessThan(budget)
     }),
   30_000,
 )

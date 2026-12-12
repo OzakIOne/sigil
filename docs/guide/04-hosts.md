@@ -15,10 +15,10 @@ expect(yield* renderToString(Card("Hosts"))).toBe(
 ```
 
 ```ts snippets/hosts.test.ts
-const title = signal("first")
-const root = yield* renderTree(h.h1(title))
+const title = yield* useMachine(titled)
+const root = yield* renderTree(h.h1(title.select((state) => state.text)))
 
-title.set("second")
+title.send(TitleEvent.Rename({ text: "second" }))
 
 expect(textOf(root)).toBe("second")
 ```
@@ -39,12 +39,19 @@ dispose it when their Scope closes; `renderToString` renders once and disposes a
 `renderToString` writes what the browser needs to adopt the page: each reactive range keeps its comment
 markers (`<!--[-->…<!--]-->` for a region, `<!--for-->…<!--/for-->` for a list), and a static view stays plain
 HTML. `hydrate` builds the same view against those nodes instead of creating new ones: it attaches handlers,
-leaves equal attributes alone, and signals then update the adopted nodes.
+leaves equal attributes alone, and machine state then updates the adopted nodes.
 
 ```ts snippets/hosts.test.ts
-const count = signal(0)
-const Counter = () =>
-  h.button({ onClick: () => count.update((n) => n + 1) }, "Clicked ", count)
+const Counter = component(() =>
+  Effect.gen(function* () {
+    const handle = yield* useMachine(counter)
+    return h.button(
+      { onClick: () => handle.send(CounterEvent.Increment) },
+      "Clicked ",
+      handle.select((state) => state.count),
+    )
+  }),
+)
 
 const app = document.createElement("div")
 app.innerHTML = yield* renderToString(Counter()) // on the server

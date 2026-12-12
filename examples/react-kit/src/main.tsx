@@ -3,13 +3,7 @@ import { Context } from "effect"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { SigilProvider } from "@sigil/react"
-import { watch } from "sigil/signal"
 import { App } from "./App.tsx"
-import { clicks } from "./clicks.ts"
-
-watch(() => {
-  document.title = `${clicks()} clicks · sigil kit in React`
-})
 
 createRoot(document.getElementById("app")!).render(
   <StrictMode>

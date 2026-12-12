@@ -15,7 +15,8 @@ import {
   type View,
 } from "sigil/dom"
 import { History, Route, Router, RouterView } from "sigil/router"
-import { signal } from "sigil/signal"
+// test driver: these tests exercise the renderer, fed by a plain signal
+import { signal } from "../src/signal/core.ts"
 import { renderToString, renderTree, textOf } from "sigil/tree"
 
 type Equals<A, B> =

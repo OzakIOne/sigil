@@ -21,7 +21,7 @@ const sigilTimes: Array<number> = []
 let sigilHtml = ""
 for (let i = 0; i < runs + 5; i++) {
   const start = performance.now()
-  sigilHtml = Effect.runSync(renderToString(sigil["same"]!()))
+  sigilHtml = await Effect.runPromise(renderToString(sigil["same"]!()))
   if (i >= 5) sigilTimes.push(performance.now() - start)
 }
 

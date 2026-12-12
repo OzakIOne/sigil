@@ -1,68 +1,135 @@
-import { For, h, renderUnsafe } from "sigil/dom"
-import { batch, selector, type Signal, signal } from "sigil/signal"
+import { Effect, Schema, Scope } from "effect"
+import { Event, Machine, State } from "effect-machine"
+import { component, For, h, render } from "sigil/dom"
+import { type MachineHandle, useMachine } from "sigil/machine"
+import { selector } from "sigil/signal"
 import { type Bench, labels } from "./data.ts"
 
-interface Row {
-  readonly id: number
-  readonly label: Signal<string>
-}
+const Row = Schema.Struct({ id: Schema.Number, label: Schema.String })
+const TableState = State({
+  Shown: { rows: Schema.Array(Row), selected: Schema.Number },
+})
+const TableEvent = Event({
+  Fill: { count: Schema.Number },
+  Append: { count: Schema.Number },
+  Update: {},
+  Clear: {},
+  Swap: {},
+  Select: { id: Schema.Number },
+  Remove: { index: Schema.Number },
+})
+type Table = MachineHandle<typeof TableState.Type, typeof TableEvent.Type>
 
-/** The same table with sigil's builder: one signal per label, a keyed For. */
-export const sigil = (tbody: HTMLElement): Bench => {
-  const rows = signal<ReadonlyArray<Row>>([])
-  const selected = signal(0)
-  const isSelected = selector(selected)
-  const make = (count: number) =>
-    labels(count).map((data) => ({ id: data.id, label: signal(data.label) }))
-  const remove = (index: number) =>
-    rows.update((all) => all.filter((_, i) => i !== index))
-  const select = (index: number) => selected.set(rows.peek()[index]?.id ?? 0)
-  renderUnsafe(
-    For({
-      each: rows,
-      children: (row) =>
-        h.tr(
-          { class: () => (isSelected(row.id) ? "danger" : "") },
-          h.td({ class: "col-md-1" }, String(row.id)),
-          h.td(
-            { class: "col-md-4" },
-            h.a({ onClick: () => selected.set(row.id) }, row.label),
-          ),
-          h.td(
-            { class: "col-md-1" },
-            h.a(
-              { onClick: () => remove(rows.peek().indexOf(row)) },
-              h.span({
-                class: "glyphicon glyphicon-remove",
-                "aria-hidden": "true",
-              }),
-            ),
-          ),
-          h.td({ class: "col-md-6" }),
-        ),
-    }),
-    tbody,
+/** The table's state: one machine; the events are what the bench buttons do. */
+const table = Machine.make({
+  state: TableState,
+  event: TableEvent,
+  initial: TableState.Shown({ rows: [], selected: 0 }),
+})
+  .on(TableState.Shown, TableEvent.Fill, ({ state, event }) =>
+    TableState.Shown({ ...state, rows: labels(event.count) }),
   )
-  return {
-    run: () => rows.set(make(1000)),
-    runLots: () => rows.set(make(10000)),
-    add: () => rows.update((all) => [...all, ...make(1000)]),
-    update: () =>
-      batch(() => {
-        const all = rows.peek()
-        for (let i = 0; i < all.length; i += 10)
-          all[i]!.label.update((label) => `${label} !!!`)
-      }),
-    clear: () => rows.set([]),
-    swap: () =>
-      rows.update((all) => {
-        if (all.length < 999) return all
-        const next = [...all]
-        next[1] = all[998]!
-        next[998] = all[1]!
-        return next
-      }),
-    select,
-    remove,
+  .on(TableState.Shown, TableEvent.Append, ({ state, event }) =>
+    TableState.Shown({
+      ...state,
+      rows: [...state.rows, ...labels(event.count)],
+    }),
+  )
+  .on(TableState.Shown, TableEvent.Update, ({ state }) =>
+    TableState.Shown({
+      ...state,
+      rows: state.rows.map((row, i) =>
+        i % 10 === 0 ? { ...row, label: `${row.label} !!!` } : row,
+      ),
+    }),
+  )
+  .on(TableState.Shown, TableEvent.Clear, ({ state }) =>
+    TableState.Shown({ ...state, rows: [] }),
+  )
+  .on(TableState.Shown, TableEvent.Swap, ({ state }) => {
+    if (state.rows.length < 999) return state
+    const rows = [...state.rows]
+    rows[1] = state.rows[998]!
+    rows[998] = state.rows[1]!
+    return TableState.Shown({ ...state, rows })
+  })
+  .on(TableState.Shown, TableEvent.Select, ({ state, event }) =>
+    TableState.Shown({ ...state, selected: event.id }),
+  )
+  .on(TableState.Shown, TableEvent.Remove, ({ state, event }) =>
+    TableState.Shown({
+      ...state,
+      rows: state.rows.filter((_, i) => i !== event.index),
+    }),
+  )
+
+/**
+ * The same table with sigil's builder: the rows are the table machine's
+ * state, read through one projection (no actor, no signal of its own per
+ * row), in a keyed For.
+ */
+export const sigil = (tbody: HTMLElement): Promise<Bench> => {
+  let handle!: Table
+  const View = component(() =>
+    Effect.gen(function* () {
+      handle = yield* useMachine(table)
+      const rows = handle.project((s) => s.rows)
+      const isSelected = selector(handle.select((s) => s.selected))
+      const send = handle.send
+      return For({
+        each: rows,
+        key: (row) => row.id,
+        children: (row) =>
+          h.tr(
+            { class: () => (isSelected(row.id) ? "danger" : "") },
+            h.td({ class: "col-md-1" }, String(row.id)),
+            h.td(
+              { class: "col-md-4" },
+              h.a(
+                { onClick: () => send(TableEvent.Select({ id: row.id })) },
+                () => row.label,
+              ),
+            ),
+            h.td(
+              { class: "col-md-1" },
+              h.a(
+                {
+                  onClick: () =>
+                    send(
+                      TableEvent.Remove({
+                        index: handle
+                          .state()
+                          .rows.findIndex((r) => r.id === row.id),
+                      }),
+                    ),
+                },
+                h.span({
+                  class: "glyphicon glyphicon-remove",
+                  "aria-hidden": "true",
+                }),
+              ),
+            ),
+            h.td({ class: "col-md-6" }),
+          ),
+      })
+    }),
+  )
+  const send = (event: typeof TableEvent.Type) => handle.send(event)
+  const bench: Bench = {
+    run: () => send(TableEvent.Fill({ count: 1000 })),
+    runLots: () => send(TableEvent.Fill({ count: 10000 })),
+    add: () => send(TableEvent.Append({ count: 1000 })),
+    update: () => send(TableEvent.Update),
+    clear: () => send(TableEvent.Clear),
+    swap: () => send(TableEvent.Swap),
+    select: (index) =>
+      send(TableEvent.Select({ id: handle.state().rows[index]?.id ?? 0 })),
+    remove: (index) => send(TableEvent.Remove({ index })),
   }
+  return Effect.runPromise(
+    render(View(), tbody).pipe(
+      Scope.provide(Scope.makeUnsafe()),
+      Effect.as(bench),
+    ),
+  )
 }

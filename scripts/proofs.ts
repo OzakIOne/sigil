@@ -58,9 +58,29 @@ const proofs: ReadonlyArray<Proof> = [
     errors: missing("Notes"),
   },
   {
-    file: "action-needs-a-service.ts",
-    line: 17,
+    file: "task-needs-a-service.ts",
+    line: 31,
     errors: missing("Notes"),
+  },
+  {
+    file: "app-creates-a-signal.ts",
+    line: 2,
+    errors: [
+      {
+        code: "TS2305",
+        text: "Module '\"sigil/signal\"' has no exported member 'signal'.",
+      },
+    ],
+  },
+  {
+    file: "projection-is-read-only.ts",
+    line: 18,
+    errors: [
+      {
+        code: "TS2540",
+        text: "Cannot assign to 'title' because it is a read-only property.",
+      },
+    ],
   },
   {
     file: "render-unsafe-needs-service.ts",

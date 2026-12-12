@@ -1,6 +1,7 @@
 /**
- * Memory gate: the JS heap of the bench/dom table (bench/dom/src/sigil.ts and
- * solid.solid.tsx: one signal per label, a keyed For) after 10,000 rows, in
+ * Memory gate: the JS heap of the bench/dom table (bench/dom/src/sigil.ts: one
+ * table machine, rows read through its projection; solid.solid.tsx: one
+ * signal per label; both a keyed For) after 10,000 rows, in
  * headless Chrome after forced GCs. Exits 1 when sigil's heap is more than
  * `allowed` times Solid's. Prints the total heap and the part the rows added
  * (heap after the rows minus the heap of the empty table).

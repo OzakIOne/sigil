@@ -1,15 +1,17 @@
 import { css } from "@sigil/design"
 import { component, For, h, Show } from "sigil/dom"
 import { Effect } from "effect"
+import { type Projected, useMachine } from "sigil/machine"
 import { Link, type Route } from "sigil/router"
-import { computed, signal } from "sigil/signal"
+import { type Accessor, computed, selector } from "sigil/signal"
 import { type Filter, todosRoute } from "./routes.ts"
-import { type Todo, Todos } from "./Todos.ts"
+import { type Todo, TodosEvent, todosMachine } from "./Todos.ts"
 
 /**
  * TodoMVC with the builder: no JSX, no compiler. Lists only take `li` (the
  * builder checks it), every binding updates one node, and the filter is a
- * typed search param.
+ * typed search param. The list is a machine's state, read through a
+ * projection: toggling one todo rewrites that row's checkbox and label.
  */
 
 const field = {
@@ -112,53 +114,55 @@ const styles = {
   clear: css.class(plainButton, { _hover: { color: "text" } }),
 }
 
-const visible = (filter: Filter, todo: Todo) =>
+const visible = (filter: Filter, todo: Projected<Todo>) =>
   filter === "all" || (filter === "done" ? todo.done : !todo.done)
 
 const TodoItem = component(
-  (props: { readonly todos: Todos["Service"]; readonly todo: Todo }) => {
-    const { todos } = props
-    const editing = signal(false)
-    const { todo } = props
+  (props: {
+    readonly todo: Projected<Todo>
+    readonly editing: Accessor<boolean>
+    readonly send: (event: TodosEvent) => void
+  }) => {
+    const { todo, send } = props
+    const { id } = todo
     return h.li(
       { class: styles.item },
       Show({
-        when: editing,
+        when: props.editing,
         fallback: h.div(
           { class: styles.view },
           h.input({
             type: "checkbox",
-            checked: todo.done,
-            onChange: () => todos.toggle(todo.id),
+            checked: () => todo.done,
+            onChange: () => send(TodosEvent.Toggle({ id })),
           }),
           h.label(
             {
-              class: todo.done ? styles.doneLabel : styles.label,
-              onDblclick: () => editing.set(true),
+              class: () => (todo.done ? styles.doneLabel : styles.label),
+              onDblclick: () => send(TodosEvent.Edit({ id })),
             },
-            todo.title,
+            () => todo.title,
           ),
           h.button(
             {
               class: styles.destroy,
-              "aria-label": `Delete ${todo.title}`,
-              onClick: () => todos.remove(todo.id),
+              "aria-label": () => `Delete ${todo.title}`,
+              onClick: () => send(TodosEvent.Remove({ id })),
             },
             "×",
           ),
         ),
         children: h.input({
           class: styles.edit,
-          value: todo.title,
+          value: () => todo.title,
           ref: (input) => queueMicrotask(() => input.focus()),
           onKeydown: (event) => {
-            if (event.key === "Escape") editing.set(false)
+            if (event.key === "Escape") send(TodosEvent.CancelEdit)
             if (event.key === "Enter") event.currentTarget.blur()
           },
           onBlur: (event) => {
-            if (!editing.peek()) return
-            editing.set(false)
-            todos.rename(todo.id, event.currentTarget.value)
+            if (!props.editing()) return
+            send(TodosEvent.Rename({ id, title: event.currentTarget.value }))
           },
         }),
       }),
@@ -179,12 +183,17 @@ const FilterLink = (filter: Filter, label: string) =>
 export const TodoPage = Effect.fnUntraced(function* (
   match: Route.MatchHandle<typeof todosRoute>,
 ) {
-  const todos = yield* Todos
-  const filter = () => match.search().filter
+  const list = yield* useMachine(todosMachine, {
+    input: match.data(),
+    name: "todos",
+  })
+  const { send } = list
+  const todos = list.project((s) => s.todos)
+  const editing = selector(list.select((s) => s.editing))
   const shown = computed(() =>
-    todos.items().filter((todo) => visible(filter(), todo)),
+    todos().filter((todo) => visible(match.search().filter, todo)),
   )
-  const left = computed(() => todos.items().filter((todo) => !todo.done).length)
+  const left = list.select((s) => s.todos.filter((todo) => !todo.done).length)
   return h.section(
     { class: styles.app },
     h.header(
@@ -195,13 +204,13 @@ export const TodoPage = Effect.fnUntraced(function* (
         autofocus: true,
         onKeydown: (event) => {
           if (event.key !== "Enter") return
-          todos.add(event.currentTarget.value)
+          send(TodosEvent.Add({ title: event.currentTarget.value }))
           event.currentTarget.value = ""
         },
       }),
     ),
     Show({
-      when: () => todos.items().length > 0,
+      when: list.select((s) => s.todos.length > 0),
       children: [
         h.section(
           { class: styles.main },
@@ -210,14 +219,16 @@ export const TodoPage = Effect.fnUntraced(function* (
             type: "checkbox",
             "aria-label": "Mark all as complete",
             checked: () => left() === 0,
-            onChange: (event) => todos.toggleAll(event.currentTarget.checked),
+            onChange: (event) =>
+              send(TodosEvent.ToggleAll({ done: event.currentTarget.checked })),
           }),
           h.ul(
             { class: styles.list },
             For({
               each: shown,
-              key: (todo) => todo,
-              children: (todo) => TodoItem({ todos, todo }),
+              key: (todo) => todo.id,
+              children: (todo) =>
+                TodoItem({ todo, editing: () => editing(todo.id), send }),
             }),
           ),
         ),
@@ -233,9 +244,12 @@ export const TodoPage = Effect.fnUntraced(function* (
             FilterLink("done", "Done"),
           ),
           Show({
-            when: () => todos.items().some((todo) => todo.done),
+            when: list.select((s) => s.todos.some((todo) => todo.done)),
             children: h.button(
-              { class: styles.clear, onClick: () => todos.clearDone() },
+              {
+                class: styles.clear,
+                onClick: () => send(TodosEvent.ClearDone),
+              },
               "Clear completed",
             ),
           }),

@@ -3,11 +3,14 @@ import { Effect } from "effect"
 import { Machine, simulate } from "effect-machine"
 import { TestClock } from "effect/testing"
 import { ConnectionEvent, connection } from "../src/connection.ts"
-import { Market } from "../src/Market.ts"
+import { Market, quotes } from "../src/Market.ts"
 
 it.effect("the price stream lives exactly as long as the Live state", () =>
   Effect.gen(function* () {
-    const market = yield* Market
+    // The quotes machine counts the updates the Live connection delivers.
+    const prices = yield* Machine.spawn(quotes)
+    yield* prices.start
+    const ticks = () => prices.client.getSnapshot().ticks
     const feed = yield* Machine.spawn(connection)
     yield* feed.start
     yield* feed.send(ConnectionEvent.Connect)
@@ -15,19 +18,20 @@ it.effect("the price stream lives exactly as long as the Live state", () =>
     for (let i = 0; i < 20 && !feed.client.matches("Live"); i++)
       yield* TestClock.adjust(100)
     assert.isTrue(feed.client.matches("Live"))
-    const before = market.ticks()
+    const before = ticks()
     yield* TestClock.adjust(1000)
-    assert.isAtLeast(market.ticks() - before, 9)
+    assert.isAtLeast(ticks() - before, 9)
     yield* feed.send(ConnectionEvent.Pause)
-    const paused = market.ticks()
+    const paused = ticks()
     yield* TestClock.adjust(5000)
-    assert.strictEqual(market.ticks(), paused)
+    assert.strictEqual(ticks(), paused)
     yield* feed.send(ConnectionEvent.Resume)
     yield* TestClock.adjust(500)
-    assert.isAbove(market.ticks(), paused)
+    assert.isAbove(ticks(), paused)
     yield* feed.call(ConnectionEvent.Disconnect)
     assert.strictEqual(feed.client.getSnapshot()._tag, "Offline")
     yield* feed.stop
+    yield* prices.stop
   }).pipe(Effect.provide(Market.layerSimulated(100))),
 )
 

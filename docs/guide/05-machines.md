@@ -3,7 +3,8 @@
 Component behaviour lives in a **machine**, separate from markup, as in zag-js. Machines are
 [`effect-machine`](https://github.com/cevr/effect-machine) machines: states and events are Schema tagged
 unions, and work that belongs to a state (`.spawn`, `.task`, `.timeout`) is interrupted when the state is
-left. sigil adds what a UI needs around them: element ids, an anatomy, and a handle every renderer can read.
+left. Machines are the only writers of app state. sigil adds what a UI needs around them: element ids, an anatomy,
+and a handle every renderer can read.
 
 ```ts snippets/machines.test.ts
 const TimerState = State({
@@ -73,8 +74,10 @@ const connect = (
 ```
 
 `useMachine` is an Effect yielded in a component body. It spawns an actor with the component's services and its
-own `Elements`, mirrors its state into a signal, and stops it when the component is removed. The machine's
-other services become the component's, so `render` requires them. `bind` spreads part props:
+own `Elements`, and stops it when the component is removed. The machine's other services become the
+component's, so `render` requires them. It returns a `MachineHandle`: the `Handle` that `connect` reads, plus
+`select` and `project`, the fine-grained readers of the actor's state (see [State](01-state.md)). The actor is
+the only writer of that state. `bind` spreads part props:
 
 ```ts snippets/machines.test.ts
 const api = connect(yield* useMachine(timer, { name: "timer" }))

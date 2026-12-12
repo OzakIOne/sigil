@@ -2,13 +2,16 @@
 
 A proof-of-concept Effect frontend framework:
 
-- **Fine-grained signals, no virtual DOM.** A binding updates one text node or attribute.
-- **Statecharts for component behaviour** ([effect-machine](https://github.com/cevr/effect-machine)), split from
-  markup like zag-js / Ark UI: a machine plus `connect` that returns prop bags. Effects belong to a state and are interrupted when it is left.
+- **Machines are the only writers of app state** ([effect-machine](https://github.com/cevr/effect-machine)):
+  an event changes state through a transition, and work the user causes belongs to a state and is interrupted
+  when it is left. Component behaviour is split from markup like zag-js / Ark UI: a machine plus `connect` that
+  returns prop bags.
+- **Fine-grained updates, no virtual DOM.** Views read a machine through `select` and `project`, over a signal
+  engine: a binding updates one text node or attribute, and renaming row 500 of 10,000 writes one text node.
 - **A TanStack-style router on Effect's HttpRouter matcher**: a route tree with layouts and `<Outlet/>`,
   `beforeLoad` as middleware, loaders in parallel, Schema-typed params and search, intent preloading,
   stale-while-revalidate caching and pending UI, every navigation one interruptible fiber.
-- **Effect for everything async**: loaders, guards, actions and machine effects are Effects with typed errors,
+- **Effect for everything async**: loaders, guards and machine work are Effects with typed errors,
   services from one Layer, and cancellation by fiber interruption.
 
 - **Rendering is a port.** Views are host-independent; hosts exist for the DOM, strings/trees (SSR) and the
@@ -16,15 +19,21 @@ A proof-of-concept Effect frontend framework:
   (`h.ul(h.li(...))`, where `ul` only accepts `li`); JSX is optional (`@sigil/jsx`).
 
 ```ts
-// Fine-grained: clicking rewrites one text node, nothing else re-runs.
-const count = signal(0)
+// A machine holds the state; an event changes it. Clicking rewrites one text node.
+const counter = Machine.make({ state: CounterState, event: CounterEvent, initial })
+  .on(CounterState.Counting, CounterEvent.Increment, ({ state }) =>
+    CounterState.Counting({ count: state.count + 1 }),
+  )
 const Counter = component(() =>
-  h.button(
-    { onClick: () => count.update((n) => n + 1) },
-    "clicked ",
-    count,
-    " times",
-  ),
+  Effect.gen(function* () {
+    const handle = yield* useMachine(counter)
+    return h.button(
+      { onClick: () => handle.send(CounterEvent.Increment) },
+      "clicked ",
+      handle.select((state) => state.count),
+      " times",
+    )
+  }),
 )
 
 // A component body can be an Effect. Its services become the view's type,
@@ -76,9 +85,9 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 
 | Path                         | What                                                                         |
 | ---------------------------- | ---------------------------------------------------------------------------- |
-| `packages/sigil/src/signal`  | signal graph and owners; `resource`, `action`, `fromStream` (Effects)        |
+| `packages/sigil/src/signal`  | the signal engine and owners; `resource`, `fromStream` (Effects)             |
 | `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)         |
-| `packages/sigil/src/machine` | `useMachine` for effect-machine actors, `Handle`, `Elements`, `anatomy`      |
+| `packages/sigil/src/machine` | `useMachine` for effect-machine actors: `select`, `project`, `Elements`      |
 | `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                 |
 | `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                        |
 | `packages/design/src`        | the examples' yumcss preset, `css`, the Vite plugin and the terminal backend |

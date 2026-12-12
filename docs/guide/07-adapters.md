@@ -1,6 +1,6 @@
 # Adapters
 
-Signals, views and machines do not depend on each other's renderer, so other frameworks can use them.
+Views and machines do not depend on each other's renderer, so other frameworks can use them.
 
 | Want                                                        | Package            | Entry point                                                   |
 | ----------------------------------------------------------- | ------------------ | ------------------------------------------------------------- |

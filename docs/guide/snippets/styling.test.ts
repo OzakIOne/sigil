@@ -1,39 +1,56 @@
-import { expect, it } from "vitest"
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import { Event, Machine, State } from "effect-machine"
+import { expect } from "vitest"
 import { css } from "@sigil/design"
 import { box, text } from "@sigil/design/terminal"
-import { h, renderUnsafe } from "sigil/dom"
-import { signal } from "sigil/signal"
+import { component, h, render } from "sigil/dom"
+import { useMachine } from "sigil/machine"
 
-it("typed styles in the builder, picked by a reactive class", () => {
-  const live = signal(false)
-  const container = document.createElement("div")
+const FeedState = State({ Paused: {}, Live: {} })
+const FeedEvent = Event({ Toggle: {} })
+const feed = Machine.make({
+  state: FeedState,
+  event: FeedEvent,
+  initial: FeedState.Paused,
+})
+  .on(FeedState.Paused, FeedEvent.Toggle, () => FeedState.Live)
+  .on(FeedState.Live, FeedEvent.Toggle, () => FeedState.Paused)
 
-  const badge = {
-    paddingInline: "sm",
-    borderRadius: "full",
-    fontSize: "caption",
-  } as const
-  const styles = {
-    live: css.class(badge, { backgroundColor: "ok" }),
-    paused: css.class(badge, { backgroundColor: "warn" }),
-  }
+const badge = {
+  paddingInline: "sm",
+  borderRadius: "full",
+  fontSize: "caption",
+} as const
+const styles = {
+  live: css.class(badge, { backgroundColor: "ok" }),
+  paused: css.class(badge, { backgroundColor: "warn" }),
+}
 
-  renderUnsafe(
-    h.button(
+const Toggle = component(() =>
+  Effect.gen(function* () {
+    const toggle = yield* useMachine(feed)
+    return h.button(
       {
-        class: () => (live() ? styles.live : styles.paused),
-        onClick: () => live.update((on) => !on),
+        class: () => (toggle.matches("Live") ? styles.live : styles.paused),
+        onClick: () => toggle.send(FeedEvent.Toggle),
       },
       "toggle",
-    ),
-    container,
-  )
-  const button = container.querySelector("button")!
-  button.click()
+    )
+  }),
+)
 
-  expect(button.className).toBe(styles.live)
-  expect(styles.live).not.toBe(styles.paused)
-})
+it.effect("typed styles in the builder, picked by a reactive class", () =>
+  Effect.gen(function* () {
+    const container = document.createElement("div")
+    yield* render(Toggle(), container)
+    const button = container.querySelector("button")!
+    button.click()
+
+    expect(button.className).toBe(styles.live)
+    expect(styles.live).not.toBe(styles.paused)
+  }).pipe(Effect.scoped),
+)
 
 it("the preset rejects values outside the design system", () => {
   css.class({ color: "muted", padding: "lg" })

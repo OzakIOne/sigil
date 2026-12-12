@@ -1,7 +1,8 @@
 import { Effect, Exit, Scope } from "effect"
 import { describe, expect, it } from "vitest"
 import { For, render, Show, type ServiceFreeChild } from "sigil/dom"
-import { signal } from "sigil/signal"
+// test driver: these tests exercise the renderer, fed by a plain signal
+import { signal } from "../src/signal/core.ts"
 
 /** JSX may hold Effect component bodies, so it renders with `render`. */
 const renderJsx = (child: ServiceFreeChild, container: Node) => {

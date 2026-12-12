@@ -1,18 +1,40 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
+import { Event, Machine, State } from "effect-machine"
 import { For } from "sigil/dom"
+import { useMachine } from "sigil/machine"
 import { Link, Outlet, type Route } from "sigil/router"
-import { action } from "sigil/signal"
 import { Notes } from "../Notes.ts"
 import { noteRoute, notesRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
+const AddState = State({ Idle: {}, Adding: { title: Schema.String } })
+const AddEvent = Event({ Add: { title: Schema.String }, Added: {} })
+
+/**
+ * Adding a note is a state: Adding has no transition for Add, so a second
+ * click while the note is saved is ignored. Notes.create invalidates the
+ * "notes" key: the list reloads in place.
+ */
+const addNote = Machine.make({
+  state: AddState,
+  event: AddEvent,
+  initial: AddState.Idle,
+})
+  .on(AddState.Idle, AddEvent.Add, ({ event }) =>
+    AddState.Adding({ title: event.title }),
+  )
+  .task(
+    AddState.Adding,
+    ({ state }) => Notes.use((notes) => notes.create(state.title)),
+    { onSuccess: () => AddEvent.Added },
+  )
+  .on(AddState.Adding, AddEvent.Added, () => AddState.Idle)
+
 export default Effect.fnUntraced(function* (
   notes: Route.MatchHandle<typeof notesRoute>,
 ) {
-  // Notes.create invalidates the "notes" key: the list reloads in place.
-  const create = yield* action((title: string) =>
-    Notes.use((service) => service.create(title)),
-  )
+  const add = yield* useMachine(addNote)
+  const adding = add.select((s) => s._tag === "Adding")
   return (
     <div class={styles.split}>
       <aside>
@@ -33,10 +55,12 @@ export default Effect.fnUntraced(function* (
         </ul>
         <button
           class={styles.button}
-          disabled={create.pending}
-          onClick={() => create.run(`Note ${notes.data().length + 1}`)}
+          disabled={adding}
+          onClick={() =>
+            add.send(AddEvent.Add({ title: `Note ${notes.data().length + 1}` }))
+          }
         >
-          {() => (create.pending() ? "Adding…" : "Add note")}
+          {() => (adding() ? "Adding…" : "Add note")}
         </button>
       </aside>
       <article>

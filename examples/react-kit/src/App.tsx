@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 import { Dialog, Tabs } from "@sigil/kit"
-import { normalizeProps, useMachine, useSignal } from "@sigil/react"
+import { normalizeProps, useMachine } from "@sigil/react"
 import { css } from "@sigil/design"
-import { useState } from "react"
-import { clicks, parity } from "./clicks.ts"
+import { Event, Machine, State } from "effect-machine"
+import { useEffect, useState } from "react"
+import { ClicksEvent, clicksMachine } from "./clicks.ts"
 
 const sections = ["profile", "danger"] as const
 
@@ -21,22 +22,24 @@ const button = css.class({
 })
 
 const Counter = () => {
-  const count = useSignal(clicks)
+  const counter = useMachine(clicksMachine, { name: "clicks" })
+  const count = counter.state().clicks
+  useEffect(() => {
+    document.title = `${count} clicks · sigil kit in React`
+  }, [count])
   return (
     <p>
       <button
         type="button"
         className={button}
-        onClick={() => clicks.update((n) => n + 1)}
+        onClick={() => counter.send(ClicksEvent.Click)}
       >
-        Clicked {count} times ({useSignal(parity)})
+        Clicked {count} times ({count % 2 === 0 ? "even" : "odd"})
       </button>{" "}
       <button
         type="button"
         className={button}
-        onClick={() => {
-          clicks.set(0)
-        }}
+        onClick={() => counter.send(ClicksEvent.Reset)}
       >
         Reset
       </button>
@@ -44,8 +47,17 @@ const Counter = () => {
   )
 }
 
+const AccountState = State({ Active: {}, Deleted: {} })
+const AccountEvent = Event({ Delete: {} })
+const accountMachine = Machine.make({
+  state: AccountState,
+  event: AccountEvent,
+  initial: AccountState.Active,
+}).on(AccountState.Active, AccountEvent.Delete, () => AccountState.Deleted)
+
 const DeleteDialog = () => {
-  const [deleted, setDeleted] = useState(false)
+  const account = useMachine(accountMachine, { name: "account" })
+  const deleted = account.matches("Deleted")
   const [setup] = useState(() => Dialog.setup({ autoCloseMs: 10_000 }))
   const dialog = Dialog.connect(useMachine(Dialog.machine, setup), setup)
   return (
@@ -85,7 +97,7 @@ const DeleteDialog = () => {
             type="button"
             className={button}
             onClick={() => {
-              setDeleted(true)
+              account.send(AccountEvent.Delete)
               dialog.setOpen(false)
             }}
           >

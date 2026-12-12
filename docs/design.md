@@ -1,7 +1,7 @@
 # sigil design
 
-sigil is a proof of concept: what an Effect frontend looks like with fine-grained signals instead of a
-virtual DOM, statecharts for component behaviour, and a TanStack-style router on Effect's HttpRouter
+sigil is a proof of concept: what an Effect frontend looks like with fine-grained updates instead of a
+virtual DOM, statecharts as the only writers of app state, and a TanStack-style router on Effect's HttpRouter
 matcher. The reasons behind each choice are in [comparison.md](comparison.md) and [research/](research/).
 
 ## Layers
@@ -18,9 +18,9 @@ flowchart TB
     tabs["Tabs.machine + connect"]
   end
   subgraph sigil["sigil"]
-    signal["sigil/signal: signal, computed, watch, owner tree<br/>resource, action, fromStream (Effect ↔ owner)"]
+    signal["sigil/signal: computed, watch, owner tree (read-only)<br/>resource, fromStream (Effect ↔ owner)"]
     dom["sigil/dom: h builder, DOM host, regions, For, Show, bind"]
-    machine["sigil/machine: useMachine, Handle, Elements, anatomy"]
+    machine["sigil/machine: useMachine, select, project, Elements, anatomy"]
     router["sigil/router: Route tree, pages, Router, Link, Outlet"]
   end
   effect["effect: Fiber, Scope, Layer, Schema, AsyncResult, FindMyWay"]
@@ -37,25 +37,65 @@ flowchart TB
   router --> signal
   router --> effect
   machine --> effect
+  machine --> signal
   signal --> effect
   services --> effect
 ```
 
 Machines are `effect-machine` machines and know nothing about rendering. An actor's `client` is a
 synchronous store (`send`, `getSnapshot`, `subscribe`), so each renderer's `useMachine` is a few lines:
-sigil mirrors it into a signal, React into `useSyncExternalStore`, effect/ui into a Model.
+sigil reconciles it into the signal engine behind `select` and `project`, React reads it with
+`useSyncExternalStore`, effect/ui with a Model.
 
-## 1. Signals: synchronous core, Effect around it
+## State: machines are the only writers
+
+App state has one writer: a machine (an effect-machine actor started by `useMachine`). An event changes it
+through a transition; a view reads it through the handle. There is no writable value in the public API.
+
+Why:
+
+- **One place values change.** A wrong value is found by reading one machine's transitions, not every closure
+  that holds a setter.
+- **Named changes.** Every change is an event with a Schema; the event log records each transition (`from`,
+  `to`, `event`), so devtools and agents see why the UI changed, not only that it did.
+- **Async work belongs to a state.** What the user causes is a state's `.task`: leaving the state interrupts
+  it, and a result that arrives after is dropped. A `Saving` state without a `Save` transition ignores a double
+  click; "pending" is `matches("Saving")`; an item shown before its write finishes is state that the failure
+  event's transition drops. No queue mode, no pending flag, no overlay to revert.
+- **Schema state.** State and events are Schema data, so SSR can dehydrate a machine's state like loader data,
+  and tests check transitions with `simulate` without running work.
+- **Uniform code.** A counter, a form and a dialog are written the same way, by people and by agents.
+
+How fine-grained updates are kept. The signal graph ([§1](#1-the-signal-engine-synchronous-core-effect-around-it))
+is still the engine; it is no longer what apps write. `useMachine` subscribes to the actor, and on each
+snapshot it updates two kinds of readers ([machine/signal.ts](../packages/sigil/src/machine/signal.ts)):
+
+- `handle.select(f, equals?)` is a computed of `f(state)` that notifies only when its value changes
+  (`Equal.equals` by default, so a transition that rebuilds equal data notifies nothing).
+- `handle.project(f?, { key })` is a projection ([machine/project.ts](../packages/sigil/src/machine/project.ts)):
+  a read-only proxy over `f(state)` with one signal per property read. A new snapshot is reconciled into it:
+  arrays are matched by key (`id` by default), and only the signals of values that differ are written, in one
+  batch. Writing to it throws; its type, `Projected<A>`, makes every property `readonly`.
+
+Measured in [fine-grained.test.ts](../packages/sigil/test/fine-grained.test.ts) with a `MutationObserver`:
+an event that changes one selected value causes exactly one `characterData` mutation, on that value's text
+node; renaming row 500 of a 10,000-row projected list causes one `characterData` mutation and 0 key reads by
+`For` (it does not walk the list, since the order did not change); removing a row and adding one keeps every
+other row's element.
+
+## 1. The signal engine: synchronous core, Effect around it
 
 [`signal/core.ts`](../packages/sigil/src/signal/core.ts) is a push-pull graph (Reactively / alien-signals
 family). A write marks dependents `DIRTY`/`CHECK`; a read refreshes only what is stale; watchers flush once
-when the outermost write or `batch` ends. Every computation is an owner: rerunning or disposing it disposes
-its children and runs `onCleanup`s. Context (`provide`/`inject`) walks the owner chain.
+when the outermost write ends. Every computation is an owner: rerunning or disposing it disposes its children
+and runs `onCleanup`s. Its writers are the framework's own: `useMachine` (for `select` and `project`), the
+router's matches, `resource`, `fromStream`, `sse`, queries. Apps get the read side from `sigil/signal`:
+`computed`, `watch`, `untrack`, `selector`, `owner`, `onCleanup`, `getOwner`, `runWithOwner`.
 
 Effect does not track reads, so it is not the signal graph (see
 [effect-primitives.md §4](research/effect-primitives.md)). It does everything around it:
-[`signal/effect.ts`](../packages/sigil/src/signal/effect.ts) ties fibers to owners. Each is an Effect
-yielded in a component body, so the services it needs become the component's:
+[`signal/effect.ts`](../packages/sigil/src/signal/effect.ts) ties fibers to owners, and machines tie them to
+states. Each is an Effect yielded in a component body, so the services it needs become the component's:
 
 ```ts
 const Note = component((props: { readonly id: Accessor<number> }) =>
@@ -63,9 +103,14 @@ const Note = component((props: { readonly id: Accessor<number> }) =>
     const notes = yield* Notes // a service: part of the view's type
     const note = yield* resource(props.id, notes.get) // AsyncResult<A, E>; a new key interrupts the old
     // fiber, the previous value stays visible with waiting: true
-    const save = yield* action(notes.save) // run / result / pending; latest call wins
+    const editor = yield* useMachine(noteEditor) // Saving's .task runs notes.save; leaving Saving interrupts it
     yield* Effect.forkScoped(notes.watch) // interrupted when the component is removed
-    return h.article(() => AsyncResult.getOrElse(note(), () => "…"))
+    return h.article(
+      h.h1(() => AsyncResult.getOrElse(note(), () => "…")),
+      h.button({ onClick: () => editor.send(EditorEvent.Save) }, () =>
+        editor.matches("Saving") ? "saving…" : "save",
+      ),
+    )
   }),
 )
 ```
@@ -89,7 +134,9 @@ JSX is the optional `@sigil/jsx` package.
   event handlers are swapped without re-adding listeners. This is how machine parts reach the DOM.
 - `For` keeps one owner and one DOM range per key and moves ranges on reorder. `Show` switches branches.
 
-No compiler: `{count}` or `{() => count() + 1}` is reactive, `{count()}` is read once.
+No compiler: `{count}` or `{() => count() + 1}` is reactive, `{count()}` is read once. The accessors come from
+a machine's `select` or `project`, a `computed`, a `resource` or a match; a binding that reads a projected row's
+`title` reruns when that title changes and for nothing else.
 
 ### Services in the type
 
@@ -118,12 +165,12 @@ show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
 
 What sigil adds ([sigil/machine](../packages/sigil/src/machine)):
 
-| Piece                                                      | Why                                                                                                                                                                               |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                      |
-| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; mirrors its state into a signal; stops it with the component |
-| `Handle`                                                   | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one                                                                                |
-| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                                  |
+| Piece                                                      | Why                                                                                                                                                                         |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                |
+| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component |
+| `Handle` / `MachineHandle`                                 | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one. sigil's adds `select` and `project`                                     |
+| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                            |
 
 The kit's components export their `State` and `Event` schemas, an **options service** with per-instance
 configuration (`modal`, `autoCloseMs`, …) read by the machine, and `setup(input)` returning what any
@@ -253,7 +300,7 @@ const App = Layer.effectDiscard(
 Layer.launch(App).pipe(Effect.runFork)
 ```
 
-One Layer is the only wiring. Loaders, guards, component bodies, actions, resources and machine effects run
+One Layer is the only wiring. Loaders, guards, component bodies, resources and machine work run
 with it, and the compiler checks that it provides everything they yield. The router is disposed when the
 Layer's Scope closes.
 
@@ -263,7 +310,8 @@ Layer's Scope closes.
   moves, nested region removal), machines (pure transition, effects interrupted on exit, `after` with
   `TestClock`), router (nested layouts, kept layout data, redirect, context, search defaults, preload once,
   interruption of superseded navigations even after a preload, pending UI timing, not found, active links),
-  kit (dialog ARIA, focus in/out, Escape, outside pointer, controlled; tabs keyboard).
+  kit (dialog ARIA, focus in/out, Escape, outside pointer, controlled; tabs keyboard), fine-grained machine
+  state (one DOM mutation per changed `select` value or projected property, read-only projections).
 - `pnpm check`: Vite build, `tsc` with the Effect language-service diagnostics, oxlint, Prettier.
 - The example was driven in headless Chrome: preload-then-click renders in ~50 ms, note 3 keeps the old page
   then shows "Loading…", a superseded click wins, `Add note` shows pending then invalidates, typed search
@@ -277,7 +325,8 @@ Ordered by value for the effort. Numbers refer to the ranked ideas in
 [solid-and-atom.md §4](research/solid-and-atom.md) and [ecosystem.md §5](research/ecosystem.md).
 
 1. **Split `watch` into compute + apply and forbid writes inside computations** (S; Solid). `resource`
-   currently writes its result signal from inside a watcher, which re-enters the flush.
+   currently writes its result signal from inside a watcher, which re-enters the flush. With machines as the
+   only app writers, the remaining writers are the framework's.
 2. ~~**Reactivity-key invalidation**~~ (done): a route's `reactivityKeys` registers its loader with Effect's
    `Reactivity`; invalidating a key refreshes a shown match in place and drops a hidden one from the cache.
    Writes use `Reactivity.mutation`. Use string keys (`"note:3"`): record keys over-invalidate in effect
@@ -288,11 +337,16 @@ Ordered by value for the effort. Numbers refer to the ranked ideas in
 5. ~~**Quiet refetches**~~ (done: `match.refreshing`, `refreshError`) (S/M; Solid's pending rule, `AsyncResult` `E`).
 6. **Less accessor tax**: cached tagged templates with `cloneNode` (no build step), or
    `babel-plugin-jsx-dom-expressions` targeting `sigil/dom`; plus root event delegation (M).
-7. ~~**Optimistic overlays**~~ (done: `optimistic`) owned by the action fiber, reverted on any failed `Exit` (M).
+7. ~~**Optimistic overlays**~~ (replaced by machine state): an item shown before its write finishes is state
+   of the machine whose `.task` writes it, dropped by the failure event's transition.
 8. **Navigation API + view transitions + blocking** (a blocker as a machine) (M).
 9. ~~**SSR**~~ (done: `sigil/server`, `hydrate`, live channel): run the navigation fiber on the server, dehydrate loader results with Atom's `Hydration` format
    through Schema, hydrate the same match ids (L).
 10. ~~**Inspector + devtools/MCP**~~ (done: `sigil/log`, `sigil/devtools`): navigations, loaders, reloads, live
-    invalidations, actions, machine transitions and diagnostics in one log stamped with span ids, sent to an MCP
+    invalidations, machine transitions and diagnostics in one log stamped with span ids, sent to an MCP
     server (`list_pages`, `get_log`, `get_trace`, `get_diagnostics`). Machine hierarchy is still open (L).
 11. ~~**Outbox**~~ (done: `sigil/outbox`): writes saved in a `KeyValueStore` before they are sent, in order, with idempotency keys kept across sessions; refused ones become dead letters (Spar's `Outbox`).
+12. **Dehydrate machine state** (M): a `useMachine` option naming the actor, so `renderPage` encodes its state
+    with the machine's Schema and the browser's actor starts from it instead of `initial`.
+13. **Projections without a proxy per object** (S/M): rows read through `project` cost a `Proxy` and a signal
+    per property read; measure against the 10,000-row bench and compile known shapes to plain getters.

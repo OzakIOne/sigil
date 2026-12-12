@@ -1,5 +1,6 @@
-import { Effect, Stream } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import { it } from "@effect/vitest"
+import { Event, Machine, State } from "effect-machine"
 import { describe, expect } from "vitest"
 import { Tabs } from "@sigil/kit"
 import {
@@ -11,9 +12,8 @@ import {
   type TerminalInput,
 } from "@sigil/terminal"
 import { useMachine } from "sigil/machine"
-import { component } from "sigil/render"
-import { signal } from "sigil/signal"
-import { renderTreeUnsafe } from "sigil/tree"
+import { component, type View } from "sigil/render"
+import { renderTree, renderTreeUnsafe } from "sigil/tree"
 
 const fakeStdin = () => {
   const listeners = new Set<(chunk: { toString(): string }) => void>()
@@ -85,41 +85,64 @@ describe("paint", () => {
   })
 })
 
+const CountState = State({ Counted: { n: Schema.Number } })
+const CountEvent = Event({ Set: { n: Schema.Number } })
+const counter = Machine.make({
+  state: CountState,
+  event: CountEvent,
+  initial: (n: number) => CountState.Counted({ n }),
+}).on(CountState.Counted, CountEvent.Set, ({ event }) =>
+  CountState.Counted({ n: event.n }),
+)
+
+/** A view of a counter machine's state; `set` sends it events. */
+const counted = (initial: number, view: (n: () => number) => View<"box">) => {
+  let send!: (n: number) => void
+  const Counter = component(() =>
+    Effect.gen(function* () {
+      const count = yield* useMachine(counter, { input: initial })
+      send = (n) => count.send(CountEvent.Set({ n }))
+      return view(count.select((s) => s.n))
+    }),
+  )
+  return { view: Counter(), set: (n: number) => send(n) }
+}
+
 describe("reactivity", () => {
-  it("repaints when a signal changes", () => {
-    const count = signal(1)
-    const { root, dispose } = renderTreeUnsafe(
-      t.box(
-        { border: "single" },
-        t.text(() => `count ${count()}`),
-      ),
-    )
-    expect(paint(root, 11, { ansi: false })[1]).toBe("│count 1  │")
-    count.set(42)
-    expect(paint(root, 11, { ansi: false })[1]).toBe("│count 42 │")
-    dispose()
-  })
+  it.effect("repaints when a machine's state changes", () =>
+    Effect.gen(function* () {
+      const count = counted(1, (n) =>
+        t.box(
+          { border: "single" },
+          t.text(() => `count ${n()}`),
+        ),
+      )
+      const root = yield* renderTree(count.view)
+      expect(paint(root, 11, { ansi: false })[1]).toBe("│count 1  │")
+      count.set(42)
+      expect(paint(root, 11, { ansi: false })[1]).toBe("│count 42 │")
+    }).pipe(Effect.scoped),
+  )
 
   it.live(
     "coalesces writes into one redraw that rewrites changed lines only",
     () =>
       Effect.gen(function* () {
-        const count = signal(0)
         const writes: Array<string> = []
         const stdout = {
           columns: 12,
           rows: 10,
           write: (chunk: string) => writes.push(chunk),
         }
+        const count = counted(0, (n) =>
+          t.box(
+            t.text("static"),
+            t.text(() => `n=${n()}`),
+          ),
+        )
         yield* Effect.scoped(
           Effect.gen(function* () {
-            yield* renderTerminal(
-              t.box(
-                t.text("static"),
-                t.text(() => `n=${count()}`),
-              ),
-              { stdout },
-            )
+            yield* renderTerminal(count.view, { stdout })
             writes.length = 0
             for (let i = 1; i <= 5; i++) count.set(i)
             yield* Effect.sleep("5 millis")

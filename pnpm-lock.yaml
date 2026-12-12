@@ -302,6 +302,9 @@ importers:
       effect:
         specifier: 4.2.0
         version: 4.2.0
+      effect-machine:
+        specifier: 0.32.2
+        version: 0.32.2(effect@4.2.0)
       sigil:
         specifier: workspace:*
         version: link:../../packages/sigil
@@ -324,6 +327,9 @@ importers:
       effect:
         specifier: 4.2.0
         version: 4.2.0
+      effect-machine:
+        specifier: 0.32.2
+        version: 0.32.2(effect@4.2.0)
       sigil:
         specifier: workspace:*
         version: link:../../packages/sigil
@@ -346,6 +352,9 @@ importers:
       effect:
         specifier: 4.2.0
         version: 4.2.0
+      effect-machine:
+        specifier: 0.32.2
+        version: 0.32.2(effect@4.2.0)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -374,6 +383,9 @@ importers:
       effect:
         specifier: 4.2.0
         version: 4.2.0
+      effect-machine:
+        specifier: 0.32.2
+        version: 0.32.2(effect@4.2.0)
       sigil:
         specifier: workspace:*
         version: link:../../packages/sigil
@@ -386,6 +398,9 @@ importers:
       effect:
         specifier: 4.2.0
         version: 4.2.0
+      effect-machine:
+        specifier: 0.32.2
+        version: 0.32.2(effect@4.2.0)
       sigil:
         specifier: workspace:*
         version: link:../../packages/sigil

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { batch, computed, onCleanup, owner, signal, watch } from "sigil/signal"
+import {
+  batch,
+  computed,
+  onCleanup,
+  owner,
+  signal,
+  watch,
+} from "../src/signal/core.ts"
 
 describe("signals", () => {
   it("computes lazily and caches until a source changes", () => {

@@ -1,23 +1,40 @@
 import { it } from "@effect/vitest"
-import { Data, Deferred, Effect, Exit, Fiber, Scope } from "effect"
+import { Data, Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect"
+import { Event as MachineEvent, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { component, h, render, renderUnsafe, Show } from "sigil/dom"
 import type { JSX } from "@sigil/jsx/jsx-runtime"
-import { signal } from "sigil/signal"
+import { useMachine } from "sigil/machine"
+// test driver: these tests exercise the renderer, fed by a plain signal
+import { signal } from "../src/signal/core.ts"
 
 const click = (el: Element | null) =>
   el!.dispatchEvent(new Event("click", { bubbles: true }))
 
+const CounterState = State({ Counting: { count: Schema.Number } })
+const CounterEvent = MachineEvent({ Increment: {} })
+const counter = Machine.make({
+  state: CounterState,
+  event: CounterEvent,
+  initial: CounterState.Counting({ count: 0 }),
+}).on(CounterState.Counting, CounterEvent.Increment, ({ state }) =>
+  CounterState.Counting({ count: state.count + 1 }),
+)
+
 it.effect("an Effect handler runs in the component's runtime", () =>
   Effect.gen(function* () {
     const container = document.createElement("div")
-    const count = signal(0)
-    yield* render(
-      h.button({ onClick: Effect.sync(() => count.update((n) => n + 1)) }, () =>
-        String(count()),
-      ),
-      container,
+    const Counter = component(() =>
+      Effect.gen(function* () {
+        const handle = yield* useMachine(counter)
+        const count = handle.select((s) => s.count)
+        return h.button(
+          { onClick: Effect.sync(() => handle.send(CounterEvent.Increment)) },
+          () => String(count()),
+        )
+      }),
     )
+    yield* render(Counter(), container)
     click(container.querySelector("button"))
     click(container.querySelector("button"))
     expect(container.textContent).toBe("2")

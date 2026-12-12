@@ -2,16 +2,16 @@ import { Effect, Queue, Stream } from "effect"
 import { Mount } from "effect/ui"
 import type { Command } from "effect/ui"
 import { render as renderDom } from "sigil/dom"
-import { type Accessor, signal } from "sigil/signal"
+import { type Accessor, fromStream } from "sigil/signal"
 import { component, type ServiceFreeChild } from "sigil/render"
 
 /**
  * A sigil island: a fine-grained sigil view mounted on an effect/ui element.
  *
  * The view is built once, when the element is committed, under a fresh sigil owner that gets the
- * component's services. New args arrive through the mount's `changes` Stream and are written to one
- * signal, so only the sigil regions that read them update. `emit` sends values back up: the mount
- * is a stream mount, and `Mount.map` turns each value into a message. The element's Scope closing
+ * component's services. New args arrive through the mount's `changes` Stream, read with `fromStream`
+ * (an inbound value, not app state), so only the sigil regions that read them update. `emit` sends
+ * values back up: the mount is a stream mount, and `Mount.map` turns each value into a message. The element's Scope closing
  * (unmount) disposes the owner and removes the nodes.
  */
 export const make = <
@@ -31,14 +31,15 @@ export const make = <
     { args } as never,
     (node: HTMLElement, initial: Command.ArgsOf<In>, changes) =>
       Stream.callback<A>((queue) =>
-        Effect.gen(function* () {
-          const current = signal(initial)
-          const emit = (value: A) => Queue.offerUnsafe(queue, value)
-          yield* renderDom(component(() => render(current, emit))(), node)
-          yield* Stream.runForEach(
-            changes as Stream.Stream<Command.ArgsOf<In>>,
-            (next) => Effect.sync(() => current.set(next)),
-          ).pipe(Effect.forkScoped)
-        }),
+        renderDom(
+          component(() =>
+            Effect.map(
+              fromStream(changes as Stream.Stream<Command.ArgsOf<In>>, initial),
+              (current) =>
+                render(current, (value) => Queue.offerUnsafe(queue, value)),
+            ),
+          )(),
+          node,
+        ),
       ),
   )

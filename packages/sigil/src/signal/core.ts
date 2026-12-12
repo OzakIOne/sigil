@@ -371,6 +371,9 @@ export const onCleanup = (fn: () => void): void => {
 
 export const getOwner = (): Owner | undefined => currentOwner
 
+/** Whether a read now subscribes a computation (internal: projections skip work when it does not). */
+export const isTracking = (): boolean => currentObserver !== undefined
+
 export const runWithOwner = <A>(owner: Owner | undefined, fn: () => A): A => {
   const previous = currentOwner
   currentOwner = owner

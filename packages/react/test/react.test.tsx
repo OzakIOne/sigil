@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 import { it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { StrictMode, act, useEffect, useState } from "react"
 import { type Root, createRoot } from "react-dom/client"
 import { afterEach, expect } from "vitest"
-import type { ActorRef } from "effect-machine"
+import { type ActorRef, Event, Machine, State } from "effect-machine"
 import { Dialog } from "@sigil/kit"
 import { normalizeProps, useMachine, useSignal } from "@sigil/react"
-import { signal } from "sigil/signal"
+import { useMachine as useSigilMachine } from "sigil/machine"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -26,9 +26,15 @@ const mount = (node: React.ReactNode) => {
   return { container, root }
 }
 
-const count = signal(0)
-
-const Counter = () => <output>{useSignal(count)}</output>
+const CountState = State({ Counting: { n: Schema.Number } })
+const CountEvent = Event({ Increment: {} })
+const countMachine = Machine.make({
+  state: CountState,
+  event: CountEvent,
+  initial: CountState.Counting({ n: 0 }),
+}).on(CountState.Counting, CountEvent.Increment, ({ state }) =>
+  CountState.Counting({ n: state.n + 1 }),
+)
 
 const DialogDemo = (props: {
   readonly input: Dialog.DialogInput
@@ -58,13 +64,21 @@ const DialogDemo = (props: {
   )
 }
 
-it.live("useSignal re-renders when the signal is written", () =>
-  Effect.sync(() => {
-    const { container } = mount(<Counter />)
-    expect(container.textContent).toBe("0")
-    act(() => count.set(2))
-    expect(container.textContent).toBe("2")
-  }),
+it.live(
+  "useSignal re-renders when a sigil machine's selected value changes",
+  () =>
+    Effect.gen(function* () {
+      const counter = yield* useSigilMachine(countMachine)
+      const count = counter.select((s) => s.n)
+      const Counter = () => <output>{useSignal(count)}</output>
+      const { container } = mount(<Counter />)
+      expect(container.textContent).toBe("0")
+      act(() => {
+        counter.send(CountEvent.Increment)
+        counter.send(CountEvent.Increment)
+      })
+      expect(container.textContent).toBe("2")
+    }).pipe(Effect.scoped),
 )
 
 it.live(

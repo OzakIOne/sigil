@@ -14,7 +14,8 @@
     "effect": "4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@sigil/design": "workspace:*"
+    "@sigil/design": "workspace:*",
+    "effect-machine": "0.32.2"
   },
   "devDependencies": {
     "@sigil/vite": "workspace:*"

@@ -109,7 +109,7 @@ export const DevtoolsToolkit = Toolkit.make(
   }),
   Tool.make("get_log", {
     description:
-      "Event log entries (navigate, loader, reload, invalidate, action, transition, diagnostic), oldest first. Filter by page, kinds, and seq (entries after `since`).",
+      "Event log entries (navigate, loader, reload, invalidate, transition, diagnostic), oldest first. Filter by page, kinds, and seq (entries after `since`).",
     parameters: Schema.Struct({
       page: Schema.optionalKey(Schema.String),
       kinds: Schema.optionalKey(Schema.Array(Kind)),

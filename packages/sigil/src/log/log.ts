@@ -12,7 +12,7 @@ import { type Accessor, signal } from "../signal/core.ts"
 
 /**
  * The event log: one ordered list of what the app did (navigations, loaders,
- * reloads, invalidations, actions, machine transitions, diagnostics). Code
+ * reloads, invalidations, machine transitions, diagnostics). Code
  * records with `note`; nothing is recorded, and almost nothing runs, until
  * `EventLog.layer` (or `EventLog.layerRemote`) is provided. Each entry carries
  * the trace and span ids of the Effect span it was recorded in, so the
@@ -21,13 +21,7 @@ import { type Accessor, signal } from "../signal/core.ts"
 
 /** What an entry records. */
 export type Kind =
-  | "navigate"
-  | "loader"
-  | "reload"
-  | "invalidate"
-  | "action"
-  | "transition"
-  | "diagnostic"
+  "navigate" | "loader" | "reload" | "invalidate" | "transition" | "diagnostic"
 
 /** A value that survives `JSON.stringify` unchanged. */
 export type Json =

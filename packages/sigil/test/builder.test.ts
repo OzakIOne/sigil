@@ -1,7 +1,8 @@
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { component, For, h, renderUnsafe, type View } from "sigil/dom"
-import { signal } from "sigil/signal"
+// test driver: these tests exercise the renderer, fed by a plain signal
+import { signal } from "../src/signal/core.ts"
 import { findAll, renderToString, renderTreeUnsafe, textOf } from "sigil/tree"
 
 const Item = component((props: { readonly label: string }) =>

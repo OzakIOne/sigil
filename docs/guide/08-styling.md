@@ -29,13 +29,13 @@ string literal and its rules go to one stylesheet; nothing of yumcss is left in 
 A reactive `class` picks between classes that were compiled ahead of time. The binding updates one attribute.
 
 ```ts snippets/styling.test.ts
-    h.button(
+    return h.button(
       {
-        class: () => (live() ? styles.live : styles.paused),
-        onClick: () => live.update((on) => !on),
+        class: () => (toggle.matches("Live") ? styles.live : styles.paused),
+        onClick: () => toggle.send(FeedEvent.Toggle),
       },
       "toggle",
-    ),
+    )
 ```
 
 Build the class names once, outside the accessor, and choose in the accessor: a value computed at runtime

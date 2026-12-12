@@ -12,7 +12,8 @@
     "@sigil/kit": "workspace:*",
     "@sigil/effect-ui": "workspace:*",
     "effect": "4.2.0",
-    "@sigil/design": "workspace:*"
+    "@sigil/design": "workspace:*",
+    "effect-machine": "0.32.2"
   },
   "devDependencies": {
     "@sigil/vite": "workspace:*"

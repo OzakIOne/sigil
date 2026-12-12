@@ -320,9 +320,9 @@ it.live(
       const entry = (seq: number) => ({
         seq,
         at: seq,
-        kind: "action",
+        kind: "transition",
         name: "save",
-        detail: { phase: "start" },
+        detail: { from: "Idle", to: "Saving" },
       })
       // A post that arrived but whose answer was lost is sent again with the next entries.
       expect(yield* post({ page: "x", entries: [entry(1)] })).toBe(204)
