@@ -14,12 +14,12 @@ const Greeting = component((props: { readonly name: Accessor<string> }) =>
     yield* Effect.forkScoped(Effect.logInfo("Greeting mounted"))
 ```
 
-|                              | Use it for                                      | When it stops                                                               |
-| ---------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------- |
-| `yield* resource(key, load)` | data that depends on signals                    | a new key interrupts the old load; the old value stays with `waiting: true` |
-| `yield* action(fn)`          | something the user triggers                     | a new `run` interrupts the previous one; `pending()` while running          |
-| `yield* Effect.forkScoped`   | anything else: logging, polling, a subscription | the component is removed (its Scope closes)                                 |
-| `yield* Tag`                 | a service, used in handlers or passed down      | —                                                                           |
+|                              | Use it for                                      | When it stops                                                                                      |
+| ---------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `yield* resource(key, load)` | data that depends on signals                    | a new key interrupts the old load; the old value stays with `waiting: true`                        |
+| `yield* action(fn)`          | something the user triggers                     | a new `run` waits for the previous one (`mode: "switch"` interrupts it); `pending()` while running |
+| `yield* Effect.forkScoped`   | anything else: logging, polling, a subscription | the component is removed (its Scope closes)                                                        |
+| `yield* Tag`                 | a service, used in handlers or passed down      | —                                                                                                  |
 
 The body runs synchronously when the view is built: it must not wait. Load data with `resource`.
 

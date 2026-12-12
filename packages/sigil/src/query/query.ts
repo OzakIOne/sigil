@@ -67,8 +67,12 @@ type AnyQuery = Query<any, any, any, any>
 
 interface Entry {
   readonly result: Signal<AsyncResult.AsyncResult<unknown, unknown>>
+  /** The last result a lookup settled on: what `result` falls back to. */
+  settled: AsyncResult.AsyncResult<unknown, unknown>
   updatedAt: number
   stale: boolean
+  /** Invalidated while a lookup was on its way: that lookup's answer is dropped and it runs again. */
+  outdated: boolean
   users: number
   load: Effect.Effect<unknown, unknown> | undefined
   inflight: Fiber.Fiber<unknown, unknown> | undefined
@@ -131,15 +135,18 @@ export class QueryClient extends Context.Service<
           result: signal<AsyncResult.AsyncResult<unknown, unknown>>(
             AsyncResult.initial(),
           ),
+          settled: AsyncResult.initial(),
           updatedAt: 0,
           stale: true,
+          outdated: false,
           users: 0,
           load: undefined,
           inflight: undefined,
           gc: undefined,
           cancel: reactivity.registerUnsafe(query.keys(arg), () => {
             entry.stale = true
-            if (entry.users > 0) start(entry)
+            if (entry.inflight !== undefined) entry.outdated = true
+            else if (entry.users > 0) start(entry)
           }),
         }
         entries.set(id, entry)
@@ -169,26 +176,44 @@ export class QueryClient extends Context.Service<
         clock.currentTimeMillisUnsafe() - entry.updatedAt <
           (query.options.staleTime ?? 0)
 
-      /** Looks `entry` up, or returns the lookup in flight. */
+      /** Lookups whose answer was dropped because their entry was invalidated meanwhile. */
+      const dropped = new WeakSet<Fiber.Fiber<unknown, unknown>>()
+
+      /**
+       * Looks `entry` up, or returns the lookup in flight. A lookup invalidated
+       * while on its way is dropped: a shown entry looks up again at once, and
+       * no answer older than the invalidation is ever shown.
+       */
       const start = (entry: Entry): Fiber.Fiber<unknown, unknown> => {
         if (entry.inflight !== undefined) return entry.inflight
         const load = entry.load!
         entry.stale = false
-        const previous = entry.result.peek()
+        entry.outdated = false
+        const previous = entry.settled
         entry.result.set(AsyncResult.waitingFrom(Option.some(previous)))
         const fiber = run(load)
         entry.inflight = fiber
         fiber.addObserver((exit) => {
           if (entry.inflight === fiber) entry.inflight = undefined
+          if (entry.outdated) {
+            dropped.add(fiber)
+            entry.outdated = false
+            entry.stale = true
+            if (entry.users > 0) start(entry)
+            else entry.result.set(previous)
+            return
+          }
           if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
             entry.stale = true
             entry.result.set(previous)
             return
           }
           entry.updatedAt = clock.currentTimeMillisUnsafe()
-          entry.result.set(
-            AsyncResult.fromExitWithPrevious(exit, Option.some(previous)),
+          entry.settled = AsyncResult.fromExitWithPrevious(
+            exit,
+            Option.some(previous),
           )
+          entry.result.set(entry.settled)
         })
         return fiber
       }
@@ -205,7 +230,12 @@ export class QueryClient extends Context.Service<
             const current = entry.result.peek()
             if (fresh(entry, query) && AsyncResult.isSuccess(current))
               return current.value as A
-            return (yield* Fiber.join(start(entry))) as A
+            // An invalidated lookup is dropped: wait for the one that replaces it.
+            while (true) {
+              const fiber = start(entry)
+              const exit = yield* Fiber.await(fiber)
+              if (!dropped.has(fiber)) return (yield* exit) as A
+            }
           }) as Effect.Effect<A, E, R>,
         subscribeUnsafe: (query, arg, services) => {
           const entry = entryOf(query, arg)

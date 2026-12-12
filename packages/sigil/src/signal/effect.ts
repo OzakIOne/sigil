@@ -1,4 +1,14 @@
-import { Cause, Effect, Exit, FiberHandle, Option, Scope, Stream } from "effect"
+import {
+  Cause,
+  Effect,
+  Exit,
+  Fiber,
+  FiberHandle,
+  Option,
+  Scope,
+  Semaphore,
+  Stream,
+} from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   type Accessor,
@@ -76,27 +86,61 @@ export interface Action<Args extends ReadonlyArray<unknown>, A, E> {
 }
 
 /**
- * An Effect-returning function bound to the UI. Calling `run` again while
- * one is in flight interrupts the older one (latest wins), and removing the
- * component interrupts whatever is still running.
+ * What a call to `run` does while an earlier one is still running:
+ * - `"queue"` (default): it waits its turn, so every call runs to its end in
+ *   order; a write the server may already have committed is never cut off;
+ * - `"switch"`: it interrupts the earlier one (latest wins), for reads such
+ *   as a search as you type;
+ * - `"concurrent"`: both run.
+ */
+export type ActionMode = "queue" | "switch" | "concurrent"
+
+/**
+ * An Effect-returning function bound to the UI. `mode` says what a call does
+ * while an earlier one runs; `pending` is true until every call has ended,
+ * `result` is the outcome of the last one to end. Removing the component
+ * interrupts whatever is still running or waiting.
  */
 export const action = <Args extends ReadonlyArray<unknown>, A, E, R>(
   fn: (...args: Args) => Effect.Effect<A, E, R>,
+  options: { readonly mode?: ActionMode } = {},
 ): Effect.Effect<Action<Args, A, E>, never, R | Scope.Scope> =>
   Effect.gen(function* () {
-    const run = yield* FiberHandle.makeRuntime<R, E, A>()
+    const mode = options.mode ?? "queue"
+    const runSwitch = yield* FiberHandle.makeRuntime<R, E, A>()
+    const runFork = Effect.runForkWith(yield* Effect.context<R | Scope.Scope>())
+    const scope = yield* Scope.Scope
+    const turn = yield* Semaphore.make(1)
     const result = signal<ActionState<A, E>>(AsyncResult.initial())
+    const running = signal(0)
+    const start = (effect: Effect.Effect<A, E, R>) =>
+      mode === "switch"
+        ? runSwitch(effect)
+        : Fiber.runIn(
+            runFork(mode === "queue" ? turn.withPermits(1)(effect) : effect),
+            scope,
+          )
     return {
       result,
-      pending: () => result().waiting,
+      pending: () => running() > 0,
       run: (...args: Args) => {
+        running.update((n) => n + 1)
         const previous = result.peek()
         result.set(AsyncResult.waitingFrom(Option.some(previous)))
-        run(fn(...args)).addObserver((exit) => {
-          if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
+        start(fn(...args)).addObserver((exit) => {
+          running.update((n) => n - 1)
+          if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
+            if (running.peek() === 0) result.set(previous)
             return
+          }
+          const settled = AsyncResult.fromExitWithPrevious(
+            exit,
+            Option.some(previous),
+          )
           result.set(
-            AsyncResult.fromExitWithPrevious(exit, Option.some(previous)),
+            running.peek() > 0
+              ? AsyncResult.waitingFrom(Option.some(settled))
+              : settled,
           )
         })
       },

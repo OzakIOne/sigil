@@ -36,15 +36,15 @@ page and on guide snippets that no longer match the code.
 
 ## Effect — `sigil/signal`
 
-| Term                | Meaning                                                                                                                                                            | Code                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| **subtree service** | A service given to the components inside one view; it leaves that view's `R`. The only way to pass a value down without props.                                     | `provideService(view, Tag, service)`              |
-| **error boundary**  | What a component renders when its body fails or waits: a function of the `Cause`. A route's `errorComponent` is its page's.                                        | `ErrorBoundary`                                   |
-| **services**        | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.                                       | `View<Tag, R>`, `ServicesOf<C>`                   |
-| **component body**  | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal, a child of its parent component's Scope. | `component(() => Effect.gen(function* () { … }))` |
-| **resource**        | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`.                                  | `yield* resource(key, load)`                      |
-| **action**          | An Effect-returning function bound to the UI: `run`, `result`, `pending`; the latest call wins.                                                                    | `yield* action(fn)`                               |
-| **AsyncResult**     | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                                                                | `effect/reactivity`                               |
+| Term                | Meaning                                                                                                                                                                                                   | Code                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **subtree service** | A service given to the components inside one view; it leaves that view's `R`. The only way to pass a value down without props.                                                                            | `provideService(view, Tag, service)`              |
+| **error boundary**  | What a component renders when its body fails or waits: a function of the `Cause`. A route's `errorComponent` is its page's.                                                                               | `ErrorBoundary`                                   |
+| **services**        | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.                                                                              | `View<Tag, R>`, `ServicesOf<C>`                   |
+| **component body**  | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal, a child of its parent component's Scope.                                        | `component(() => Effect.gen(function* () { … }))` |
+| **resource**        | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`.                                                                         | `yield* resource(key, load)`                      |
+| **action**          | An Effect-returning function bound to the UI: `run`, `result`, `pending`. A call made while one runs waits its turn (`mode: "queue"`), or interrupts it (`"switch"`), or runs beside it (`"concurrent"`). | `yield* action(fn, { mode })`                     |
+| **AsyncResult**     | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                                                                                                       | `effect/reactivity`                               |
 
 ## Server-sent events — `sigil/sse`
 

@@ -2,28 +2,30 @@ import { it } from "@effect/vitest"
 import { Deferred, Effect } from "effect"
 import { expect } from "vitest"
 import { component, h, render } from "sigil/dom"
-import { action, optimistic, signal } from "sigil/signal"
+import { action, type ActionMode, optimistic, signal } from "sigil/signal"
 
 /**
  * A list whose server copy is `saved`; adding an item shows it at once and
  * writes it, and the write's outcome is decided by the test.
  */
-const setup = () => {
+const setup = (mode: ActionMode = "queue") => {
   const saved = signal<ReadonlyArray<string>>(["a"])
   const writes: Array<Deferred.Deferred<void, "rejected">> = []
   let add!: (item: string) => void
   const List = component(() =>
     Effect.gen(function* () {
       const list = optimistic(saved)
-      const write = yield* action((item: string) =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* list.apply((items) => [...items, item])
-            const done = yield* Deferred.make<void, "rejected">()
-            writes.push(done)
-            yield* Deferred.await(done)
-          }),
-        ),
+      const write = yield* action(
+        (item: string) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              yield* list.apply((items) => [...items, item])
+              const done = yield* Deferred.make<void, "rejected">()
+              writes.push(done)
+              yield* Deferred.await(done)
+            }),
+          ),
+        { mode },
       )
       add = write.run
       return h.p(() => list.value().join(","))
@@ -70,13 +72,13 @@ it.live(
   "an interrupted write drops its update; removing the component drops all",
   () =>
     Effect.gen(function* () {
-      const { writes, add, List } = setup()
+      const { writes, add, List } = setup("switch")
       const container = document.createElement("div")
       yield* Effect.scoped(
         Effect.gen(function* () {
           yield* render(List(), container)
           add("b")
-          // The action's latest call wins: the write of "b" is interrupted.
+          // A switch action: the next call interrupts the write of "b".
           add("c")
           yield* Effect.sleep(1)
           expect(container.textContent).toBe("a,c")

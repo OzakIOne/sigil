@@ -1,11 +1,11 @@
 import { it } from "@effect/vitest"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Fiber, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { component, h, provideService, render } from "sigil/dom"
 import { Query, QueryClient } from "sigil/query"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
-import { signal } from "sigil/signal"
+import { action, optimistic, signal } from "sigil/signal"
 
 const key = Route.keys<{ readonly note: number }>()
 const db = new Map<number, string>()
@@ -21,9 +21,11 @@ class Notes extends Context.Service<
     Notes.of({
       get: Effect.fnUntraced(function* (id: number) {
         lookups.push(id)
+        // Read when the request starts, as a server would answer it.
+        const title = db.get(id) ?? "?"
         if (backend.delay > 0) yield* Effect.sleep(backend.delay)
         if (backend.down) return yield* Effect.fail("down" as const)
-        return db.get(id) ?? "?"
+        return title
       }),
     }),
   )
@@ -209,4 +211,101 @@ it.live(
       Effect.scoped,
       Effect.provide(Layer.merge(History.layerMemory("/notes/1"), services)),
     ),
+)
+
+it.live(
+  "an invalidation during a load reloads once that load lands; its old answer is never shown",
+  () =>
+    Effect.gen(function* () {
+      reset()
+      const container = document.createElement("div")
+      yield* render(Title({ id: () => 1 }), container)
+      yield* wait(5)
+      expect(container.textContent).toBe("one")
+      backend.delay = 20
+      // A reload starts, then a write lands while it is on its way.
+      yield* Reactivity.invalidate([key("note", 1)])
+      yield* wait(5)
+      db.set(1, "uno")
+      yield* Reactivity.invalidate([key("note", 1)])
+      yield* wait(25)
+      // The first reload's answer is dropped: the page did not go back to it.
+      expect(container.textContent).toBe("one")
+      yield* wait(25)
+      expect(container.textContent).toBe("uno")
+      expect(lookups).toEqual([1, 1, 1])
+    }).pipe(Effect.scoped, Effect.provide(services)),
+)
+
+it.live(
+  "a loader waiting on a load that was invalidated gets the new answer",
+  () =>
+    Effect.gen(function* () {
+      reset()
+      backend.delay = 20
+      const fiber = yield* Effect.forkChild(noteQuery.get(1))
+      yield* wait(5)
+      db.set(1, "uno")
+      yield* Reactivity.invalidate([key("note", 1)])
+      expect(yield* Fiber.join(fiber)).toBe("uno")
+    }).pipe(Effect.scoped, Effect.provide(services)),
+)
+
+/** A list query whose answer is the database as it was when the lookup started. */
+const items: Array<string> = []
+const itemsKey = Route.keys<{ readonly items: void }>()
+const itemsQuery = Query.make({
+  name: "items",
+  lookup: (list: "all") =>
+    Effect.suspend(() => {
+      void list
+      const snapshot = [...items]
+      return Effect.as(Effect.sleep(backend.delay), snapshot)
+    }),
+  keys: () => [itemsKey("items")],
+  staleTime: 60_000,
+})
+
+it.live(
+  "an optimistic update survives an answer that left before the write",
+  () =>
+    Effect.gen(function* () {
+      reset()
+      items.splice(0, items.length, "a")
+      let add!: (item: string) => void
+      const List = component(() =>
+        Effect.gen(function* () {
+          const loaded = yield* itemsQuery.use(() => "all" as const)
+          const list = optimistic(() =>
+            AsyncResult.getOrElse(loaded(), (): ReadonlyArray<string> => []),
+          )
+          const write = yield* action((item: string) =>
+            Effect.scoped(
+              Effect.gen(function* () {
+                yield* list.apply((all) => [...all, item])
+                items.push(item)
+                yield* Reactivity.invalidate([itemsKey("items")])
+              }),
+            ),
+          )
+          add = write.run
+          return h.p(() => list.value().join(","))
+        }),
+      )
+      const container = document.createElement("div")
+      yield* render(List(), container)
+      yield* wait(5)
+      expect(container.textContent).toBe("a")
+      // A reload is on its way with ["a"] when "b" is written.
+      backend.delay = 20
+      yield* Reactivity.invalidate([itemsKey("items")])
+      yield* wait(5)
+      add("b")
+      expect(container.textContent).toBe("a,b")
+      yield* wait(20)
+      // The old reload landed: "b" must not disappear.
+      expect(container.textContent).toBe("a,b")
+      yield* wait(30)
+      expect(container.textContent).toBe("a,b")
+    }).pipe(Effect.scoped, Effect.provide(services)),
 )
