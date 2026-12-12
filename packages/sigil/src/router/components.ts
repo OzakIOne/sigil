@@ -180,6 +180,8 @@ const handleOf = (
   params: match.params,
   search: () => match.search(),
   context: () => match.context(),
+  refreshing: () => match.refreshes() > 0,
+  refreshError: () => match.refreshError(),
   setSearch: (update, options) => {
     const search = { ...match.search.peek(), ...update(match.search.peek()) }
     Effect.runSync(

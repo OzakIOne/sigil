@@ -1,5 +1,6 @@
 import { Cause, Effect, Option, Schema } from "effect"
 import { Link, Outlet, Route, Router } from "sigil/router"
+import { key } from "./keys.ts"
 import { Notes } from "./Notes.ts"
 import { Session } from "./Session.ts"
 import { styles } from "./styles.ts"
@@ -38,7 +39,7 @@ export const indexRoute = Route.make(rootRoute, {
 export const notesRoute = Route.make(rootRoute, {
   path: "notes",
   loader: () => Notes.use((notes) => notes.list("")),
-  reactivityKeys: () => ["notes"],
+  reactivityKeys: () => [key("notes")],
   meta: () => ({ breadcrumb: "Notes", title: "Notes" }),
 })
 
@@ -55,6 +56,7 @@ export const noteRoute = Route.make(notesRoute, {
         Effect.fail(Route.notFound(`No note ${params.id}`)),
       ),
     ),
+  reactivityKeys: ({ params }) => [key("note", params.id)],
   notFoundComponent: () => <p>That note does not exist.</p>,
   meta: ({ data }) =>
     data === undefined ? {} : { breadcrumb: data.title, title: data.title },
@@ -68,7 +70,7 @@ export const searchRoute = Route.make(rootRoute, {
   },
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: ({ deps }) => Notes.use((notes) => notes.list(deps.q)),
-  reactivityKeys: () => ["notes"],
+  reactivityKeys: () => [key("notes")],
   staleTime: 10_000,
   meta: () => ({ breadcrumb: "Search", title: "Search" }),
 })

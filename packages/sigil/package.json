@@ -10,7 +10,10 @@
     "./dom": "./src/dom/index.ts",
     "./tree": "./src/tree/index.ts",
     "./router": "./src/router/index.ts",
-    "./sse": "./src/sse/index.ts"
+    "./sse": "./src/sse/index.ts",
+    "./live": "./src/live/index.ts",
+    "./query": "./src/query/index.ts",
+    "./server": "./src/server/index.ts"
   },
   "peerDependencies": {
     "effect": "4.2.0"

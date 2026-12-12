@@ -39,6 +39,12 @@ export interface EventsOptions {
   readonly retry?: Duration.Input
   /** Only events with this `event:` name. */
   readonly event?: string
+  /**
+   * Sent as `Last-Event-ID` on the first connection, so a server that keeps
+   * recent events replays those after it, such as the id embedded in a
+   * server-rendered page.
+   */
+  readonly lastEventId?: string
 }
 
 /**
@@ -58,7 +64,7 @@ export const events = <A, R>(
 > =>
   Stream.unwrap(
     Effect.gen(function* () {
-      const lastId = yield* Ref.make<string | undefined>(undefined)
+      const lastId = yield* Ref.make<string | undefined>(options.lastEventId)
       const delay = yield* Ref.make(
         Duration.fromInputUnsafe(options.retry ?? "1 second"),
       )

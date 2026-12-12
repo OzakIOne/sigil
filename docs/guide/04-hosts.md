@@ -33,3 +33,28 @@ expect(textOf(root)).toBe("second")
 Functions ending in `Unsafe` (`renderUnsafe`, `renderTreeUnsafe`) run outside Effect, return a `dispose`, and
 accept only views that need no service. The others are Effects that require the view's services and
 dispose it when their Scope closes; `renderToString` renders once and disposes at once.
+
+## Server HTML in the browser
+
+`renderToString` writes what the browser needs to adopt the page: each reactive range keeps its comment
+markers (`<!--[-->…<!--]-->` for a region, `<!--for-->…<!--/for-->` for a list), and a static view stays plain
+HTML. `hydrate` builds the same view against those nodes instead of creating new ones: it attaches handlers,
+leaves equal attributes alone, and signals then update the adopted nodes.
+
+```ts snippets/hosts.test.ts
+const count = signal(0)
+const Counter = () =>
+  h.button({ onClick: () => count.update((n) => n + 1) }, "Clicked ", count)
+
+const app = document.createElement("div")
+app.innerHTML = yield* renderToString(Counter()) // on the server
+const button = app.querySelector("button")!
+yield* hydrate(Counter(), app) // in the browser
+
+button.click()
+expect(app.querySelector("button")).toBe(button)
+expect(button.textContent).toBe("Clicked 1")
+```
+
+`hydrate` has the type and Scope of `render`. When the HTML does not match the view (another tag, a missing
+node), it logs `sigil: hydration mismatch` as a warning, clears the container and renders from scratch.

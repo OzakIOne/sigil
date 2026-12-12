@@ -14,6 +14,7 @@ import {
   Layer,
   Option,
   Predicate,
+  Schema,
   Scope,
 } from "effect"
 import { makeRuntime } from "../render/scoped.ts"
@@ -60,6 +61,8 @@ export interface Defaults {
   /** Once shown, keep the pending component at least this long (no flash). */
   readonly pendingMinMs: number
   readonly scrollRestoration: boolean
+  /** Invalidations within this window reload each match once. */
+  readonly reloadDelay: number
 }
 
 export const defaults: Defaults = {
@@ -71,6 +74,7 @@ export const defaults: Defaults = {
   pendingMs: 1000,
   pendingMinMs: 500,
   scrollRestoration: true,
+  reloadDelay: 32,
 }
 
 export type MatchStatus = "pending" | "success" | "error" | "notFound"
@@ -87,6 +91,10 @@ export interface Match {
   /** Why the match failed: its loader's or beforeLoad's typed failures, defects apart. */
   readonly cause: Signal<Cause.Cause<unknown> | undefined>
   readonly component: Signal<AnyPageComponent | undefined>
+  /** Background reloads in flight; the data stays shown meanwhile. */
+  readonly refreshes: Signal<number>
+  /** Why the last background reload failed; the previous data is kept. */
+  readonly refreshError: Signal<Cause.Cause<unknown> | undefined>
 }
 
 interface CacheEntry {
@@ -135,6 +143,12 @@ export interface RouterShape {
   readonly preload: (href: string) => void
   readonly cancelPreload: (href: string) => void
   /**
+   * Reloads every loader that has reactivity keys, as if all its keys were
+   * invalidated: shown matches in place, cached ones on their next visit.
+   * For when invalidations may have been missed, such as a lost connection.
+   */
+  readonly refresh: Effect.Effect<void>
+  /**
    * Drops every cached loader result and reruns the current navigation,
    * beforeLoad included. To reload only what a write changed, give loaders
    * `reactivityKeys` and invalidate those keys.
@@ -145,6 +159,19 @@ export interface RouterShape {
   readonly defaults: Defaults
   /** Succeeds once the current navigation has committed. */
   readonly settled: Effect.Effect<void>
+  /**
+   * The loader results of the shown matches whose route has a `schema`; with
+   * `keys`, only those of matches that read one of them.
+   */
+  readonly dehydrate: (
+    keys?: ReadonlyArray<string>,
+  ) => Effect.Effect<RouterState>
+  /**
+   * Takes loader results from the server: shown matches get the data in
+   * place, others keep it in the cache, and `state.keys` are invalidated
+   * without reloading the matches the state already carries.
+   */
+  readonly apply: (state: RouterState) => Effect.Effect<void>
   /** Runs page bodies with the services `Router.make` was given, in its Scope. */
   readonly runtime: Runtime
 }
@@ -200,12 +227,45 @@ const isNotFound = (cause: Cause.Cause<unknown>): boolean => {
   return Option.isSome(error) && Predicate.isTagged(error.value, "NotFound")
 }
 
+/**
+ * Loader results sent from the server to the browser: on the first load
+ * (embedded in the HTML), and in a single-flight write's response. Each
+ * entry is a match id and its loader's data encoded with the route's
+ * `schema`; `keys` are reactivity keys the write invalidated; `live` is the
+ * live channel's event id when the state was taken.
+ */
+export const RouterState = Schema.Struct({
+  matches: Schema.Array(
+    Schema.Struct({ id: Schema.String, data: Schema.Json }),
+  ),
+  keys: Schema.Array(Schema.String),
+  live: Schema.optional(Schema.String),
+})
+export type RouterState = typeof RouterState.Type
+
+/** The id of the script element that carries a server render's state. */
+export const stateId = "sigil-state"
+
+const decodeState = Schema.decodeUnknownOption(
+  Schema.fromJsonString(RouterState),
+)
+
+/** The state a server render embedded in `document`, if any and valid. */
+const readState = (
+  document: Pick<Document, "getElementById"> = globalThis.document,
+): RouterState | undefined => {
+  const text = document.getElementById(stateId)?.textContent
+  return text == null ? undefined : Option.getOrUndefined(decodeState(text))
+}
+
 export interface RouterOptions<Pages> {
   readonly root: AnyRoute
   /** One page per route that renders something; a route without one renders its children. */
   readonly pages: Pages
   readonly context?: Record<string, unknown>
   readonly defaults?: Partial<Defaults>
+  /** Loader results from the server render: those matches do not load again. */
+  readonly state?: RouterState
 }
 
 /** The services the pages and their routes' loaders need. */
@@ -296,6 +356,12 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         watched.clear()
       }),
     )
+    const routesById = new Map<string, AnyRoute>()
+    const collect = (route: AnyRoute) => {
+      routesById.set(route.id, route)
+      route.children.forEach(collect)
+    }
+    collect(options.root)
     const matcher = FindMyWay.make<AnyRoute>({
       ignoreTrailingSlash: true,
       caseSensitive: true,
@@ -318,6 +384,8 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
           Exit.isSuccess(exit) ? optionOf(key.route, "gcTime") : 0,
       },
     )
+    /** The reload counter of each match id with a reload in flight, shared by a match made meanwhile. */
+    const refreshing = new Map<string, Signal<number>>()
     const location = signal(history.location())
     const matches = signal<ReadonlyArray<Match>>([])
     const pending = signal(false)
@@ -378,6 +446,8 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       status: signal<MatchStatus>("pending"),
       cause: signal<Cause.Cause<unknown> | undefined>(undefined),
       component: signal<AnyPageComponent | undefined>(undefined),
+      refreshes: refreshing.get(id) ?? signal(0),
+      refreshError: signal<Cause.Cause<unknown> | undefined>(undefined),
     })
 
     const optionOf = <
@@ -432,10 +502,11 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
             }),
           ),
         )
-        const keys = route.options.reactivityKeys?.({
-          params: args.params,
-          deps: args.deps,
-        })
+        const keys: ReadonlyArray<string> | undefined =
+          route.options.reactivityKeys?.({
+            params: args.params,
+            deps: args.deps,
+          })
         if (keys !== undefined) listen(key, keys)
         const cached = yield* Cache.getSuccess(cache, key)
         if (Option.isNone(cached)) {
@@ -459,6 +530,59 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         }
       })
 
+    /**
+     * Reloads a shown match in the background. Its data stays on screen while
+     * `refreshing`; a failure other than not found keeps it and sets
+     * `refreshError`, a not found shows the not-found component, a redirect
+     * navigates.
+     */
+    const refreshMatch = (
+      match: Match,
+      load: Effect.Effect<unknown, unknown>,
+    ) =>
+      Effect.gen(function* () {
+        const exit = yield* Effect.exit(load)
+        // A navigation may have left and come back meanwhile: update the match shown now.
+        match = matches.peek().find((m) => m.id === match.id) ?? match
+        if (Exit.isSuccess(exit)) {
+          batch(() => {
+            match.data.set(exit.value)
+            match.refreshError.set(undefined)
+            match.cause.set(undefined)
+            match.status.set("success")
+          })
+          return
+        }
+        if (Cause.hasInterruptsOnly(exit.cause)) return
+        const redirect = redirectOf(exit.cause)
+        if (redirect !== undefined) {
+          if (redirect.replace) history.replace(redirect.href)
+          else history.push(redirect.href)
+          return
+        }
+        batch(() => {
+          if (isNotFound(exit.cause)) {
+            match.cause.set(exit.cause)
+            match.status.set("notFound")
+          } else match.refreshError.set(exit.cause)
+        })
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            match.refreshes.update((n) => n - 1)
+            if (match.refreshes.peek() === 0) refreshing.delete(match.id)
+          }),
+        ),
+        (body) =>
+          Effect.andThen(
+            Effect.sync(() => {
+              refreshing.set(match.id, match.refreshes)
+              match.refreshes.update((n) => n + 1)
+            }),
+            body,
+          ),
+      )
+
     /** Reloads one loader whose keys were invalidated; a newer invalidation of the same match interrupts it. */
     const reload = Effect.fnUntraced(function* (id: string) {
       const entry = watched.get(id)
@@ -467,29 +591,38 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       const match = matches.peek().find((match) => match.id === id)
       // Not shown: drop the result, so the next visit loads it again.
       if (match === undefined) return yield* Cache.invalidate(cache, key)
-      const exit = yield* Effect.exit(Cache.refresh(cache, key))
-      if (Exit.isSuccess(exit)) {
-        batch(() => {
-          match.data.set(exit.value.data)
-          match.cause.set(undefined)
-          match.status.set("success")
-        })
-        return
-      }
-      const redirect = redirectOf(exit.cause)
-      if (redirect !== undefined) {
-        if (redirect.replace) history.replace(redirect.href)
-        else history.push(redirect.href)
-        return
-      }
-      batch(() => {
-        match.cause.set(exit.cause)
-        match.status.set(isNotFound(exit.cause) ? "notFound" : "error")
-      })
+      yield* refreshMatch(
+        match,
+        Effect.map(Cache.refresh(cache, key), (entry) => entry.data),
+      )
     })
 
+    /** Ids invalidated during the current `reloadDelay` window. */
+    const dirty = new Set<string>()
+    /** Ids whose fresh data came with the invalidation (`apply`): not reloaded in this window. */
+    const skip = new Set<string>()
+    let flushing = false
+    const runFlush = yield* FiberHandle.makeRuntime<R, never, void>()
+    const flush = Effect.sync(() => {
+      flushing = false
+      const ids = [...dirty].filter((id) => !skip.has(id))
+      dirty.clear()
+      skip.clear()
+      for (const id of ids) runReload(id, reload(id))
+    })
+    const startWindow = () => {
+      if (flushing) return
+      flushing = true
+      runFlush(Effect.andThen(Effect.sleep(config.reloadDelay), flush))
+    }
+    /** Collects invalidations for `reloadDelay`, so a burst reloads each match once. */
+    const schedule = (id: string) => {
+      dirty.add(id)
+      startWindow()
+    }
+
     /** Listens to a loader's keys, once per match id; the latest load is the one a key reruns. */
-    const listen = (key: LoadKey, keys: Reactivity.KeysInput) => {
+    const listen = (key: LoadKey, keys: ReadonlyArray<string>) => {
       const entry = watched.get(key.id)
       if (entry !== undefined) {
         entry.key = key
@@ -497,9 +630,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       }
       watched.set(key.id, {
         key,
-        cancel: reactivity.registerUnsafe(keys, () =>
-          runReload(key.id, reload(key.id)),
-        ),
+        cancel: reactivity.registerUnsafe(keys, () => schedule(key.id)),
       })
     }
 
@@ -675,14 +806,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         const outcome = outcomes[i]!
         if (outcome._tag !== "Loaded" || outcome.revalidate === undefined)
           continue
-        const match = next[i]!
-        yield* Effect.forkIn(
-          outcome.revalidate.pipe(
-            Effect.tap((data) => Effect.sync(() => match.data.set(data))),
-            Effect.ignore,
-          ),
-          scope,
-        )
+        yield* Effect.forkIn(refreshMatch(next[i]!, outcome.revalidate), scope)
       }
       return undefined
     })
@@ -780,6 +904,42 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       )
     })
 
+    /** Puts server-loaded results in the cache as fresh as a preload, and in shown matches. */
+    const seed = Effect.fnUntraced(function* (state: RouterState) {
+      for (const entry of state.matches) {
+        const route = routesById.get(entry.id.slice(0, entry.id.indexOf("|")))
+        const schema = route?.options.schema
+        if (route === undefined || schema === undefined) continue
+        const decoded = yield* Effect.option(
+          Schema.decodeEffect(Schema.toCodecJson(schema))(entry.data),
+        )
+        if (Option.isNone(decoded)) continue
+        // A preload entry: fresh for preloadStaleTime, it was just loaded on the server.
+        yield* Cache.set(
+          cache,
+          new LoadKey(entry.id, route, true, Effect.die("sigil: seeded")),
+          {
+            data: decoded.value,
+            updatedAt: yield* Clock.currentTimeMillis,
+            preload: true,
+          },
+        )
+        skip.add(entry.id)
+        const match = matches.peek().find((match) => match.id === entry.id)
+        if (match !== undefined)
+          batch(() => {
+            match.data.set(decoded.value)
+            match.refreshError.set(undefined)
+            match.cause.set(undefined)
+            match.status.set("success")
+          })
+      }
+    })
+    if (options.state !== undefined) {
+      yield* seed(options.state)
+      skip.clear()
+    }
+
     const unlisten = history.listen((loc, action) => start(loc, action))
     yield* Effect.addFinalizer(() => Effect.sync(unlisten))
     start(history.location(), "replace")
@@ -816,6 +976,37 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         Effect.sync(() => start(location.peek(), "replace", true)),
       ),
       back: Effect.sync(() => history.back()),
+      dehydrate: Effect.fnUntraced(function* (keys) {
+        const out: Array<RouterState["matches"][number]> = []
+        for (const match of matches.peek()) {
+          const schema = match.route.options.schema
+          if (schema === undefined || match.status.peek() !== "success")
+            continue
+          if (keys !== undefined) {
+            const own: ReadonlyArray<string> =
+              match.route.options.reactivityKeys?.({
+                params: match.params,
+                deps: match.route.options.loaderDeps?.({
+                  search: match.search.peek(),
+                }),
+              }) ?? []
+            if (!own.some((key) => keys.includes(key))) continue
+          }
+          const data = yield* Schema.encodeUnknownEffect(
+            Schema.toCodecJson(schema),
+          )(match.data.peek()).pipe(Effect.orDie)
+          out.push({ id: match.id, data: data as Schema.Json })
+        }
+        return { matches: out, keys: keys ?? [] }
+      }),
+      apply: Effect.fnUntraced(function* (state) {
+        yield* seed(state)
+        startWindow()
+        yield* reactivity.invalidate(state.keys)
+      }),
+      refresh: Effect.sync(() => {
+        for (const id of watched.keys()) schedule(id)
+      }),
       meta: () =>
         matches().flatMap((match) => {
           const meta = match.route.options.meta?.({
@@ -849,4 +1040,5 @@ export class Router extends Context.Service<Router, RouterShape>()(
     options: RouterOptions<Pages>,
   ) => Layer.effect(Router, make(options))
   static readonly defaults = defaults
+  static readonly readState = readState
 }

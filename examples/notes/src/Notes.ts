@@ -1,5 +1,6 @@
 import { Context, Effect, Layer, Ref, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
+import { key } from "./keys.ts"
 
 export class Note extends Schema.Class<Note>("Note")({
   id: Schema.Number,
@@ -71,7 +72,7 @@ export class Notes extends Context.Service<
             yield* Ref.set(store, [...notes, note])
             return note
           },
-          (effect) => reactivity.mutation(["notes"], effect),
+          (effect) => reactivity.mutation([key("notes")], effect),
         ),
       })
     }),

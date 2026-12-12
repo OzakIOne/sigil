@@ -1,7 +1,7 @@
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { expect } from "vitest"
-import { h } from "sigil/dom"
+import { h, hydrate } from "sigil/dom"
 import { signal } from "sigil/signal"
 import { renderToString, renderTree, textOf } from "sigil/tree"
 
@@ -24,5 +24,22 @@ it.effect("and stays reactive in an in-memory tree", () =>
     title.set("second")
 
     expect(textOf(root)).toBe("second")
+  }).pipe(Effect.scoped),
+)
+
+it.effect("the browser adopts the server's HTML", () =>
+  Effect.gen(function* () {
+    const count = signal(0)
+    const Counter = () =>
+      h.button({ onClick: () => count.update((n) => n + 1) }, "Clicked ", count)
+
+    const app = document.createElement("div")
+    app.innerHTML = yield* renderToString(Counter()) // on the server
+    const button = app.querySelector("button")!
+    yield* hydrate(Counter(), app) // in the browser
+
+    button.click()
+    expect(app.querySelector("button")).toBe(button)
+    expect(button.textContent).toBe("Clicked 1")
   }).pipe(Effect.scoped),
 )

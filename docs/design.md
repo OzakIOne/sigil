@@ -282,14 +282,14 @@ Ordered by value for the effort. Numbers refer to the ranked ideas in
    `Reactivity`; invalidating a key refreshes a shown match in place and drops a hidden one from the cache.
    Writes use `Reactivity.mutation`. Use string keys (`"note:3"`): record keys over-invalidate in effect
    4.2.0.
-3. **A keyed `query`** shared by loaders and components (M; solid-router `query`, Effect UI `Query`), on the
+3. ~~**A keyed `query`**~~ (done: `sigil/query`) shared by loaders and components (M; solid-router `query`, Effect UI `Query`), on the
    router's cache and lifetimes, with `AsyncResult` entries.
 4. **Async computeds as fibers**: `computed.effect(() => Api.user(id()))` (M; Atom `makeEffect`).
-5. **Quiet refetches and typed `<Async>` boundaries** (S/M; Solid's pending rule, `AsyncResult` `E`).
+5. ~~**Quiet refetches**~~ (done: `match.refreshing`, `refreshError`) (S/M; Solid's pending rule, `AsyncResult` `E`).
 6. **Less accessor tax**: cached tagged templates with `cloneNode` (no build step), or
    `babel-plugin-jsx-dom-expressions` targeting `sigil/dom`; plus root event delegation (M).
-7. **Optimistic overlays** owned by the action fiber, reverted on any failed `Exit` (M).
+7. ~~**Optimistic overlays**~~ (done: `optimistic`) owned by the action fiber, reverted on any failed `Exit` (M).
 8. **Navigation API + view transitions + blocking** (a blocker as a machine) (M).
-9. **SSR**: run the navigation fiber on the server, dehydrate loader results with Atom's `Hydration` format
+9. ~~**SSR**~~ (done: `sigil/server`, `hydrate`, live channel): run the navigation fiber on the server, dehydrate loader results with Atom's `Hydration` format
    through Schema, hydrate the same match ids (L).
 10. **Machine hierarchy + inspector + devtools/MCP**: transitions, navigations and loader spans in one log (L).

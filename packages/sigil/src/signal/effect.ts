@@ -1,6 +1,14 @@
 import { Cause, Effect, Exit, FiberHandle, Option, Scope, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { type Accessor, signal, untrack, watch } from "./core.ts"
+import {
+  type Accessor,
+  computed,
+  getOwner,
+  runWithOwner,
+  signal,
+  untrack,
+  watch,
+} from "./core.ts"
 
 /**
  * Effects that bind async work to the UI. Each is yielded in a component
@@ -94,3 +102,55 @@ export const action = <Args extends ReadonlyArray<unknown>, A, E, R>(
       },
     }
   })
+
+export interface Optimistic<A> {
+  /** The source with every update in flight applied, oldest first. */
+  readonly value: Accessor<A>
+  /**
+   * Shows `update` applied to the source for as long as the current Scope is
+   * open: wrap the write in `Effect.scoped`. When the write fails (or is
+   * interrupted) the update is dropped at once; when it succeeds the update
+   * stays until the source changes, so the page never flashes the old value
+   * between the write and the reload that brings the new one.
+   */
+  readonly apply: (
+    update: (value: A) => A,
+  ) => Effect.Effect<void, never, Scope.Scope>
+}
+
+/**
+ * Optimistic updates over `source` (a loader's data, a query's value): call it
+ * in a component body, read `value` in the markup, and `apply` an update
+ * inside the action that writes.
+ */
+export const optimistic = <A>(source: Accessor<A>): Optimistic<A> => {
+  const owner = getOwner()
+  const updates = signal<ReadonlyArray<(value: A) => A>>([])
+  const drop = (update: (value: A) => A) =>
+    updates.update((list) => list.filter((u) => u !== update))
+  /** Drops `update` the next time the source changes. */
+  const dropOnChange = (update: (value: A) => A) => {
+    const seen = untrack(source)
+    runWithOwner(owner, () => {
+      const stop = watch(() => {
+        if (source() === seen) return
+        drop(update)
+        queueMicrotask(() => stop())
+      })
+    })
+  }
+  return {
+    value: computed(() => updates().reduce((value, f) => f(value), source())),
+    apply: (update) => {
+      const own = (value: A) => update(value)
+      return Effect.andThen(
+        Effect.sync(() => updates.update((list) => [...list, own])),
+        Effect.addFinalizer((exit) =>
+          Effect.sync(() =>
+            Exit.isSuccess(exit) ? dropOnChange(own) : drop(own),
+          ),
+        ),
+      )
+    },
+  }
+}

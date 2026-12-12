@@ -16,6 +16,10 @@ import type { Runtime } from "../signal/services.ts"
  * renderer supplies a Host and builds them into its own node type. The DOM
  * host is `sigil/dom`, the in-memory tree host (strings, terminals, tests) is
  * `sigil/tree`, and an adapter for another engine implements these ten calls.
+ *
+ * Nodes are created in document order, except a multi-node `For` row whose
+ * `(` marker comes after its content: `hydrate` relies on it to adopt
+ * server-rendered nodes instead of creating them.
  */
 export interface HostNode {
   readonly "~sigil/HostNode": unique symbol
@@ -26,7 +30,11 @@ export interface Host {
   readonly createText: (text: string) => HostNode
   readonly isText: (node: HostNode) => boolean
   readonly setText: (node: HostNode, text: string) => void
-  /** An invisible node that marks the edge of a reactive range. */
+  /**
+   * An invisible node that marks the edge of a reactive range. Labels: `[`
+   * `]` a region, `for` `/for` a list, `(` `)` a list row, `sigil` `/sigil`
+   * a mount.
+   */
   readonly createMarker: (label: string) => HostNode
   /** A detached container, so a range can update before it is attached. */
   readonly createFragment: () => HostNode
@@ -192,8 +200,9 @@ const region = (accessor: Accessor<Child>, out: Array<HostNode>): void => {
           else host.setText(text, String(value))
           return
         }
-        start = host.createMarker("")
-        end = host.createMarker("")
+        start = host.createMarker("[")
+        const next = untrack(() => nodes(value))
+        end = host.createMarker("]")
         let parent = text === undefined ? null : host.parent(text)
         if (parent === null) {
           parent = host.createFragment()
@@ -201,7 +210,10 @@ const region = (accessor: Accessor<Child>, out: Array<HostNode>): void => {
         }
         host.insert(parent, start, text ?? null)
         host.insert(parent, end, text === undefined ? null : host.next(text))
+        if (text !== undefined) host.remove(text)
         text = undefined
+        for (const node of next) host.insert(parent, node, end)
+        return
       }
       const only = host.next(start)
       if (
@@ -417,10 +429,8 @@ export const For = <T, V extends Child>(props: {
   view<TagOf<V>, ServicesOf<V>>(() => {
     const host = currentHost()
     const start = host.createMarker("for")
-    const end = host.createMarker("/for")
-    const fragment = host.createFragment()
-    host.insert(fragment, start, null)
-    host.insert(fragment, end, null)
+    host.insert(host.createFragment(), start, null)
+    let end: HostNode | null = null
     const keyOf = props.key ?? ((item: T) => item)
     let byKey = new Map<unknown, Row>()
     let current: Array<Row> = []
@@ -433,8 +443,8 @@ export const For = <T, V extends Child>(props: {
           host.insert(into, built[0]!, null)
           return { start: built[0]!, end: built[0]!, dispose, index: -1 }
         }
-        const rowStart = host.createMarker("")
-        const rowEnd = host.createMarker("")
+        const rowStart = host.createMarker("(")
+        const rowEnd = host.createMarker(")")
         host.insert(into, rowStart, null)
         for (const node of built) host.insert(into, node, null)
         host.insert(into, rowEnd, null)
@@ -445,9 +455,9 @@ export const For = <T, V extends Child>(props: {
       const items = props.each()
       untrack(() =>
         withHost(host, () => {
-          const parent = host.parent(end)!
+          const parent = host.parent(start)!
           if (showingFallback) {
-            clearBetween(host, start, end)
+            clearBetween(host, start, end!)
             showingFallback = false
           }
           const scratch = host.createFragment()
@@ -465,7 +475,7 @@ export const For = <T, V extends Child>(props: {
           }
           if (reused === 0) {
             for (const row of current) row.dispose()
-            if (current.length > 0) clearBetween(host, start, end)
+            if (current.length > 0) clearBetween(host, start, end!)
             host.insert(parent, scratch, end)
           } else {
             const live = new Set(next)
@@ -476,7 +486,7 @@ export const For = <T, V extends Child>(props: {
                 host.remove(node)
             }
             const keep = longestIncreasing(next.map((row) => row.index))
-            let anchor = end
+            let anchor = end!
             for (let i = next.length - 1; i >= 0; i--) {
               const row = next[i]!
               if (!keep.has(i)) {
@@ -494,13 +504,17 @@ export const For = <T, V extends Child>(props: {
               host.insert(parent, node, end)
             showingFallback = true
           }
+          if (end === null) {
+            end = host.createMarker("/for")
+            host.insert(parent, end, null)
+          }
         }),
       )
     })
     onCleanup(() => {
       for (const row of current) row.dispose()
     })
-    return range(host, start, end)
+    return range(host, start, end!)
   })
 
 /**
@@ -519,9 +533,10 @@ export const mountUnsafe = (
     if (runtime !== undefined) getOwner()!.runtime = runtime
     return withHost(host, () => {
       const start = host.createMarker("sigil")
+      const built = nodes(child)
       const end = host.createMarker("/sigil")
       host.insert(container, start, null)
-      for (const node of nodes(child)) host.insert(container, node, null)
+      for (const node of built) host.insert(container, node, null)
       host.insert(container, end, null)
       onCleanup(() => {
         for (const node of range(host, start, end)) host.remove(node)

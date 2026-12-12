@@ -93,13 +93,15 @@ expect(postRoute.href({ params: { id: 7 }, search: { page: 1 } })).toBe(
 
 ## Reactivity keys
 
-A route's `reactivityKeys: ({ params, deps }) => [\`note:${params.id}\`]`names what its loader reads.
-Invalidating one of those keys through the same`Reactivity` service (`Reactivity.invalidate(keys)`, or a
-write wrapped in `Reactivity.mutation(keys)`) reloads only that loader: a shown match gets its new data in
-place, without a remount, and a cached match that is not shown loads again on its next visit. A server-sent
-event that carries keys, piped into `Reactivity.invalidate`, makes the page a live query. Prefer string keys:
-a record key also matches every id of its name. `router.invalidate` drops everything and reruns the whole
-navigation.
+Declare the app's keys once: `const key = Route.keys<{ notes: void; note: number }>()`, so a misspelt name or a
+wrong id does not compile. A route's `reactivityKeys: ({ params }) => [key("note", params.id)]` names what its
+loader reads. Invalidating one of them through the same `Reactivity` (`Reactivity.invalidate`, or a write wrapped
+in `Reactivity.mutation`) reloads only that loader: a shown match gets its new data in place, without a remount,
+and a cached one loads again on its next visit. Invalidations within `reloadDelay` (32 ms) reload each match once.
+While it reloads, `match.refreshing()` is true and the old data stays; a failed reload keeps the data and sets
+`match.refreshError()`. `router.refresh` reloads every keyed loader; `router.invalidate` drops everything and
+reruns the whole navigation. Live queries over server-sent events, server rendering and single-flight writes are
+in [packages/sigil/AGENTS.md](../../packages/sigil/AGENTS.md#live-data-and-server-rendering).
 
 Defaults (intent preload after 50 ms, `pendingMs` 1000, `staleTime` 0, …) are in
 [design.md](../design.md#defaults).

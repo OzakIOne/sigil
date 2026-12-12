@@ -1,0 +1,274 @@
+import {
+  Cause,
+  Clock,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Scope,
+} from "effect"
+import { AsyncResult, Reactivity } from "effect/reactivity"
+import type { ReactivityKey } from "../router/route.ts"
+import {
+  type Accessor,
+  computed,
+  onCleanup,
+  type Signal,
+  signal,
+  untrack,
+  watch,
+} from "../signal/core.ts"
+
+/**
+ * A query: a named lookup whose results are cached by argument in the
+ * `QueryClient` and shared by everything that reads it, loaders
+ * (`query.get(arg)`) and component bodies (`yield* query.use(arg)`). Its
+ * reactivity keys mark a result stale when one is invalidated; a result a
+ * component shows reloads at once, in place, the others on their next read.
+ * Concurrent reads of the same argument share one lookup.
+ */
+
+export interface QueryOptions<Arg, A, E, R> {
+  /** Unique among the app's queries: part of each result's cache key. */
+  readonly name: string
+  readonly lookup: (arg: Arg) => Effect.Effect<A, E, R>
+  /** The reactivity keys a result depends on. */
+  readonly keys?: (arg: Arg) => ReadonlyArray<ReactivityKey>
+  /** How long a result is fresh; a stale one is looked up again when read. Default 0. */
+  readonly staleTime?: number
+  /** How long an unused result is kept. Default 5 minutes. */
+  readonly gcTime?: number
+}
+
+export interface Query<Arg, A, E, R> {
+  readonly name: string
+  readonly options: QueryOptions<Arg, A, E, R>
+  /** The result for `arg`: cached if fresh, else looked up (once for concurrent reads). For loaders. */
+  readonly get: (arg: Arg) => Effect.Effect<A, E, R | QueryClient>
+  /**
+   * The result for `arg()` as an `AsyncResult`, for the lifetime of the
+   * current component: yield it in a component body. It follows `arg` and
+   * reloads in place when a key of the shown result is invalidated.
+   */
+  readonly use: (
+    arg: Accessor<Arg>,
+  ) => Effect.Effect<
+    Accessor<AsyncResult.AsyncResult<A, E>>,
+    never,
+    R | QueryClient | Scope.Scope
+  >
+  readonly keys: (arg: Arg) => ReadonlyArray<ReactivityKey>
+}
+
+// eslint-disable-next-line typescript/no-explicit-any -- variance: the client caches queries of every type
+type AnyQuery = Query<any, any, any, any>
+
+interface Entry {
+  readonly result: Signal<AsyncResult.AsyncResult<unknown, unknown>>
+  updatedAt: number
+  stale: boolean
+  users: number
+  load: Effect.Effect<unknown, unknown> | undefined
+  inflight: Fiber.Fiber<unknown, unknown> | undefined
+  gc: Fiber.Fiber<void> | undefined
+  readonly cancel: () => void
+}
+
+export interface Subscription {
+  readonly result: Accessor<AsyncResult.AsyncResult<unknown, unknown>>
+  readonly release: () => void
+}
+
+export class QueryClient extends Context.Service<
+  QueryClient,
+  {
+    readonly fetch: <Arg, A, E, R>(
+      query: Query<Arg, A, E, R>,
+      arg: Arg,
+    ) => Effect.Effect<A, E, R>
+    /** Reads `arg` for a component until `release`; `services` run its lookups. */
+    readonly subscribeUnsafe: (
+      query: AnyQuery,
+      arg: unknown,
+      services: Context.Context<never>,
+    ) => Subscription
+    /** How many results are cached. */
+    readonly size: () => number
+  }
+>()("sigil/query/QueryClient") {
+  /** The cache of every query, invalidated through the app's `Reactivity`. */
+  static readonly layer: Layer.Layer<
+    QueryClient,
+    never,
+    Reactivity.Reactivity
+  > = Layer.effect(
+    QueryClient,
+    Effect.gen(function* () {
+      const reactivity = yield* Reactivity.Reactivity
+      const scope = yield* Scope.Scope
+      const clock = yield* Clock.Clock
+      const entries = new Map<string, Entry>()
+      const runFork = Effect.runForkWith(yield* Effect.context<never>())
+      const run = <A, E>(effect: Effect.Effect<A, E>) =>
+        Fiber.runIn(runFork(effect), scope)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const entry of entries.values()) entry.cancel()
+          entries.clear()
+        }),
+      )
+
+      const cacheKey = (query: AnyQuery, arg: unknown) =>
+        `${query.name}|${JSON.stringify(arg)}`
+
+      const entryOf = (query: AnyQuery, arg: unknown): Entry => {
+        const id = cacheKey(query, arg)
+        const existing = entries.get(id)
+        if (existing !== undefined) return existing
+        const entry: Entry = {
+          result: signal<AsyncResult.AsyncResult<unknown, unknown>>(
+            AsyncResult.initial(),
+          ),
+          updatedAt: 0,
+          stale: true,
+          users: 0,
+          load: undefined,
+          inflight: undefined,
+          gc: undefined,
+          cancel: reactivity.registerUnsafe(query.keys(arg), () => {
+            entry.stale = true
+            if (entry.users > 0) start(entry)
+          }),
+        }
+        entries.set(id, entry)
+        collectLater(id, entry, query.options.gcTime ?? 5 * 60_000)
+        return entry
+      }
+
+      /** Drops `entry` after `gcTime` unless a component reads it again. */
+      const collectLater = (id: string, entry: Entry, gcTime: number) => {
+        entry.gc?.interruptUnsafe()
+        entry.gc = run(
+          Effect.sleep(gcTime).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                if (entry.users > 0 || entry.inflight !== undefined) return
+                entry.cancel()
+                entries.delete(id)
+              }),
+            ),
+          ),
+        )
+      }
+
+      const fresh = (entry: Entry, query: AnyQuery) =>
+        !entry.stale &&
+        AsyncResult.isSuccess(entry.result.peek()) &&
+        clock.currentTimeMillisUnsafe() - entry.updatedAt <
+          (query.options.staleTime ?? 0)
+
+      /** Looks `entry` up, or returns the lookup in flight. */
+      const start = (entry: Entry): Fiber.Fiber<unknown, unknown> => {
+        if (entry.inflight !== undefined) return entry.inflight
+        const load = entry.load!
+        entry.stale = false
+        const previous = entry.result.peek()
+        entry.result.set(AsyncResult.waitingFrom(Option.some(previous)))
+        const fiber = run(load)
+        entry.inflight = fiber
+        fiber.addObserver((exit) => {
+          if (entry.inflight === fiber) entry.inflight = undefined
+          if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
+            entry.stale = true
+            entry.result.set(previous)
+            return
+          }
+          entry.updatedAt = clock.currentTimeMillisUnsafe()
+          entry.result.set(
+            AsyncResult.fromExitWithPrevious(exit, Option.some(previous)),
+          )
+        })
+        return fiber
+      }
+
+      return QueryClient.of({
+        fetch: <Arg, A, E, R>(query: Query<Arg, A, E, R>, arg: Arg) =>
+          Effect.gen(function* () {
+            const services = yield* Effect.context<R>()
+            const entry = entryOf(query, arg)
+            entry.load = Effect.provide(
+              query.options.lookup(arg),
+              services,
+            ) as Effect.Effect<unknown, unknown>
+            const current = entry.result.peek()
+            if (fresh(entry, query) && AsyncResult.isSuccess(current))
+              return current.value as A
+            return (yield* Fiber.join(start(entry))) as A
+          }) as Effect.Effect<A, E, R>,
+        subscribeUnsafe: (query, arg, services) => {
+          const entry = entryOf(query, arg)
+          entry.users++
+          entry.gc?.interruptUnsafe()
+          entry.load = Effect.provide(
+            query.options.lookup(arg),
+            services,
+          ) as Effect.Effect<unknown, unknown>
+          if (!fresh(entry, query)) start(entry)
+          let released = false
+          return {
+            result: entry.result,
+            release: () => {
+              if (released) return
+              released = true
+              entry.users--
+              if (entry.users === 0)
+                collectLater(
+                  cacheKey(query, arg),
+                  entry,
+                  query.options.gcTime ?? 5 * 60_000,
+                )
+            },
+          }
+        },
+        size: () => entries.size,
+      })
+    }),
+  )
+}
+
+/** A query; see `Query`. */
+export const make = <Arg, A, E, R>(
+  options: QueryOptions<Arg, A, E, R>,
+): Query<Arg, A, E, R> => {
+  const query: Query<Arg, A, E, R> = {
+    name: options.name,
+    options,
+    keys: (arg) => options.keys?.(arg) ?? [],
+    get: (arg) => QueryClient.use((client) => client.fetch(query, arg)),
+    use: Effect.fnUntraced(function* (arg) {
+      const client = yield* QueryClient
+      const services = yield* Effect.context<R>()
+      const current = signal<Subscription | undefined>(undefined)
+      watch(() => {
+        const value = arg()
+        untrack(() => {
+          const subscription = client.subscribeUnsafe(
+            query,
+            value,
+            services as Context.Context<never>,
+          )
+          onCleanup(subscription.release)
+          current.set(subscription)
+        })
+      })
+      return computed(
+        () =>
+          (current()?.result() ??
+            AsyncResult.initial(true)) as AsyncResult.AsyncResult<A, E>,
+      )
+    }),
+  }
+  return query
+}

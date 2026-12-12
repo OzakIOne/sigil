@@ -6,7 +6,6 @@ import {
   Schema,
   type Scope,
 } from "effect"
-import type { Reactivity } from "effect/reactivity"
 import type { Accessor } from "../signal/core.ts"
 import type {
   Child,
@@ -70,6 +69,26 @@ type StructFields = Schema.Struct.Fields
 type Merge<A, B> = [keyof B] extends [never] ? A : Omit<A, keyof B> & B
 type Simplify<A> = { [K in keyof A]: A[K] } & {}
 
+/**
+ * A reactivity key: a string made by a key set from `Route.keys`, so a
+ * misspelt name or a wrong id type does not compile. It works with Effect's
+ * `Reactivity` (`invalidate`, `mutation`) like any string key.
+ */
+export type ReactivityKey = string & { readonly "~sigil/ReactivityKey": true }
+
+/**
+ * The reactivity keys of an app, from their names and id types; `void` for a
+ * key without id. `key("notes")` is `"notes"`, `key("note", 3)` is
+ * `"note:3"`. Record keys (`{ note: [3] }`) are not expressible: Effect's
+ * `Reactivity` also registers the bare name for them, which reloads every id.
+ */
+export const keys =
+  <Shape extends Record<string, string | number | void>>() =>
+  <const K extends keyof Shape & string>(
+    ...args: Shape[K] extends void ? [name: K] : [name: K, id: Shape[K]]
+  ): ReactivityKey =>
+    (args.length === 1 ? args[0] : `${args[0]}:${args[1]}`) as ReactivityKey
+
 export interface LoadArgs<Params, Search, Ctx> {
   readonly params: Params
   readonly search: Search
@@ -100,16 +119,22 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
     },
   ) => Effect.Effect<Data, E | Redirect | NotFound, R>
   /**
+   * The Schema of the loader's data. A route with one can send its data from
+   * the server to the browser (`router.dehydrate`, `Router.make({ state })`),
+   * so the first load and single-flight writes do not run the loader again.
+   */
+  readonly schema?: Schema.Codec<Data, unknown>
+  /**
    * The reactivity keys the loader reads, as in Effect's `Reactivity`.
    * Invalidating one (`Reactivity.invalidate`, `Reactivity.mutation`) reloads
    * the loader: a shown match gets its new data in place, any other cached
    * result is dropped so the next visit loads it. Prefer string keys
-   * (`[\`note:${params.id}\`]`): a record key also matches every id of its name.
+   * made with `Route.keys`: `[key("note", params.id)]`.
    */
   readonly reactivityKeys?: (args: {
     readonly params: Params
     readonly deps: Deps
-  }) => Reactivity.KeysInput
+  }) => ReadonlyArray<ReactivityKey>
   /** Shown when the loader takes longer than `pendingMs`. Inherited from the parent. */
   readonly pendingComponent?: Component
   /**
@@ -192,6 +217,10 @@ export interface MatchHandle<T extends AnyTypedRoute> {
   readonly params: ParamsOf<T>
   readonly search: Accessor<SearchOf<T>>
   readonly context: Accessor<ContextOf<T>>
+  /** True while the loader reloads in the background; `data` stays the previous value. */
+  readonly refreshing: Accessor<boolean>
+  /** Why the last background reload failed, until one succeeds; `data` is the previous value. */
+  readonly refreshError: Accessor<Cause.Cause<unknown> | undefined>
   /** Navigates to the same route with new search params, keeping the rest. */
   readonly setSearch: (
     update: (search: SearchOf<T>) => Partial<SearchOf<T>>,

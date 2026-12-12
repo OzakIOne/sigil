@@ -33,6 +33,7 @@ export interface TreeText extends Base {
 }
 export interface TreeMarker extends Base {
   readonly kind: "marker"
+  readonly label: string
 }
 export interface TreeFragment extends Base {
   readonly kind: "fragment"
@@ -69,7 +70,7 @@ export const treeHost = (onChange: () => void = () => {}): Host => ({
     ;(t(node) as TreeText).text = text
     onChange()
   },
-  createMarker: () => n({ kind: "marker", parent: null }),
+  createMarker: (label) => n({ kind: "marker", label, parent: null }),
   createFragment: () => n(makeRoot()),
   parent: (node) => {
     const parent = t(node).parent
@@ -180,13 +181,16 @@ const escape = (s: string) =>
 
 const voidTags = new Set(["input", "img", "br", "hr", "meta", "link"])
 
-/** Serialises a tree to HTML. Event handlers and functions are left out. */
+/**
+ * Serialises a tree to HTML. Event handlers and functions are left out;
+ * markers become comments (`<!--[-->`), which `hydrate` adopts.
+ */
 export const toHtml = (node: TreeNode): string => {
   switch (node.kind) {
     case "text":
       return escape(node.text)
     case "marker":
-      return ""
+      return `<!--${node.label}-->`
     case "fragment":
       return node.children.map(toHtml).join("")
     case "element": {
@@ -214,15 +218,20 @@ export const toHtml = (node: TreeNode): string => {
   }
 }
 
-/** Renders a view once to an HTML string and disposes it: the simplest SSR. */
+/**
+ * Renders a view once to an HTML string and disposes it: the simplest SSR.
+ * The browser adopts it with `hydrate` from `sigil/dom`. Text nodes that the
+ * HTML parser merges are split again there, so the string has no separators,
+ * and the mount's own markers are left out: a static view is plain HTML.
+ */
 export const renderToString = <C extends Child>(
   child: C,
 ): Effect.Effect<string, never, Exclude<ServicesOf<C>, Scope.Scope>> =>
-  Effect.scoped(Effect.map(renderTree(child), toHtml)) as Effect.Effect<
-    string,
-    never,
-    Exclude<ServicesOf<C>, Scope.Scope>
-  >
+  Effect.scoped(
+    Effect.map(renderTree(child), (root) =>
+      root.children.slice(1, -1).map(toHtml).join(""),
+    ),
+  ) as Effect.Effect<string, never, Exclude<ServicesOf<C>, Scope.Scope>>
 
 /** The text content of a subtree, like `Node.textContent`. */
 export const textOf = (node: TreeNode): string =>

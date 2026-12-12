@@ -6,6 +6,7 @@ export {
   Router,
   type RouterOptions,
   type RouterShape,
+  RouterState,
 } from "./router.ts"
 export { History, type HistoryAction, type Location } from "./history.ts"
 export { Link, type LinkProps, Outlet, RouterView } from "./components.ts"
