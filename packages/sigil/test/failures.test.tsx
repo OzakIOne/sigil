@@ -35,9 +35,29 @@ it.effect(
         logs.some(
           (line) =>
             line.includes("[SIGIL_COMPONENT_FAILED]") &&
-            line.includes('component "Slow"'),
+            line.includes("component Slow (failures.test.tsx:22)"),
         ),
       ).toBe(true)
+    }),
+)
+
+it.effect(
+  "an arrow component is reported by where it was declared, a declared one by its tag",
+  () =>
+    Effect.gen(function* () {
+      const logs: Array<string> = []
+      const Arrow = component(() => Effect.die("arrow broke"))
+      const Tagged = component({ tag: "Card" }, () => Effect.die("card broke"))
+      yield* Effect.scoped(renderTree(h.main(Arrow(), Tagged()))).pipe(
+        Effect.provide(captureLogs(logs)),
+      )
+      const failed = logs.filter((line) =>
+        line.includes("[SIGIL_COMPONENT_FAILED]"),
+      )
+      expect(failed).toHaveLength(2)
+      expect(failed[0]).toContain("in: component failures.test.tsx:49")
+      expect(failed[1]).toContain("in: component Card (failures.test.tsx:50)")
+      expect(logs.join("\n")).not.toContain("anonymous")
     }),
 )
 

@@ -594,6 +594,39 @@ export type DeclaredTag<Name extends string, Parent extends string> = [
   : Inside<Parent, Name>
 
 /**
+ * Where `component` was called: `file:line` of the first frame outside this
+ * module, from a stack captured once per declaration (V8's `at … (url:l:c)`
+ * and Firefox/Safari's `fn@url:l:c`). Arrows have no name, but every
+ * component has a declaration site.
+ */
+export const declaredAt = (stack: string | undefined): string | undefined => {
+  for (const line of (stack ?? "").split("\n").slice(1)) {
+    if (line.includes("/render/view.")) continue
+    const site = /([^/\\\s(@]+?):(\d+):\d+\)?\s*$/.exec(line)
+    if (site !== null) return `${site[1]!.replace(/\?.*$/, "")}:${site[2]}`
+  }
+  return undefined
+}
+
+/**
+ * A component's name in failure reports and error boundaries: its declared
+ * tag, else its function's name, followed by where it was declared:
+ * `Greeting (App.ts:12)`, or `App.ts:12` for an unnamed arrow.
+ */
+export const nameOf = (
+  tag: string | undefined,
+  fnName: string,
+  site: string | undefined,
+): string => {
+  const own = tag ?? (fnName === "" ? undefined : fnName)
+  return own === undefined
+    ? (site ?? "component")
+    : site === undefined
+      ? own
+      : `${own} (${site})`
+}
+
+/**
  * Declares a component: `fn` runs when the view is built, under the owner
  * that inserts it. It takes the props `fn` takes, or none: `Item({ label })`,
  * `Outlet()`. Its root tag is kept, so `component((p) => h.li(...))` fits in
@@ -615,7 +648,7 @@ export type DeclaredTag<Name extends string, Parent extends string> = [
  * a body that fails with one renders that `recover`'s fallback. A defect (or
  * a body that waits) renders what the nearest `ErrorBoundary` returns for its
  * Cause; with none, it renders nothing and the failure is logged with the
- * function's name.
+ * component's name: its tag or function name, and where it was declared.
  */
 export function component<
   const Name extends string,
@@ -667,7 +700,13 @@ export function component(
   const fn = declaration[declaration.length - 1] as (
     ...args: ReadonlyArray<unknown>
   ) => unknown
-  const name = fn.name === "" ? "anonymous" : fn.name
+  const declared = (declaration[0] as { readonly tag?: string } | undefined)
+    ?.tag
+  const name = nameOf(
+    declaration.length > 1 ? declared : undefined,
+    fn.name,
+    declaredAt(new Error().stack),
+  )
   return (...args) =>
     view(() =>
       untrack(() => {

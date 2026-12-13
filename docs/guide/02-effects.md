@@ -149,8 +149,9 @@ const Profile = component((props: { readonly name: string }) =>
 A body runs to an `Exit`. A typed failure goes to the nearest `recover`. When it dies (a defect, or an Effect
 that waits, which a body must not), the component renders what the nearest `ErrorBoundary` returns for its
 `Cause`, and its siblings render as usual.
-With no boundary it renders nothing and the failure is logged as `[SIGIL_COMPONENT_FAILED]` with `in: component "Name"`, named after
-the function given to `component`. The fallback gets `{ cause, reset }`; `reset` builds the view again. A
+With no boundary it renders nothing and the failure is logged as `[SIGIL_COMPONENT_FAILED]` with
+`in: component Name (file.ts:12)`: the component's declared `tag`, else its function's name, then where
+`component` was called; an arrow is named by that place alone (`in: component App.ts:12`). The fallback gets `{ cause, reset }`; `reset` builds the view again. A
 route's `errorComponent` is the boundary of its page and gets the same props (its `reset` reruns the
 navigation).
 

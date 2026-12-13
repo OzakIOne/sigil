@@ -68,7 +68,8 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
    fallback when a body inside fails, and removes `E`. A body that dies renders the nearest
    `ErrorBoundary(view, ({ cause, reset }) => fallback)` (`reset` builds `view` again; a route's
    `errorComponent` is its page's and gets the same props, its `reset` reruns the navigation); with none, it renders nothing and logs `[SIGIL_COMPONENT_FAILED]`
-   with the component's name.
+   with the component's name (its `tag` or function name) and where it was declared: `in: component Greeting (App.ts:12)`,
+   or `in: component App.ts:12` for an arrow.
 9. **URLs come from routes** (`noteRoute.href({ params: { id: 1 } })`, `Link to={noteRoute}`,
    `router.navigate(noteRoute, { params: { id: 1 } })`, `Route.redirect(loginRoute, { search })`), never by
    hand. A URL from outside the app (a search param, an agent) is read with `router.parse(href)`: the route

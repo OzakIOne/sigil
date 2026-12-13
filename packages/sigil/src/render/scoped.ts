@@ -176,7 +176,7 @@ export const makeRuntime: Effect.Effect<Runtime, never, Scope.Scope> =
       report: (component, cause, context) =>
         Effect.runSyncWith(context)(
           diagnose(SIGIL_COMPONENT_FAILED, {
-            where: `component "${component}"`,
+            where: `component ${component}`,
             cause,
             level: "Error",
           }),
