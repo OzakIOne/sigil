@@ -117,7 +117,7 @@ it.effect(
       yield* scene.expect(role("dialog")).toBeVisible
       yield* scene.expectUrl("/edit")
       yield* scene.click(role("button", { name: "Stay" }))
-      yield* scene.expect(role("dialog")).toBeHidden
+      yield* scene.expect(role("dialog")).toBeAbsent
       yield* scene.expectUrl("/edit")
 
       // Back: the browser moved, the entry is put back when the user stays.
