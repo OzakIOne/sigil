@@ -20,7 +20,8 @@
     "./devtools": "./src/devtools/index.ts",
     "./replay": "./src/replay/index.ts",
     "./webmcp": "./src/webmcp/index.ts",
-    "./test": "./src/test/index.ts"
+    "./test": "./src/test/index.ts",
+    "./port": "./src/port/index.ts"
   },
   "peerDependencies": {
     "effect": "4.2.0"

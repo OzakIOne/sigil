@@ -82,6 +82,11 @@ export const settingsRoute = Route.make(rootRoute, {
   meta: () => ({ breadcrumb: "Settings", title: "Settings" }),
 })
 
+export const chatRoute = Route.make(rootRoute, {
+  path: "chat",
+  meta: () => ({ breadcrumb: "Chat", title: "Chat" }),
+})
+
 export const loginRoute = Route.make(rootRoute, {
   path: "login",
   search: { redirect: Schema.optional(Schema.String) },
@@ -133,6 +138,9 @@ const RootLayout = Effect.fnUntraced(function* () {
           <Link class={styles.link} to={settingsRoute}>
             Settings
           </Link>
+          <Link class={styles.link} to={chatRoute}>
+            Chat
+          </Link>
           <Link class={styles.link} to={adminRoute}>
             Admin
           </Link>
@@ -183,6 +191,10 @@ export const pages = [
   Route.page(
     settingsRoute,
     Route.lazy(() => import("./pages/SettingsPage.tsx")),
+  ),
+  Route.page(
+    chatRoute,
+    Route.lazy(() => import("./pages/ChatPage.tsx")),
   ),
   Route.page(
     loginRoute,

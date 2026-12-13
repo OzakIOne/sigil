@@ -76,3 +76,12 @@ export const ForgetfulGroup = component(
     readonly children: Members<"AvatarGroup", string, never, AvatarSize>
   }) => h.div(members("AvatarGroup", props.children)),
 )
+
+// A port: `Said` comes in, `Say` goes out.
+import { Port } from "sigil/port"
+
+export const chat = Port.make({
+  name: "chat",
+  incoming: Schema.TaggedStruct("Said", { text: Schema.String }),
+  outgoing: Schema.TaggedStruct("Say", { text: Schema.String }),
+})

@@ -48,6 +48,68 @@ const missing = (service: string): ReadonlyArray<Expected> => [
 
 const proofs: ReadonlyArray<Proof> = [
   {
+    file: "port-send-incoming-message.ts",
+    line: 4,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Type '\"Said\"' is not assignable to type '\"Say\"'.",
+      },
+    ],
+  },
+  {
+    file: "port-listen-unknown-field.ts",
+    line: 7,
+    errors: [
+      {
+        code: "TS2339",
+        text: "Property 'from' does not exist on type '{ readonly _tag: \"Said\"; readonly text: string; }'.",
+      },
+    ],
+  },
+  {
+    file: "port-handle-wrong-json.ts",
+    line: 7,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Type 'number' is not assignable to type 'string'.",
+      },
+    ],
+  },
+  {
+    file: "port-handle-unknown-port.ts",
+    line: 7,
+    errors: [
+      {
+        code: "TS2339",
+        text: "Property 'presence' does not exist on type 'Handles<",
+      },
+    ],
+  },
+  {
+    file: "port-not-connected.ts",
+    line: 29,
+    errors: missing('Connected<"chat">').map((expected) =>
+      expected.code === "TS2379"
+        ? {
+            code: "TS2379",
+            text: "Argument of type 'Effect<void, never, Connected<\"chat\">>' is not assignable",
+          }
+        : expected,
+    ),
+  },
+  {
+    file: "port-not-json.ts",
+    line: 7,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Type 'Date' is not assignable to type 'Codec<Date, Json, never, never>'.",
+      },
+    ],
+  },
+  {
     file: "render-missing-service.ts",
     line: 11,
     errors: missing("Notes"),

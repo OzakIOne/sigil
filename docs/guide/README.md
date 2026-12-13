@@ -14,3 +14,5 @@ follow the [glossary](../glossary.md).
 7. [Adapters](07-adapters.md): JSX, React, effect/ui, terminal
 8. [Styling](08-styling.md): one typed design system, atomic CSS at build time, the same styles in a terminal and React Native
 9. [Testing](09-testing.md): scenes, the app driven as a user drives it, at unit speed
+10. [Ports](10-ports.md): the typed door to the outside world: a port's messages in and out, JS land and
+    WebSockets, recording and time travel, flags

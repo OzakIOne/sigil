@@ -138,10 +138,17 @@ module. `sigil/machine` only adds the renderer side.
 
 | Term            | Meaning                                                                                                                                                                      | Code                                                                     |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **event log**   | One ordered list of what the app did: navigations, loaders, reloads, invalidations, machine transitions, diagnostics, each with its Effect span's ids.                       | `EventLog.layer()`, `note(kind, name, detail)`                           |
+| **event log**   | One ordered list of what the app did: navigations, loaders, reloads, invalidations, machine transitions, port messages, diagnostics, each with its Effect span's ids.        | `EventLog.layer()`, `note(kind, name, detail)`                           |
 | **devtools**    | The Node side of the event log: takes the entries pages send and answers agents through an MCP server.                                                                       | `Devtools.layer({ path })`, `EventLog.layerRemote()`                     |
-| **session**     | The event log as a recording: each actor's start, encoded event and state per transition, and stop, and each committed navigation. Exported as JSON.                         | `Session`, `replay.session()`, `replay.load(session)`                    |
+| **session**     | The event log as a recording: each actor's start, encoded event and state per transition, and stop, each committed navigation and each port message. Exported as JSON.       | `Session`, `replay.session()`, `replay.load(session)`                    |
 | **time travel** | Showing the app as it was right after a seq of its session: each live actor's handle shows its recorded state, the router its location; the app is read-only until `resume`. | `Replay.layer`, `replay.goTo(seq)`, `back`, `forward`, `resume`, `go_to` |
+
+## Ports — `sigil/port`
+
+| Term      | Meaning                                                                                                                                                                                                                                                                                    | Code                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| **port**  | The one typed door between an app and the outside world: a name and two JSON Schemas, `incoming` and `outgoing`. A state listens in its `.spawn` (messages become events), a task sends. A rejected message never reaches state; each message is recorded; travelling holds what comes in. | `Port.make({ name, incoming, outgoing })`, `port.listen`, `port.send`, `Port.app`, `Port.layerSocket` |
+| **flags** | The typed data a page gives an app when it starts: a Schema decoded once where the app starts, then passed as props, a machine's `input` or a service's Layer.                                                                                                                             | `Schema.decodeUnknownEffect(Flags)(given)`                                                            |
 
 ## Agent tools — `sigil/webmcp`
 

@@ -128,6 +128,14 @@ export const SIGIL_TOOL_REJECTED: Diagnostic = {
   fix: "Read the cause: a tool of the same name registered outside sigil, or a page that is not a secure context.",
 }
 
+export const SIGIL_PORT_REJECTED: Diagnostic = {
+  code: "SIGIL_PORT_REJECTED",
+  kind: "warning",
+  shows: "[SIGIL_PORT_REJECTED]",
+  what: "A message came in through a port that its `incoming` Schema does not decode (or a socket frame that is not JSON); it was dropped before any machine saw it.",
+  fix: "Send what the port's `incoming` Schema decodes (the Schema's issue follows `in:`), or change the Schema.",
+}
+
 /** The report of `diagnostic`: `[CODE] what`, then where it happened, then what to do. */
 export const report = (diagnostic: Diagnostic, where?: string): string =>
   [

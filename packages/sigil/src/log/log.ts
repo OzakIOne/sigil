@@ -13,7 +13,8 @@ import type { Travel } from "./entry.ts"
 
 /**
  * The event log: one ordered list of what the app did (navigations, loaders,
- * reloads, invalidations, machine actors and transitions, diagnostics). Code
+ * reloads, invalidations, machine actors and transitions, diagnostics, port
+ * messages). Code
  * records with `note`; nothing is recorded, and almost nothing runs, until
  * `EventLog.layer` (or `EventLog.layerRemote`) is provided. Each entry carries
  * the trace and span ids of the Effect span it was recorded in, so the
@@ -29,6 +30,7 @@ export type Kind =
   | "actor"
   | "transition"
   | "diagnostic"
+  | "port"
 
 /** A value that survives `JSON.stringify` unchanged. */
 export type Json =

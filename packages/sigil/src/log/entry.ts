@@ -9,6 +9,7 @@ export const Kind = Schema.Literals([
   "actor",
   "transition",
   "diagnostic",
+  "port",
 ])
 export type Kind = typeof Kind.Type
 

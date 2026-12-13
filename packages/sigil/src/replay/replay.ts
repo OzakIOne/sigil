@@ -25,7 +25,9 @@ import { type Accessor, batch, signal, untrack } from "../signal/core.ts"
  * ignored, and what the travel itself causes (its router moves, the actors
  * they mount and stop) is not recorded. Live work keeps running and is
  * recorded: a task that ends while travelling sends its event to the actor,
- * whose new state shows on `resume`. `resume` shows the live app again; an
+ * whose new state shows on `resume`. A message that comes in through a port
+ * (`sigil/port`) while travelling is held, and delivered on `resume` in the
+ * order it came. `resume` shows the live app again; an
  * actor that a travel navigation removed and `resume` mounts again starts
  * from its last live state (Effect-machine's `hydrate`).
  *
@@ -92,6 +94,12 @@ export interface ReplayShape {
   }
   /** @internal `Router.make`'s side: registers the router; returns the unregister. */
   readonly place: (place: Place) => () => void
+  /**
+   * @internal A port's side: runs `deliver` now while live; while travelling,
+   * holds it and runs it on `resume`, in arrival order, once the handles show
+   * their actors again.
+   */
+  readonly whenLive: (deliver: () => void) => void
 }
 
 const live: ReplayShape = {
@@ -107,6 +115,7 @@ const live: ReplayShape = {
   hydrate: () => Option.none(),
   attach: () => ({ detach: () => {}, past: Option.none() }),
   place: () => () => {},
+  whenLive: (deliver) => deliver(),
 }
 
 /** The current replay; by default one that never travels. */
@@ -172,6 +181,8 @@ export const make = (log: EventLogShape): ReplayShape => {
   /** Live actors in start order. */
   const actors: Array<Mounted> = []
   let router: Place | undefined
+  /** What came in through ports while travelling, delivered on `resume`. */
+  const held: Array<() => void> = []
 
   const stateOf = (
     byName: ReadonlyMap<string, ReadonlyArray<Recorded>>,
@@ -253,6 +264,7 @@ export const make = (log: EventLogShape): ReplayShape => {
         batch(() => {
           for (const actor of actors) actor.show(actor.snapshot())
         })
+        for (const deliver of held.splice(0)) deliver()
       }),
     )
   })
@@ -303,6 +315,10 @@ export const make = (log: EventLogShape): ReplayShape => {
       return () => {
         if (router === place) router = undefined
       }
+    },
+    whenLive: (deliver) => {
+      if (tape === undefined) deliver()
+      else held.push(deliver)
     },
   }
 }
