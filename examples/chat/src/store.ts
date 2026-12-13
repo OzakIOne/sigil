@@ -71,7 +71,7 @@ export const makeStore = (options: {
   const listeners = new Set<() => void>()
   let ids = 0
   const changed = () => {
-    for (const listener of [...listeners]) listener()
+    for (const listener of Array.from(listeners)) listener()
   }
   const summary = (thread: StoredThread): ThreadSummary => ({
     id: thread.id,
@@ -173,11 +173,11 @@ export const makeStore = (options: {
       if (thread === undefined)
         return new Refusal("Only the last reply can be written again")
       if (running.has(replyId)) return new Refusal("It is being written")
-      update(thread, replyId, ({ error: _, ...m }) => ({
-        ...m,
-        text: "",
-        status: "generating",
-      }))
+      update(thread, replyId, (m) => {
+        const { error, ...rest } = m
+        void error // the error of the last run goes with it
+        return { ...rest, text: "", status: "generating" }
+      })
       start(thread, replyId)
       return undefined
     },

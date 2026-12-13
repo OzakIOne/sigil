@@ -72,7 +72,7 @@ export const makeDb = (initial: Board = seed()): Db => {
   const members = new Map<string, { readonly member: Member }>()
   const listeners = new Set<() => void>()
   const changed = () => {
-    for (const listener of [...listeners]) listener()
+    for (const listener of Array.from(listeners)) listener()
   }
 
   const title = (title: string) => {
