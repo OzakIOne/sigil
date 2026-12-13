@@ -128,7 +128,7 @@ const RowsPage = component(() =>
       h.ul(
         For({
           each: () => items,
-          children: (_, i) => Row(() => labels()[i]!),
+          children: (_, i) => Row(() => labels()[i()]!),
         }),
       ),
     )

@@ -6,11 +6,13 @@ import {
 } from "../diagnostics/codes.ts"
 import {
   type Accessor,
+  batch,
   computed,
   getOwner,
   onCleanup,
   owner,
   runWithOwner,
+  SignalNode,
   untrack,
   watch,
   WatcherNode,
@@ -685,6 +687,8 @@ interface Row {
   readonly dispose: () => void
   /** Position in the previous render, or -1 for a row built in this one. */
   index: number
+  /** Its position now, behind the `index` accessor its children got; none when they take no index. */
+  readonly at: SignalNode<number> | undefined
 }
 
 /**
@@ -728,12 +732,16 @@ const longestIncreasing = (indices: ReadonlyArray<number>): Set<number> => {
  * longest increasing subsequence, a list built from nothing is inserted in
  * one go, and an emptied list is cleared in one host call when it can be.
  * The result keeps the row tag.
+ *
+ * `index` is an accessor of the row's position, which follows it when the
+ * list is reordered: `(row, index) => h.li(() => index() + 1, ". ", …)`.
+ * Only a `children` that takes it pays for it (one signal per row).
  */
 export const For = <T, V extends AnyContent>(props: {
   readonly each: Accessor<ReadonlyArray<T>>
   readonly key?: (item: T) => unknown
   readonly fallback?: V
-  readonly children: (item: T, index: number) => V
+  readonly children: (item: T, index: Accessor<number>) => V
 }): View<TagOf<V>, ErrorsOf<V>, ServicesOf<V>> =>
   view<TagOf<V>, ServicesOf<V>, ErrorsOf<V>>(() => {
     const host = currentHost()
@@ -745,20 +753,24 @@ export const For = <T, V extends AnyContent>(props: {
     let byKey = new Map<unknown, Row>()
     let current: Array<Row> = []
     let showingFallback = false
+    const indexed = props.children.length > 1
 
     const build = (item: T, index: number, into: HostNode): Row =>
       owner((dispose) => {
-        const built = nodes(props.children(item, index))
+        const at = indexed ? new SignalNode(index) : undefined
+        const built = nodes(
+          props.children(item, at === undefined ? noIndex : () => at.read()),
+        )
         if (built.length === 1 && !host.isText(built[0]!)) {
           host.insert(into, built[0]!, null)
-          return { start: built[0]!, end: built[0]!, dispose, index: -1 }
+          return { start: built[0]!, end: built[0]!, dispose, index: -1, at }
         }
         const rowStart = host.createMarker("(")
         const rowEnd = host.createMarker(")")
         host.insert(into, rowStart, null)
         for (const node of built) host.insert(into, node, null)
         host.insert(into, rowEnd, null)
-        return { start: rowStart, end: rowEnd, dispose, index: -1 }
+        return { start: rowStart, end: rowEnd, dispose, index: -1, at }
       })
 
     watch(() => {
@@ -811,6 +823,10 @@ export const For = <T, V extends AnyContent>(props: {
               }
             }
             for (let i = 0; i < next.length; i++) next[i]!.index = i
+            if (indexed && reused > 0)
+              batch(() => {
+                for (let i = 0; i < next.length; i++) next[i]!.at!.write(i)
+              })
             current = next
             byKey = nextByKey
             if (next.length === 0 && props.fallback !== undefined) {
@@ -831,6 +847,9 @@ export const For = <T, V extends AnyContent>(props: {
     })
     return range(host, start, end!)
   })
+
+/** What a `children` that takes no index gets: never read. */
+const noIndex: Accessor<number> = () => -1
 
 /**
  * Renders `child` into `container` with `host`, under a fresh owner whose

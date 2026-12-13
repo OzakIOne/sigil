@@ -177,3 +177,5 @@ component. Its return type `View<"b", never, TabsContext | Scope>` is not a vali
 `todos` is a projection of a value machine's list (`list.project((state) => state.value)`). `For` keeps each
 row's nodes and owner while it stays in the list (a projected row keeps its identity while its `id` stays, so no
 `key` is needed; give `key` to a list of plain objects that are rebuilt), and moves only the rows that changed position.
+A row's second argument is its index as an accessor, which follows the row when the list is reordered:
+``children: (todo, index) => h.li(() => `${index() + 1}. `, todo.title)``.

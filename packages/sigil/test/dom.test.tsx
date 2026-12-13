@@ -65,6 +65,35 @@ describe("dom", () => {
     expect(built).toBe(3)
   })
 
+  it("gives each row its index as an accessor that follows a reorder", () => {
+    const items = signal(["a", "b", "c"])
+    let built = 0
+    const container = document.createElement("ol")
+    renderJsx(
+      <For each={items}>
+        {(item, index) => {
+          built++
+          return (
+            <li>
+              {() => index() + 1}. {item}
+            </li>
+          )
+        }}
+      </For>,
+      container,
+    )
+    const texts = () =>
+      Array.from(container.querySelectorAll("li"), (li) => li.textContent)
+    expect(texts()).toEqual(["1. a", "2. b", "3. c"])
+    const [a, b, c] = Array.from(container.querySelectorAll("li"))
+    items.set(["c", "a", "b"])
+    expect(texts()).toEqual(["1. c", "2. a", "3. b"])
+    expect(Array.from(container.querySelectorAll("li"))).toEqual([c, a, b])
+    items.set(["a", "b"])
+    expect(texts()).toEqual(["1. a", "2. b"])
+    expect(built).toBe(3)
+  })
+
   it("removes nodes a nested region inserted after its parent was built", () => {
     const outer = signal("a")
     const inner = signal(1)
