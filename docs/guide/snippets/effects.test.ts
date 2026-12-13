@@ -113,12 +113,12 @@ it.live("a failing body renders the nearest ErrorBoundary", () =>
   Effect.gen(function* () {
     const container = document.createElement("div")
     yield* render(
-      provideService(h.div(Broken()), ErrorBoundary, ({ cause, component }) =>
-        h.p(`${component} failed: ${Cause.squash(cause)}`),
+      ErrorBoundary(h.div(Broken()), ({ cause, reset }) =>
+        h.button({ onClick: reset }, `failed: ${Cause.squash(cause)}, retry`),
       ),
       container,
     )
-    expect(container.textContent).toBe("Broken failed: no data")
+    expect(container.textContent).toBe("failed: no data, retry")
   }).pipe(Effect.scoped),
 )
 

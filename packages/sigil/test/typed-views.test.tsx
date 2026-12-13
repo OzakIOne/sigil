@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Context, Data, Effect, Exit, Layer, Scope } from "effect"
+import { Cause, Context, Data, Effect, Exit, Layer, Scope } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import {
@@ -8,7 +8,6 @@ import {
   type ErrorsOf,
   type ServicesOf,
   h,
-  provideService,
   recover,
   render,
   Show,
@@ -67,23 +66,41 @@ it.effect("a defect inside recover still goes to the ErrorBoundary", () =>
   Effect.gen(function* () {
     const Dies = component(() => Effect.die("broke"))
     const tree = yield* renderTree(
-      provideService(
+      ErrorBoundary(
         recover(h.div(Dies(), Note({ id: 2 })), (error) =>
           h.p(`missing ${error.id}`),
         ),
-        ErrorBoundary,
         () => "boundary",
       ),
     )
     expect(textOf(tree)).toBe("missing 2")
     const only = yield* renderTree(
-      provideService(
+      ErrorBoundary(
         recover(h.div(Dies()), () => h.p("fallback")),
-        ErrorBoundary,
         () => "boundary",
       ),
     )
     expect(textOf(only)).toBe("boundary")
+  }).pipe(Effect.scoped),
+)
+
+it.live("an ErrorBoundary's reset builds the failed view again", () =>
+  Effect.gen(function* () {
+    let tries = 0
+    const Flaky = component(function Flaky() {
+      return ++tries === 1 ? Effect.die("first try") : Effect.succeed(h.p("ok"))
+    })
+    const container = document.createElement("div")
+    yield* render(
+      ErrorBoundary(h.div(Flaky()), ({ cause, reset }) =>
+        h.button({ onClick: reset }, `${Cause.squash(cause)}`),
+      ),
+      container,
+    )
+    expect(container.textContent).toBe("first try")
+    container.querySelector("button")!.click()
+    expect(container.textContent).toBe("ok")
+    expect(tries).toBe(2)
   }).pipe(Effect.scoped),
 )
 

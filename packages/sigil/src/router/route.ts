@@ -1,4 +1,5 @@
 import { type Cause, Data, Effect, Option, Schema, type Scope } from "effect"
+import type { ErrorProps } from "../render/errors.ts"
 import type { Accessor } from "../signal/core.ts"
 import { type HrefOptions, printHref } from "./url.ts"
 import type {
@@ -176,10 +177,7 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
    * (`Cause.findErrorOption`) apart from defects (`Cause.hasDies`); its error
    * type is `unknown` because a child route's errors reach it too.
    */
-  readonly errorComponent?: (props: {
-    readonly cause: Cause.Cause<unknown>
-    readonly reset: () => void
-  }) => FallbackChild
+  readonly errorComponent?: (props: ErrorProps) => FallbackChild
   /** Shown when a `NotFound` is thrown here or below, or no child matches. */
   readonly notFoundComponent?: Component
   readonly staleTime?: number

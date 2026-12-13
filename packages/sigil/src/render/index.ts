@@ -35,10 +35,5 @@ export {
   type KeyPress,
   type Role,
 } from "./platform.ts"
-export {
-  ErrorBoundary,
-  makeRuntime,
-  mount,
-  provideService,
-  recover,
-} from "./scoped.ts"
+export { ErrorBoundary, type ErrorProps } from "./errors.ts"
+export { makeRuntime, mount, provideService, recover } from "./scoped.ts"

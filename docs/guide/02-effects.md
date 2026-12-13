@@ -140,10 +140,12 @@ A body runs to an `Exit`. A typed failure goes to the nearest `recover`. When it
 that waits, which a body must not), the component renders what the nearest `ErrorBoundary` returns for its
 `Cause`, and its siblings render as usual.
 With no boundary it renders nothing and the failure is logged as `[SIGIL_COMPONENT_FAILED]` with `in: component "Name"`, named after
-the function given to `component`. A route's `errorComponent` is the boundary of its page.
+the function given to `component`. The fallback gets `{ cause, reset }`; `reset` builds the view again. A
+route's `errorComponent` is the boundary of its page and gets the same props (its `reset` reruns the
+navigation).
 
 ```ts snippets/effects.test.ts
-provideService(h.div(Broken()), ErrorBoundary, ({ cause, component }) =>
-  h.p(`${component} failed: ${Cause.squash(cause)}`),
+ErrorBoundary(h.div(Broken()), ({ cause, reset }) =>
+  h.button({ onClick: reset }, `failed: ${Cause.squash(cause)}, retry`),
 )
 ```
