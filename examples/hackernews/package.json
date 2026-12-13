@@ -1,0 +1,20 @@
+{
+  "name": "@sigil/example-hackernews",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "sigil": "workspace:*",
+    "effect": "4.2.0",
+    "@sigil/jsx": "workspace:*",
+    "@sigil/style": "workspace:*",
+    "@effect/platform-browser": "4.2.0"
+  },
+  "devDependencies": {
+    "@sigil/vite": "workspace:*"
+  }
+}

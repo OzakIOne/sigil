@@ -6,6 +6,7 @@
   "packageManager": "pnpm@12.9.0",
   "scripts": {
     "dev": "pnpm -F @sigil/example-notes dev",
+    "dev:hn": "pnpm -F @sigil/example-hackernews dev",
     "build": "pnpm -r --filter './examples/*' --if-present build",
     "check": "pnpm build && tsc --noEmit && oxlint && prettier --check . && node scripts/check-docs.mjs && node scripts/proofs.ts",
     "test": "vitest run",
