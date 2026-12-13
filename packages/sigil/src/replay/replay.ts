@@ -1,22 +1,24 @@
-import { Context, Effect, Layer, Option, Schema, type Scope } from "effect"
-import { Entry } from "../log/entry.ts"
-import { redact } from "../log/redact.ts"
-import type { InspectorShape } from "../machine/actor.ts"
+import { Context, Effect, Layer, Option, Schema } from "effect"
 import {
-  type Entry as LogEntry,
-  EventLog,
-  type EventLogShape,
+  extend,
+  Instrumentation,
   type Json,
-  note,
-} from "../log/log.ts"
+  type Routing,
+  type Started,
+  type Starting,
+} from "../instrumentation/instrumentation.ts"
+import { codecsOf } from "../log/codecs.ts"
+import { Entry } from "../log/entry.ts"
+import { type Entry as LogEntry, EventLog, storeOf } from "../log/log.ts"
+import type { Tagged } from "../machine/machine.ts"
 import { type Accessor, batch, signal, untrack } from "../signal/core.ts"
 
 /**
- * Replayable sessions. With an `EventLog`, every machine actor `useMachine`
- * starts records its start (an `actor` entry with its Schema-encoded state),
- * each transition (the encoded event's `fields` and the encoded resulting
- * `state`) and its stop; the router records each navigation it commits.
- * That log is the session, and `Replay` travels in it.
+ * Replayable recordings. With an `EventLog`, every machine actor records its
+ * start (an `actor` entry with its Schema-encoded state), each transition
+ * (the encoded event's `fields` and the encoded resulting `state`) and its
+ * stop; the router records each navigation it commits. That log is the
+ * recording, and `Replay` travels in it.
  *
  * Going to a seq shows every live actor's recorded state through its handle
  * (the signals views read, so views update fine-grained) and puts the router
@@ -34,12 +36,12 @@ import { type Accessor, batch, signal, untrack } from "../signal/core.ts"
  *
  * Actors are matched by their machine's name and start order
  * among the actors alive at that seq, so a page mounted again, or a fresh
- * app given an exported session, finds its recorded states.
+ * app given an exported recording, finds its recorded states.
  */
 
-/** An exported session: the event log's entries, oldest first. */
-export const Session = Schema.Struct({ entries: Schema.Array(Entry) })
-export type Session = typeof Session.Type
+/** An exported recording: the event log's entries, oldest first. */
+export const Recording = Schema.Struct({ entries: Schema.Array(Entry) })
+export type Recording = typeof Recording.Type
 
 /** A live actor as the replay sees it. */
 interface Mounted {
@@ -52,7 +54,7 @@ interface Mounted {
 }
 
 /** The router as the replay sees it. */
-export interface Place {
+interface Place {
   readonly href: () => string
   /** Goes to `href` (replacing the history entry); succeeds once its page is rendered. */
   readonly show: (href: string) => Effect.Effect<void>
@@ -65,8 +67,8 @@ export interface ReplayShape {
   readonly travelling: () => boolean
   /** The seqs travel steps through: each transition and each committed navigation. */
   readonly steps: Accessor<ReadonlyArray<number>>
-  /** The session recorded so far, to export with the `Session` Schema. */
-  readonly session: () => Session
+  /** The recording so far, to export with the `Recording` Schema. */
+  readonly recording: () => Recording
   /**
    * Shows the app as it was right after entry `seq`: each live actor in its
    * recorded state, the router at its recorded location.
@@ -78,51 +80,9 @@ export interface ReplayShape {
   readonly forward: Effect.Effect<void>
   /** Leaves travelling: the router goes back to the live location and every handle shows its actor's state. */
   readonly resume: Effect.Effect<void>
-  /** Travels in an exported session instead of this app's log, at its last step. */
-  readonly load: (session: Session) => Effect.Effect<void>
-  /** @internal `useMachine`'s side: the state an actor mounted now starts from. */
-  readonly hydrate: (
-    name: string,
-    decode: (state: Json) => Option.Option<unknown>,
-  ) => Option.Option<unknown>
-  /**
-   * @internal `useMachine`'s side: registers a live actor; returns the
-   * unregister, and while travelling the recorded state its handle shows first.
-   */
-  readonly attach: (actor: Mounted) => {
-    readonly detach: () => void
-    readonly past: Option.Option<unknown>
-  }
-  /** @internal the router's side: registers the router; returns the unregister. */
-  readonly place: (place: Place) => () => void
-  /**
-   * @internal A port's side: runs `deliver` now while live; while travelling,
-   * holds it and runs it on `resume`, in arrival order, once the handles show
-   * their actors again.
-   */
-  readonly whenLive: (deliver: () => void) => void
+  /** Travels in an exported recording instead of this app's log, at its last step. */
+  readonly load: (recording: Recording) => Effect.Effect<void>
 }
-
-const live: ReplayShape = {
-  at: () => undefined,
-  travelling: () => false,
-  steps: () => [],
-  session: () => ({ entries: [] }),
-  goTo: () => Effect.void,
-  back: Effect.void,
-  forward: Effect.void,
-  resume: Effect.void,
-  load: () => Effect.void,
-  hydrate: () => Option.none(),
-  attach: () => ({ detach: () => {}, past: Option.none() }),
-  place: () => () => {},
-  whenLive: (deliver) => deliver(),
-}
-
-/** The current replay; by default one that never travels. */
-export const Replay = Context.Reference<ReplayShape>("sigil/replay/Replay", {
-  defaultValue: () => live,
-})
 
 const detailOf = (entry: LogEntry): { readonly [key: string]: Json } =>
   typeof entry.detail === "object" &&
@@ -143,7 +103,7 @@ interface Recorded {
   state: Json
 }
 
-/** What a session says right after `seq`: the actors alive then, by name in start order, and the location. */
+/** What a recording says right after `seq`: the actors alive then, by name in start order, and the location. */
 const restore = (entries: ReadonlyArray<LogEntry>, seq: number) => {
   const actors = new Map<string, Recorded>()
   let href: string | undefined
@@ -171,8 +131,9 @@ const restore = (entries: ReadonlyArray<LogEntry>, seq: number) => {
   return { byName, href }
 }
 
-/** A replay over `log`: travels in its entries, or in a loaded session. */
-export const make = (log: EventLogShape): ReplayShape => {
+/** A replay over `log`: travels in its entries, or in a loaded recording; and the hooks it watches the app with. */
+const make = (log: EventLog["Service"]) => {
+  const store = storeOf(log)
   const at = signal<number | undefined>(undefined)
   const loaded = signal<ReadonlyArray<LogEntry> | undefined>(undefined)
   /** While travelling: the entries travelled in, and the app's own when travel began. */
@@ -194,7 +155,7 @@ export const make = (log: EventLogShape): ReplayShape => {
     return recorded === undefined ? Option.none() : actor.decode(recorded.state)
   }
 
-  /** Shows every live actor's state at `seq`, in one batch; an actor the session does not know shows its own. */
+  /** Shows every live actor's state at `seq`, in one batch; an actor the recording does not know shows its own. */
   const show = (seq: number) => {
     const { byName } = restore(tape ?? [], seq)
     const ranks = new Map<string, number>()
@@ -212,10 +173,14 @@ export const make = (log: EventLogShape): ReplayShape => {
   const moveTo = (href: string | undefined) =>
     router !== undefined && href !== undefined && href !== router.href()
       ? Effect.andThen(
-          Effect.sync(() => log.pause(true)),
+          Effect.sync(() => {
+            store.muted = true
+          }),
           Effect.ensuring(
             router.show(href),
-            Effect.sync(() => log.pause(false)),
+            Effect.sync(() => {
+              store.muted = false
+            }),
           ),
         )
       : Effect.void
@@ -270,194 +235,113 @@ export const make = (log: EventLogShape): ReplayShape => {
     )
   })
 
-  return {
+  const hydrate = (
+    name: string,
+    decode: (state: Json) => Option.Option<unknown>,
+  ) => {
+    if (tape === undefined) return undefined
+    const recorded = restore(own, Infinity).byName.get(name)
+    const rank = actors.filter((actor) => actor.name === name).length
+    const state = recorded?.[rank]?.state
+    return state === undefined
+      ? undefined
+      : (Option.getOrUndefined(decode(state)) as Tagged | undefined)
+  }
+
+  /** Registers a live actor until its Scope closes; mounted while travelling, its handle shows its recorded state. */
+  const attach = (actor: Mounted) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        actors.push(actor)
+        const seq = at.peek()
+        if (seq === undefined || tape === undefined) return
+        // Mounted while travelling (a branch a past state opens, a page a router move mounts): its
+        // handle starts at its recorded state, matched by name and rank among the live actors.
+        const rank =
+          actors.filter((other) => other.name === actor.name).length - 1
+        const past = stateOf(restore(tape, seq).byName, actor, rank)
+        if (Option.isSome(past)) actor.show(past.value)
+      }),
+      () =>
+        Effect.sync(() => {
+          const i = actors.indexOf(actor)
+          if (i !== -1) actors.splice(i, 1)
+        }),
+    )
+
+  const hooks = {
+    paused: () => tape !== undefined,
+    deliver: (deliver: () => void) => {
+      if (tape === undefined) deliver()
+      else held.push(deliver)
+    },
+    actor: ({ machine, name }: Starting) => {
+      const { decode } = codecsOf(machine)
+      const from = hydrate(name, decode)
+      const started = ({ actor, show }: Started) =>
+        attach({
+          name,
+          decode,
+          snapshot: () => actor.getSnapshot(),
+          show: show as (state: unknown) => void,
+        })
+      return Effect.succeed(
+        from === undefined ? { started } : { from, started },
+      )
+    },
+    router: ({ router: shape, show }: Routing) => {
+      const place: Place = {
+        href: () => untrack(shape.location).href,
+        show,
+      }
+      return Effect.acquireRelease(
+        Effect.sync(() => {
+          router = place
+        }),
+        () =>
+          Effect.sync(() => {
+            if (router === place) router = undefined
+          }),
+      )
+    },
+  }
+
+  const replay: ReplayShape = {
     at,
     travelling: () => tape !== undefined,
     steps: () => stepsOf(loaded() ?? log.entries()),
-    session: () => ({ entries: untrack(log.entries) }),
+    recording: () => ({ entries: untrack(log.entries) }),
     goTo,
     back: step(-1),
     forward: step(1),
     resume,
-    load: (session) =>
+    load: (recording) =>
       Effect.suspend(() => {
-        loaded.set(session.entries)
-        if (tape !== undefined) tape = session.entries
-        const last = stepsOf(session.entries).at(-1)
+        loaded.set(recording.entries)
+        if (tape !== undefined) tape = recording.entries
+        const last = stepsOf(recording.entries).at(-1)
         return last === undefined ? Effect.void : goTo(last)
       }),
-    hydrate: (name, decode) => {
-      if (tape === undefined) return Option.none()
-      const recorded = restore(own, Infinity).byName.get(name)
-      const rank = actors.filter((actor) => actor.name === name).length
-      const state = recorded?.[rank]?.state
-      return state === undefined ? Option.none() : decode(state)
-    },
-    attach: (actor) => {
-      actors.push(actor)
-      const remove = () => {
-        const i = actors.indexOf(actor)
-        if (i !== -1) actors.splice(i, 1)
-      }
-      const seq = at.peek()
-      if (seq === undefined || tape === undefined)
-        return { detach: remove, past: Option.none() }
-      // Mounted while travelling (a branch a past state opens, a page a router move mounts): its
-      // handle starts at its recorded state, matched by name and rank among the live actors.
-      const rank =
-        actors.filter((other) => other.name === actor.name).length - 1
-      return {
-        detach: remove,
-        past: stateOf(restore(tape, seq).byName, actor, rank),
-      }
-    },
-    place: (place) => {
-      router = place
-      return () => {
-        if (router === place) router = undefined
-      }
-    },
-    whenLive: (deliver) => {
-      if (tape === undefined) deliver()
-      else held.push(deliver)
-    },
   }
+  return { replay, hooks }
 }
 
 /**
- * Provides `Replay` over the current `EventLog`: provide `EventLog.layer`
- * (or `layerRemote`) to it, and it to the router and `render`. Travel
- * requests from the devtools (`go_to`, through `layerRemote`) are applied.
+ * Time travel over the event log: `yield* Replay` reads it (`goTo`, `back`,
+ * `forward`, `resume`, `recording`, `load`, `at`, `steps`). `Replay.layer`
+ * needs an `EventLog`; provide it to the router and `render`.
  */
-export const layer = Layer.effect(
-  Replay,
-  Effect.gen(function* () {
-    const log = yield* EventLog
-    const replay = make(log)
-    const services = yield* Effect.context<never>()
-    const unsubscribe = log.travel((request) =>
-      Effect.runForkWith(services)(
-        request.seq === undefined ? replay.resume : replay.goTo(request.seq),
-      ),
-    )
-    yield* Effect.addFinalizer(() => Effect.sync(unsubscribe))
-    return replay
-  }),
-)
-
-/** A machine as `track` reads it. */
-interface Schemas {
-  readonly stateSchema: unknown
-  readonly eventSchema: unknown
-}
-
-const json = (schema: unknown) =>
-  Schema.toCodecJson(schema as Schema.Codec<unknown, unknown>)
-
-/** A machine's state codecs, made once per machine. */
-interface Codecs {
-  readonly encodeState: (input: unknown) => Option.Option<unknown>
-  readonly decode: (state: Json) => Option.Option<unknown>
-  readonly encodeEvent: (input: unknown) => Option.Option<unknown>
-}
-const codecs = new WeakMap<object, Codecs>()
-const codecsOf = (machine: Schemas): Codecs => {
-  let known = codecs.get(machine.stateSchema as object)
-  if (known === undefined) {
-    const state = json(machine.stateSchema)
-    known = {
-      encodeState: Schema.encodeUnknownOption(state),
-      decode: Schema.decodeUnknownOption(state) as (
-        state: Json,
-      ) => Option.Option<unknown>,
-      encodeEvent: Schema.encodeUnknownOption(json(machine.eventSchema)),
-    }
-    codecs.set(machine.stateSchema as object, known)
-  }
-  return known
-}
-
-/** Actors started so far per name, per log: an actor's id in the session is `<name>#<n>`. */
-const started = new WeakMap<EventLogShape, Map<string, number>>()
-
-/** `value` encoded, its `Redacted` fields as `"<redacted>"`. */
-const encoded = (
-  encode: (input: unknown) => Option.Option<unknown>,
-  value: unknown,
-) => Option.getOrNull(encode(redact(value))) as Json
-
-/**
- * `useMachine`'s hook: before the actor starts, its id, the inspector that
- * records it and the state it starts from; once started, `attach` registers
- * its handle with the replay (and records its stop when the Scope closes).
- */
-export const track = Effect.fnUntraced(function* (
-  machine: Schemas,
-  name: string,
+export class Replay extends Context.Service<Replay, ReplayShape>()(
+  "sigil/replay/Replay",
 ) {
-  const log = yield* EventLog
-  const replay = yield* Replay
-  const { encodeState, decode, encodeEvent } = codecsOf(machine)
-  let inspector: InspectorShape | undefined
-  let id = name
-  if (log.enabled) {
-    const counts = started.get(log) ?? new Map<string, number>()
-    started.set(log, counts)
-    const n = (counts.get(name) ?? 0) + 1
-    counts.set(name, n)
-    id = `${name}#${n}`
-    inspector = {
-      onInspect: (event) => {
-        if (event.type === "@machine.spawn")
-          return note("actor", name, {
-            actor: id,
-            phase: "start",
-            state: encoded(encodeState, event.initialState),
-          })
-        if (event.type !== "@machine.transition") return undefined
-        const { _tag, ...fields } = (encoded(encodeEvent, event.event) ?? {
-          _tag: event.event._tag,
-        }) as { readonly _tag: string; readonly [key: string]: Json }
-        return note("transition", name, {
-          actor: id,
-          from: event.fromState._tag,
-          to: event.toState._tag,
-          event: _tag,
-          fields,
-          state: encoded(encodeState, event.toState),
-        })
-      },
-    }
-  }
-  const hydrate = replay.hydrate(name, decode)
-  const attach = (actor: Omit<Mounted, "name" | "decode">) =>
-    Effect.gen(function* () {
-      const { detach, past } = replay.attach({ ...actor, name, decode })
-      yield* Effect.addFinalizer(() =>
-        Effect.andThen(
-          Effect.sync(detach),
-          log.enabled
-            ? note("actor", name, { actor: id, phase: "stop" })
-            : Effect.void,
-        ),
-      )
-      return {
-        /** Whether the app is travelling: sends are ignored and the actor's own changes are not shown. */
-        travelling: replay.travelling,
-        /** The state the handle shows first: the recorded one while travelling, else the actor's. */
-        shown: Option.getOrElse(past, actor.snapshot),
-      }
-    }) as Effect.Effect<
-      { readonly travelling: () => boolean; readonly shown: unknown },
-      never,
-      Scope.Scope
-    >
-  return {
-    /** The actor's id: `<name>#<n>` with an event log, else its name. */
-    id,
-    inspector,
-    /** The state the actor starts from, when the replay has one for it. */
-    hydrate: Option.getOrUndefined(hydrate),
-    attach,
-  }
-})
+  static readonly layer: Layer.Layer<Replay, never, EventLog> =
+    Layer.effectContext(
+      Effect.gen(function* () {
+        const { replay, hooks } = make(yield* EventLog)
+        const instrumentation = yield* extend(Effect.succeed(hooks))
+        return Context.make(Replay, replay).pipe(
+          Context.add(Instrumentation, instrumentation),
+        )
+      }),
+    )
+}

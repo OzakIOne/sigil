@@ -24,7 +24,7 @@ import {
   untrack,
   watch,
 } from "../signal/core.ts"
-import { Work } from "../test/work.ts"
+import { watchBusy } from "../instrumentation/instrumentation.ts"
 
 /**
  * A query: a named lookup whose results are cached by argument in the
@@ -147,7 +147,7 @@ export class QueryClient extends Context.Service<
         }),
       )
       // A scene waits for the lookups in flight.
-      const unwatch = (yield* Work).watch(() => {
+      yield* watchBusy(() => {
         const looking = Array.from(entries.keys()).filter(
           (id) => entries.get(id)!.inflight !== undefined,
         )
@@ -155,7 +155,6 @@ export class QueryClient extends Context.Service<
           ? undefined
           : { what: `query lookup ${looking.join(", ")}` }
       })
-      yield* Effect.addFinalizer(() => Effect.sync(unwatch))
 
       const cacheKey = (query: AnyQuery, arg: unknown) =>
         `${query.name}|${JSON.stringify(

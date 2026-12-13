@@ -34,15 +34,18 @@ const count = Number(
 
 /**
  * sigil against Dunky, per scenario: memory per machine (sigil ÷ Dunky) and
- * throughput (Dunky ÷ sigil) may not exceed these. Each is the highest ratio
- * measured 2026-12-13 (docs/performance.md#machine-density) with ~20% room:
- * memory 2.1×, 1.8×, 2.1×, 2.9×; throughput 3.4×, 3.5×, 3.0×, 2.8×.
+ * throughput (Dunky ÷ sigil) may not exceed these. Memory is the ratio
+ * measured 2026-12-14, once the core stopped running the replay's and the
+ * log's code per actor when they are not provided (1.6×, 1.4×, 1.6×, 2.3×),
+ * with ~20% room; throughput the highest measured 2026-12-13
+ * (docs/performance.md#machine-density), with ~20% room: 3.4×, 3.5×, 3.0×,
+ * 2.8×.
  */
 const allowed: Record<Scenario, { memory: number; throughput: number }> = {
-  thin: { memory: 2.5, throughput: 4.5 },
-  fat: { memory: 2.2, throughput: 4.5 },
-  toggle: { memory: 2.5, throughput: 4.0 },
-  dialog: { memory: 3.5, throughput: 4.0 },
+  thin: { memory: 1.9, throughput: 4.5 },
+  fat: { memory: 1.7, throughput: 4.5 },
+  toggle: { memory: 1.9, throughput: 4.0 },
+  dialog: { memory: 2.8, throughput: 4.0 },
 }
 
 interface Bench {

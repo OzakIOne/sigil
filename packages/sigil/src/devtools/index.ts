@@ -1,11 +1,8 @@
-import { type DevtoolsOptions, layer } from "./devtools.ts"
-
-export { DevtoolsToolkit, PageEntry, PageSummary } from "./devtools.ts"
-export type { DevtoolsOptions }
-
 /**
- * The devtools server, for the Node side of an app: `Devtools.layer({ path })`
- * adds `POST`/`GET ${path}/log` and an MCP server at `${path}/mcp` to the
- * app's `HttpRouter`.
+ * The devtools. On the Node server, `Devtools.layer({ path })` adds
+ * `POST`/`GET ${path}/log` and an MCP server at `${path}/mcp` to the app's
+ * `HttpRouter`; in the browser, `Devtools.layerClient({ url, page })` posts
+ * what the `EventLog` records there and applies agents' travel requests to
+ * the `Replay`.
  */
-export const Devtools = { layer }
+export * as Devtools from "./api.ts"

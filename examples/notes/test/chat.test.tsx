@@ -5,7 +5,7 @@ import { expect } from "vitest"
 import { render } from "sigil/dom"
 import { EventLog } from "sigil/log"
 import { Port } from "sigil/port"
-import { Replay, Session as Recorded } from "sigil/replay"
+import { Replay, Recording } from "sigil/replay"
 import { History, Router, RouterView } from "sigil/router"
 import { acrossTabs, chat } from "../src/Chat.ts"
 import { backend } from "../src/backend.ts"
@@ -67,7 +67,7 @@ const say = (container: HTMLElement, text: string) => {
   container.querySelector("main form")!.dispatchEvent(new Event("submit"))
 }
 
-const JsonSession = Schema.fromJsonString(Recorded)
+const JsonRecording = Schema.fromJsonString(Recording)
 
 it.live(
   "the chat talks to another tab through its port, and replays into a fresh app",
@@ -120,8 +120,8 @@ it.live(
         ).toEqual(["SIGIL_PORT_REJECTED"])
         return {
           main: container.querySelector("main")!.innerHTML,
-          json: yield* Schema.encodeEffect(JsonSession)(
-            (yield* Replay).session(),
+          json: yield* Schema.encodeEffect(JsonRecording)(
+            (yield* Replay).recording(),
           ),
         }
       }).pipe(Effect.scoped, Effect.provide(app("/chat", "notes-chat-test")))
@@ -132,7 +132,9 @@ it.live(
         const { container, router } = yield* mountApp
         expect(container.querySelector("h1")?.textContent).toBe("Home")
         const replay = yield* Replay
-        yield* replay.load(yield* Schema.decodeEffect(JsonSession)(first.json))
+        yield* replay.load(
+          yield* Schema.decodeEffect(JsonRecording)(first.json),
+        )
         expect(router.location().pathname).toBe("/chat")
         expect(lines(container)).toEqual([
           "bob: hi",

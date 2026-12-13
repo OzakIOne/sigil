@@ -10,7 +10,8 @@ import {
 } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
-import { Devtools, PageEntry, PageSummary } from "sigil/devtools"
+import { Devtools } from "sigil/devtools"
+import { PageEntry, PageSummary } from "../src/devtools/devtools.ts"
 import { h, provideService, render } from "sigil/dom"
 import { follow } from "sigil/live"
 import { EventLog } from "sigil/log"
@@ -116,14 +117,18 @@ const page = Effect.gen(function* () {
   return container
 })
 
-const pageLayer = Layer.mergeAll(
-  History.layerMemory("/notes/1"),
-  Reactivity.layer,
-  EventLog.layerRemote({
-    url: `${origin}/__sigil/log`,
-    page: "tab-1",
-    interval: 20,
-  }),
+const pageLayer = Devtools.layerClient({
+  url: `${origin}/__sigil/log`,
+  page: "tab-1",
+  interval: 20,
+}).pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      History.layerMemory("/notes/1"),
+      Reactivity.layer,
+      EventLog.layer(),
+    ),
+  ),
 )
 
 const Json = Schema.fromJsonString(Schema.Unknown)
@@ -266,7 +271,7 @@ it.live(
       expect([...(yield* mcp.tools)].sort()).toEqual([
         "get_diagnostics",
         "get_log",
-        "get_session",
+        "get_recording",
         "get_trace",
         "go_to",
         "list_pages",
@@ -367,23 +372,24 @@ it.live(
 )
 
 it.live(
-  "an agent reads a page's session and makes it travel through the MCP tools",
+  "an agent reads a page's recording and makes it travel through the MCP tools",
   () =>
     Effect.gen(function* () {
       devtools.down = false
       const web = makeServer()
       yield* Effect.addFinalizer(() => Effect.promise(() => web.dispose()))
       const services = yield* Layer.build(
-        Replay.layer.pipe(
+        Devtools.layerClient({
+          url: `${origin}/__sigil/log`,
+          page: "tab-2",
+          interval: 20,
+        }).pipe(
+          Layer.provideMerge(Replay.layer),
           Layer.provideMerge(
             Layer.mergeAll(
               History.layerMemory("/lamp"),
               Reactivity.layer,
-              EventLog.layerRemote({
-                url: `${origin}/__sigil/log`,
-                page: "tab-2",
-                interval: 20,
-              }),
+              EventLog.layer(),
             ),
           ),
           Layer.provideMerge(clientLayer(web.handler)),
@@ -400,7 +406,7 @@ it.live(
       const mcp = mcpClient(client)
       yield* mcp.initialize
       const session = yield* mcp.call(
-        "get_session",
+        "get_recording",
         { page: "tab-2" },
         Schema.Struct({ entries: Schema.Array(Schema.Unknown) }),
       )

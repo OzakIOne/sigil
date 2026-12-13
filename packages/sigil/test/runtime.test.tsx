@@ -13,9 +13,9 @@ import {
   valueMachine,
 } from "sigil/machine"
 import { watch } from "sigil/signal"
-import { Inspector } from "../src/machine/actor.ts"
+import { Instrumentation } from "../src/instrumentation/instrumentation.ts"
 import { check, role, Scene } from "sigil/test"
-import { type ModelContext, type ModelContextTool, WebMcp } from "sigil/webmcp"
+import { WebMcp } from "sigil/webmcp"
 
 /**
  * sigil's own machine runtime: `Machine.make`, `Actor.make` (a machine
@@ -82,10 +82,14 @@ it.effect("an inspector that throws is reported, and the machine goes on", () =>
   Effect.gen(function* () {
     const reported: Array<unknown> = []
     const handle = yield* Actor.make(door).pipe(
-      Effect.provideService(Inspector, {
-        onInspect: (event) => {
-          if (event.type === "@machine.transition") throw new Error("broken")
-        },
+      Effect.provideService(Instrumentation, {
+        actor: () =>
+          Effect.succeed({
+            inspect: (event) => {
+              if (event.type === "@machine.transition")
+                throw new Error("broken")
+            },
+          }),
       }),
       reporting(reported),
     )
@@ -307,15 +311,15 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const log = yield* EventLog
-      const tools = new Map<string, ModelContextTool>()
-      const modelContext: ModelContext = {
+      const tools = new Map<string, WebMcp.ModelContextTool>()
+      const modelContext: WebMcp.ModelContext = {
         registerTool: (tool) => {
           tools.set(tool.name, tool)
           return Promise.resolve(undefined)
         },
       }
       const handle = yield* Actor.make(login).pipe(
-        Effect.provideService(WebMcp, WebMcp.make(modelContext)),
+        Effect.provide(WebMcp.layerFor(modelContext)),
       )
       handle.send.SignIn({
         user: "ada",

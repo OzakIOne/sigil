@@ -230,7 +230,7 @@ it.live(
         )
         yield* until(() => page.text("#link")[0] === "Closed", "Closed")
 
-        // The status is a machine event like any: the session has each one.
+        // The status is a machine event like any: the recording has each one.
         expect(yield* links).toEqual(["Closed", "Connecting", "Open", "Closed"])
         expect(
           (yield* EventLog)

@@ -41,6 +41,18 @@ Machines know nothing about rendering. sigil defines them (`Machine.make`) and r
 every renderer uses: sigil reconciles its state into the signal engine behind `select` and `project`, React
 reads the handle with `useSyncExternalStore`, effect/ui into a Model.
 
+### What watches the app
+
+The core (actors, the router, queries, ports, diagnostics) imports none of the features that watch it. It
+calls one Reference, `Instrumentation`
+([instrumentation.ts](../packages/sigil/src/instrumentation/instrumentation.ts)): an actor about to start
+(its id, the state it starts from, its inspections, what runs once it started), the router once it runs, work
+still going on, an entry recorded, and whether the user's sends and navigations are paused. `EventLog.layer`,
+`Replay.layer`, `WebMcp.layer` and a scene each provide it, adding their hooks to the ones provided around
+them (`Layer.provide` one after the other, as an app does). By default every hook is absent and the core
+checks before it allocates: an actor started with nothing watching costs no finalizer, closure or Effect for
+them, and an app without the replay or WebMCP bundles none of their code.
+
 ## State: machines are the only writers
 
 App state has one writer: a machine (an actor started by `useMachine`, or by `Actor.make` for a service). An event changes it

@@ -173,8 +173,8 @@ is not JSON, is dropped before any machine sees it and reported as `SIGIL_PORT_R
 ## Recording and time travel
 
 With an `EventLog`, each message in and out is a `port` entry: `{ direction: "in" | "out", message }`, the
-message encoded with its Schema. The session shows exactly what came in. The machine transitions a message
-causes are recorded like any other, so a session loaded into a fresh app shows the same DOM.
+message encoded with its Schema. The recording shows exactly what came in. The machine transitions a message
+causes are recorded like any other, so a recording loaded into a fresh app shows the same DOM.
 
 While the replay travels, a message that comes in is held: the past stays on screen, and `resume` delivers
 the held messages in the order they came, after each handle shows its actor again. Travelling runs no task,

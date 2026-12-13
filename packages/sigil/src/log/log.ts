@@ -1,95 +1,46 @@
+import { Context, Effect, Layer } from "effect"
 import {
-  Cause,
-  Clock,
-  Context,
-  Effect,
-  Exit,
-  Layer,
-  Option,
-  Tracer,
-} from "effect"
+  extend,
+  Instrumentation,
+  type Json,
+  type Recorded,
+  type Starting,
+} from "../instrumentation/instrumentation.ts"
+import type { Inspection } from "../machine/actor.ts"
 import { type Accessor, SignalNode } from "../signal/core.ts"
-import type { Travel } from "./entry.ts"
+import { codecsOf, encoded } from "./codecs.ts"
 
 /**
  * The event log: one ordered list of what the app did (navigations, loaders,
  * reloads, invalidations, machine actors and transitions, diagnostics, port
- * messages). Code
- * records with `note`; nothing is recorded, and almost nothing runs, until
- * `EventLog.layer` (or `EventLog.layerRemote`) is provided. Each entry carries
- * the trace and span ids of the Effect span it was recorded in, so the
- * loaders of a navigation share its trace id.
+ * messages). Code records with `note`; nothing is recorded, and almost
+ * nothing runs, until `EventLog.layer` is provided. Each entry carries the trace and span ids of the Effect span it
+ * was recorded in, so the loaders of a navigation share its trace id.
  */
 
-/** What an entry records. */
-export type Kind =
-  | "navigate"
-  | "loader"
-  | "reload"
-  | "invalidate"
-  | "actor"
-  | "transition"
-  | "diagnostic"
-  | "port"
+export type { Json, Kind } from "../instrumentation/instrumentation.ts"
 
-/** A value that survives `JSON.stringify` unchanged. */
-export type Json =
-  | null
-  | boolean
-  | number
-  | string
-  | ReadonlyArray<Json>
-  | { readonly [key: string]: Json }
-
-export interface Entry {
+export interface Entry extends Recorded {
   /** Position in the log, from 1. */
   readonly seq: number
-  /** `Clock` milliseconds when it was recorded. */
-  readonly at: number
-  readonly kind: Kind
-  readonly name: string
-  readonly detail: Json
-  readonly traceId?: string
-  readonly spanId?: string
 }
 
-export interface EventLogShape {
-  /** False for the default log, which records nothing. */
-  readonly enabled: boolean
-  /** Appends an entry; `note` is the way to call it from an Effect. */
-  readonly record: (entry: Omit<Entry, "seq">) => void
-  /** The entries kept, oldest first. */
+/** @internal The log's store: what its Layer records into, and what the replay and the remote read. */
+export interface Store {
+  readonly record: (entry: Recorded) => void
   readonly entries: Accessor<ReadonlyArray<Entry>>
-  /** Calls `listener` with each new entry; returns the unsubscribe. */
   readonly subscribe: (listener: (entry: Entry) => void) => () => void
-  /** While paused, `record` keeps nothing: what time travel causes is not part of the session. */
-  readonly pause: (paused: boolean) => void
-  /** Calls `listener` with each travel request the devtools send (`layerRemote`); returns the unsubscribe. */
-  readonly travel: (listener: (request: Travel) => void) => () => void
-  /** Hands a travel request to the `travel` listeners. */
-  readonly request: (request: Travel) => void
+  /** While muted, `record` keeps nothing: what time travel causes is not part of the recording. */
+  muted: boolean
+  /** Actors started so far per name: an actor's id in the recording is `<name>#<n>`. */
+  readonly started: Map<string, number>
 }
-
-const disabled: EventLogShape = {
-  enabled: false,
-  record: () => {},
-  entries: () => [],
-  subscribe: () => () => {},
-  pause: () => {},
-  travel: () => () => {},
-  request: () => {},
-}
-
-/** The current event log; by default one that records nothing. */
-export const EventLog = Context.Reference<EventLogShape>("sigil/log/EventLog", {
-  defaultValue: () => disabled,
-})
 
 /**
- * A log keeping the last `capacity` entries, in a ring: recording one is
+ * A store keeping the last `capacity` entries, in a ring: recording one is
  * O(1), and `entries` builds the array only when it is read after a change.
  */
-export const makeLog = (capacity = 1000): EventLogShape => {
+export const makeStore = (capacity = 1000): Store => {
   let seq = 0
   const ring: Array<Entry> = []
   /** Where the oldest entry is, once the ring is full. */
@@ -97,17 +48,12 @@ export const makeLog = (capacity = 1000): EventLogShape => {
   /** Counts records, so readers of `entries` rerun once per change. */
   const version = new SignalNode(0)
   let shown: ReadonlyArray<Entry> | undefined = []
-  const entries = (): ReadonlyArray<Entry> => {
-    version.read()
-    return (shown ??= [...ring.slice(oldest), ...ring.slice(0, oldest)])
-  }
   const listeners = new Set<(entry: Entry) => void>()
-  const travellers = new Set<(request: Travel) => void>()
-  let paused = false
-  return {
-    enabled: true,
+  const store: Store = {
+    muted: false,
+    started: new Map(),
     record: (fields) => {
-      if (paused) return
+      if (store.muted) return
       const entry: Entry = { ...fields, seq: ++seq }
       if (ring.length < capacity) ring.push(entry)
       else {
@@ -118,82 +64,107 @@ export const makeLog = (capacity = 1000): EventLogShape => {
       version.write(seq)
       for (const listener of listeners) listener(entry)
     },
-    entries,
+    entries: () => {
+      version.read()
+      return (shown ??= [...ring.slice(oldest), ...ring.slice(0, oldest)])
+    },
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    pause: (next) => {
-      paused = next
-    },
-    travel: (listener) => {
-      travellers.add(listener)
-      return () => travellers.delete(listener)
-    },
-    request: (request) => {
-      for (const listener of travellers) listener(request)
-    },
   }
+  return store
 }
 
-/** Provides an `EventLog` that keeps the last `capacity` (1000) entries. */
-export const layer = (options: { readonly capacity?: number } = {}) =>
-  Layer.sync(EventLog, () => makeLog(options.capacity))
+/** What one actor's hooks record: its start, each transition, its stop. */
+const actorHooks = (store: Store) => (starting: Starting) => {
+  const { machine, name } = starting
+  const { encodeState, encodeEvent } = codecsOf(machine)
+  const n = (store.started.get(name) ?? 0) + 1
+  store.started.set(name, n)
+  const id = `${name}#${n}`
+  return Effect.succeed({
+    id,
+    inspect: (event: Inspection) => {
+      if (event.type === "@machine.spawn")
+        store.record({
+          at: event.timestamp,
+          kind: "actor",
+          name,
+          detail: {
+            actor: id,
+            phase: "start",
+            state: encoded(encodeState, event.initialState),
+          },
+        })
+      else if (event.type === "@machine.transition") {
+        const { _tag, ...fields } = (encoded(encodeEvent, event.event) ?? {
+          _tag: event.event._tag,
+        }) as { readonly _tag: string; readonly [key: string]: Json }
+        store.record({
+          at: event.timestamp,
+          kind: "transition",
+          name,
+          detail: {
+            actor: id,
+            from: event.fromState._tag,
+            to: event.toState._tag,
+            event: _tag,
+            fields,
+            state: encoded(encodeState, event.toState),
+          },
+        })
+      } else if (event.type === "@machine.stop")
+        store.record({
+          at: event.timestamp,
+          kind: "actor",
+          name,
+          detail: { actor: id, phase: "stop" },
+        })
+    },
+  })
+}
 
-const write = (log: EventLogShape, kind: Kind, name: string, detail: Json) =>
-  Effect.flatMap(Clock.currentTimeMillis, (at) =>
-    Effect.map(Effect.serviceOption(Tracer.ParentSpan), (span) =>
-      log.record(
-        Option.isSome(span)
-          ? {
-              at,
-              kind,
-              name,
-              detail,
-              traceId: span.value.traceId,
-              spanId: span.value.spanId,
-            }
-          : { at, kind, name, detail },
-      ),
-    ),
+/** @internal The Layer of a log over `store`: the `EventLog` service, and the hooks that record. */
+export const layerOf = <E, R>(store: Effect.Effect<Store, E, R>) =>
+  Layer.effectContext(
+    Effect.gen(function* () {
+      const made = yield* store
+      const instrumentation = yield* extend(
+        Effect.succeed({ record: made.record, actor: actorHooks(made) }),
+      )
+      return Context.make(EventLog, EventLog.of(shapeOf(made))).pipe(
+        Context.add(Instrumentation, instrumentation),
+      )
+    }),
   )
 
-/** Records an entry in the current event log, with the current span's ids. */
-export const note = (
-  kind: Kind,
-  name: string,
-  detail: Json = null,
-): Effect.Effect<void> =>
-  Effect.flatMap(Effect.service(EventLog), (log) =>
-    log.enabled ? write(log, kind, name, detail) : Effect.void,
-  )
+const shapes = new WeakMap<EventLog["Service"], Store>()
 
-const outcomeOf = (exit: Exit.Exit<unknown, unknown>) =>
-  Exit.isSuccess(exit)
-    ? "success"
-    : Cause.hasInterruptsOnly(exit.cause)
-      ? "interrupted"
-      : "failure"
+const shapeOf = (store: Store): EventLog["Service"] => {
+  const shape = { entries: store.entries, subscribe: store.subscribe }
+  shapes.set(shape, store)
+  return shape
+}
 
-/** Runs `self` and records one entry when it ends, with `ms` and `outcome` added to `detail`. */
-export const timed = <A, E, R>(
-  self: Effect.Effect<A, E, R>,
-  kind: Kind,
-  name: string,
-  detail: { readonly [key: string]: Json },
-): Effect.Effect<A, E, R> =>
-  Effect.flatMap(Effect.service(EventLog), (log) =>
-    log.enabled
-      ? Effect.flatMap(Clock.currentTimeMillis, (start) =>
-          Effect.onExit(self, (exit) =>
-            Effect.flatMap(Clock.currentTimeMillis, (end) =>
-              write(log, kind, name, {
-                ...detail,
-                ms: end - start,
-                outcome: outcomeOf(exit),
-              }),
-            ),
-          ),
-        )
-      : self,
-  )
+/** @internal The store behind an `EventLog`, for the replay. */
+export const storeOf = (log: EventLog["Service"]): Store => shapes.get(log)!
+
+/**
+ * The event log: `yield* EventLog` reads it. `EventLog.layer({ capacity })`
+ * records in memory; `Devtools.layerClient` (`sigil/devtools`) sends what it
+ * records to the devtools.
+ */
+export class EventLog extends Context.Service<
+  EventLog,
+  {
+    /** The entries kept, oldest first. */
+    readonly entries: Accessor<ReadonlyArray<Entry>>
+    /** Calls `listener` with each new entry; returns the unsubscribe. */
+    readonly subscribe: (listener: (entry: Entry) => void) => () => void
+  }
+>()("sigil/log/EventLog") {
+  /** Records the last `capacity` (1000) entries in memory. */
+  static readonly layer = (options: { readonly capacity?: number } = {}) =>
+    layerOf(Effect.sync(() => makeStore(options.capacity)))
+}

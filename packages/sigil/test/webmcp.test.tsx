@@ -14,12 +14,7 @@ import { expect } from "vitest"
 import { component, provideService, render, Show } from "sigil/dom"
 import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
-import {
-  type ModelContext,
-  type ModelContextTool,
-  type ToolResult,
-  WebMcp,
-} from "sigil/webmcp"
+import { WebMcp } from "sigil/webmcp"
 
 /**
  * A fake `document.modelContext` that follows the draft's rules: a name is
@@ -27,8 +22,8 @@ import {
  * aborting the signal unregisters, and input and result cross as JSON.
  */
 const fakeModelContext = () => {
-  const tools = new Map<string, ModelContextTool>()
-  const modelContext: ModelContext = {
+  const tools = new Map<string, WebMcp.ModelContextTool>()
+  const modelContext: WebMcp.ModelContext = {
     registerTool: (tool, options) => {
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(tool.name))
         return Promise.reject(new Error(`Invalid tool name ${tool.name}`))
@@ -55,7 +50,7 @@ const fakeModelContext = () => {
       readonly [key: string]: unknown
     }
     const result = yield* Effect.promise(() => tool.execute(sent))
-    return (yield* roundTrip(result)) as ToolResult
+    return (yield* roundTrip(result)) as WebMcp.ToolResult
   })
   return { tools, modelContext, call, names: () => [...tools.keys()].sort() }
 }
@@ -121,7 +116,7 @@ const mount = <C extends Parameters<typeof render>[0]>(view: C) => {
 }
 
 const withFake = (fake: ReturnType<typeof fakeModelContext>) =>
-  Effect.provide(Layer.succeed(WebMcp, WebMcp.make(fake.modelContext)))
+  Effect.provide(WebMcp.layerFor(fake.modelContext))
 
 it.effect(
   "an agent's tool call sends the event, updates the DOM and returns the encoded state",

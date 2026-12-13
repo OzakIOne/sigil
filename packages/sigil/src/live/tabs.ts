@@ -1,6 +1,6 @@
 import { Effect, Layer, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
-import { note } from "../log/log.ts"
+import { note } from "../instrumentation/instrumentation.ts"
 import { flatten, type KeysInput } from "./keys.ts"
 
 const Message = Schema.Struct({ keys: Schema.Array(Schema.String) })

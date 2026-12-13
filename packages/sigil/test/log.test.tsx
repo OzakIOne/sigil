@@ -6,7 +6,8 @@ import { provideService, render } from "sigil/dom"
 import { EventLog } from "sigil/log"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
-import { makeLog } from "../src/log/log.ts"
+import { Instrumentation } from "../src/instrumentation/instrumentation.ts"
+import { makeStore } from "../src/log/log.ts"
 // test driver: a watcher reading the log, as a devtools view does
 import { owner, watch } from "../src/signal/core.ts"
 
@@ -105,14 +106,9 @@ const app = Effect.gen(function* () {
   return { container, router, click }
 })
 
-const provide = <L extends Layer.Layer<never> | undefined>(log?: L) =>
-  Effect.provide(
-    Layer.mergeAll(
-      History.layerMemory("/notes/1"),
-      Reactivity.layer,
-      ...(log === undefined ? [] : [log as Layer.Layer<never>]),
-    ),
-  )
+const base = Layer.mergeAll(History.layerMemory("/notes/1"), Reactivity.layer)
+const provide = (log: Layer.Layer<EventLog>) =>
+  Effect.provide(Layer.provideMerge(log, base))
 
 /** Lets the reload that an invalidation scheduled run. */
 const flush = Effect.sleep(reloadDelay + 20)
@@ -236,14 +232,14 @@ it.live("without EventLog.layer nothing is recorded and the app works", () =>
     click("save")
     yield* Effect.sleep(5)
     expect(container.querySelector("#lamp")!.textContent).toBe("On")
-    const log = yield* EventLog
-    expect(log.enabled).toBe(false)
-    expect(log.entries()).toEqual([])
-  }).pipe(Effect.scoped, provide()),
+    expect((yield* Effect.serviceOption(EventLog))._tag).toBe("None")
+    // Nothing watches: the core has no hook to call.
+    expect(yield* Instrumentation).toEqual({})
+  }).pipe(Effect.scoped, Effect.provide(base)),
 )
 
 it("recording is O(1): entries stay in order across the ring, and a reader reruns once per entry", () => {
-  const log = makeLog(50_000)
+  const log = makeStore(50_000)
   const entry = { at: 0, kind: "diagnostic", name: "n", detail: null } as const
   const lengths: Array<number> = []
   const dispose = owner((dispose) => {

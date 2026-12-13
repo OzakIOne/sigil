@@ -1,6 +1,6 @@
 import { Duration, Effect, Scheduler, Schema } from "effect"
 import type { TestClock } from "effect/testing"
-import type { Busy } from "./work.ts"
+import type { Busy } from "../instrumentation/instrumentation.ts"
 
 /** Why a step or an assertion failed. */
 export class SceneError extends Schema.TaggedError<SceneError>()("SceneError", {

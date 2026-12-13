@@ -1,7 +1,7 @@
 import { Cause, Effect, Layer, Schema, type Scope, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import type { Json } from "../log/log.ts"
+import type { Json } from "../instrumentation/instrumentation.ts"
 import type { Port } from "./port.ts"
 
 /**

@@ -1,4 +1,4 @@
-import type { Json } from "../log/log.ts"
+import type { Json } from "../instrumentation/instrumentation.ts"
 import { Status as StatusSchema } from "./connection.ts"
 import {
   app,

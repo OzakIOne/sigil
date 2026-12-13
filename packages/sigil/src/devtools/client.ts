@@ -1,15 +1,16 @@
 import { type Duration, Effect, Layer, Schedule, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { Batch, BatchReply } from "./entry.ts"
-import { type Entry, EventLog, makeLog } from "./log.ts"
+import { type Entry, EventLog } from "../log/log.ts"
+import { Replay } from "../replay/replay.ts"
+import { untrack } from "../signal/core.ts"
+import { Batch, BatchReply } from "./wire.ts"
 
-export interface RemoteOptions {
+export interface ClientOptions {
   /** Where the devtools take entries: `${path}/log` of `Devtools.layer`, such as `/__sigil/log`. */
   readonly url: string
   /** This page's id in the devtools; a new one by default. */
   readonly page?: string
-  readonly capacity?: number
   /** How often new entries are sent (250 ms). */
   readonly interval?: Duration.Input
 }
@@ -18,20 +19,24 @@ const encode = Schema.encodeEffect(Schema.fromJsonString(Batch))
 const decodeReply = Schema.decodeUnknownEffect(BatchReply)
 
 /**
- * `EventLog.layer` plus a fiber that posts new entries to the devtools in
- * batches, every `interval` even when there are none: the reply carries the
- * travel requests agents made (`go_to`), handed to `Replay`. A failed post
- * keeps its entries and sends them again with the next batch; the devtools
- * ignore entries they already have. Needs an `HttpClient`.
+ * The browser's side of the devtools: posts what the `EventLog` records to
+ * them in batches, every `interval` even when there is nothing new, and
+ * applies the travel requests agents made (`go_to`), which the reply
+ * carries, to the `Replay` when there is one. A failed post keeps its entries
+ * and sends them again with the next batch; the devtools ignore entries they
+ * already have. Needs the `EventLog` and an `HttpClient`.
  */
-export const layerRemote = (options: RemoteOptions) =>
-  Layer.effect(
-    EventLog,
+export const layerClient = (
+  options: ClientOptions,
+): Layer.Layer<never, never, EventLog | HttpClient.HttpClient> =>
+  Layer.effectDiscard(
     Effect.gen(function* () {
+      const log = yield* EventLog
+      const replay = yield* Effect.serviceOption(Replay)
       const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+      const runFork = Effect.runForkWith(yield* Effect.context<never>())
       const page = options.page ?? SecureRandom.uuidV4Unsafe()
-      const log = makeLog(options.capacity)
-      let unsent: ReadonlyArray<Entry> = []
+      let unsent: ReadonlyArray<Entry> = untrack(log.entries)
       const unsubscribe = log.subscribe((entry) => {
         unsent = [...unsent, entry]
       })
@@ -58,7 +63,13 @@ export const layerRemote = (options: RemoteOptions) =>
           Effect.flatMap(decodeReply),
           Effect.tap((reply) =>
             Effect.sync(() => {
-              for (const request of reply.travel) log.request(request)
+              if (replay._tag === "None") return
+              for (const request of reply.travel)
+                runFork(
+                  request.seq === undefined
+                    ? replay.value.resume
+                    : replay.value.goTo(request.seq),
+                )
             }),
           ),
           Effect.ignore,
@@ -71,6 +82,5 @@ export const layerRemote = (options: RemoteOptions) =>
       yield* Effect.forkScoped(
         Effect.repeat(send, Schedule.spaced(options.interval ?? 250)),
       )
-      return log
     }),
   )

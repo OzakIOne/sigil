@@ -25,11 +25,14 @@ import {
   SIGIL_UNCHECKED_LOADER,
 } from "../diagnostics/codes.ts"
 import { diagnose } from "../diagnostics/index.ts"
-import { WebMcp } from "../webmcp/service.ts"
-import { note, timed } from "../log/log.ts"
-import { Replay } from "../replay/replay.ts"
+import {
+  Instrumentation,
+  note,
+  reporting,
+  timed,
+  watchBusy,
+} from "../instrumentation/instrumentation.ts"
 import { makeRuntime } from "../render/scoped.ts"
-import { reporting, Work } from "../test/work.ts"
 import type { Runtime } from "../signal/services.ts"
 import * as FindMyWay from "effect/http/FindMyWay"
 import { AsyncResult, Reactivity } from "effect/reactivity"
@@ -299,6 +302,8 @@ interface Resolved {
   readonly search: Record<string, unknown>
   readonly notFound: boolean
 }
+
+const never = () => false
 
 /** The base parsed URLs resolve against: a URL with another origin is not the app's. */
 const origin = "http://sigil.local"
@@ -1236,7 +1241,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       skip.clear()
     }
 
-    const unwatch = (yield* Work).watch(() =>
+    yield* watchBusy(() =>
       pending.peek()
         ? { what: `the navigation to ${target}` }
         : flushing
@@ -1245,7 +1250,6 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
             ? { what: `${reloadsRunning} background reload(s)` }
             : undefined,
     )
-    yield* Effect.addFinalizer(() => Effect.sync(unwatch))
     const blockers = new Set<Blocker>()
     const runTask = yield* FiberSet.makeRuntime<R, void, never>()
     /** Whether a blocker keeps the user here instead of going `to`; asked in order, the first `true` wins. */
@@ -1282,26 +1286,18 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     yield* Effect.addFinalizer(() => Effect.sync(unlisten))
     start(history.location(), "replace")
     // Time travel moves the router itself; navigations asked meanwhile are ignored.
-    const replay = yield* Replay
-    const unplace = replay.place({
-      href: () => location.peek().href,
-      show: (href) =>
-        Effect.andThen(
-          Effect.sync(() => history.replace(href)),
-          idle.await,
-        ),
-    })
-    yield* Effect.addFinalizer(() => Effect.sync(unplace))
+    const instrumentation = yield* Instrumentation
+    const paused = instrumentation.paused ?? never
 
     const goNow = (href: string, replace: boolean) => {
-      if (replay.travelling()) return
+      if (paused()) return
       if (replace) history.replace(href)
       else history.push(href)
     }
     /** Goes to `href` unless a blocker keeps the user here; checked before any `beforeLoad`. */
     const goChecked = (href: string, replace: boolean): Effect.Effect<void> =>
       Effect.suspend(() =>
-        blockers.size === 0 || replay.travelling()
+        blockers.size === 0 || paused()
           ? Effect.sync(() => goNow(href, replace))
           : Effect.flatMap(blocked(locationOf(href)), (stay) =>
               stay ? Effect.void : Effect.sync(() => goNow(href, replace)),
@@ -1366,7 +1362,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         Effect.sync(() => start(location.peek(), "replace", true)),
       ),
       back: Effect.sync(() => {
-        if (!replay.travelling()) history.back()
+        if (!paused()) history.back()
       }),
       dehydrate: Effect.fnUntraced(function* (keys) {
         const out: Array<RouterState["matches"][number]> = []
@@ -1456,10 +1452,16 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         runTask(shape.invalidate)
       },
     })
-    yield* (yield* WebMcp).router(
-      leaves(options.root).filter((route) => pages.has(route)),
-      shape,
-    )
+    if (instrumentation.router !== undefined)
+      yield* instrumentation.router({
+        router: shape,
+        routes: leaves(options.root).filter((route) => pages.has(route)),
+        show: (href) =>
+          Effect.andThen(
+            Effect.sync(() => history.replace(href)),
+            idle.await,
+          ),
+      })
     return shape
   }) as Effect.Effect<
     RouterShape,

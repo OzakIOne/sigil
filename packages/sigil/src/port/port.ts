@@ -10,8 +10,11 @@ import {
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Socket } from "effect/socket"
 import { SIGIL_PORT_REJECTED, diagnose } from "../diagnostics/index.ts"
-import { EventLog, type Json, note } from "../log/log.ts"
-import { Replay, type ReplayShape } from "../replay/replay.ts"
+import {
+  Instrumentation,
+  type Json,
+  note,
+} from "../instrumentation/instrumentation.ts"
 import {
   lost,
   readEvents,
@@ -205,11 +208,11 @@ export const make = <
   }
 }
 
-/** A port's connection, run with the services it was built with (the event log, the replay). */
+/** A port's connection, run with the services it was built with (its `Instrumentation`). */
 const connect = <In, InE extends Json, OutE extends Json>(
   port: { readonly name: string; readonly incoming: Schema.Codec<In, InE> },
   services: Context.Context<never>,
-  replay: ReplayShape,
+  whenLive: (deliver: () => void) => void,
   initial: Status,
 ): Channel<In, InE, OutE> => {
   const decode = Schema.decodeResult(port.incoming)
@@ -230,7 +233,7 @@ const connect = <In, InE extends Json, OutE extends Json>(
         return false
       }
       const value = decoded.success
-      replay.whenLive(() => {
+      whenLive(() => {
         run(
           note("port", port.name, {
             direction: "in",
@@ -261,7 +264,7 @@ const connect = <In, InE extends Json, OutE extends Json>(
     report: (next) => {
       if (next === status) return
       status = next
-      replay.whenLive(() => {
+      whenLive(() => {
         for (const watcher of Array.from(watchers)) watcher(next)
       })
     },
@@ -286,20 +289,16 @@ const connect = <In, InE extends Json, OutE extends Json>(
 }
 
 /** The services a connection records with, read where its Layer is built. */
-const servicesOf = Effect.gen(function* () {
-  const log = yield* EventLog
-  const replay = yield* Replay
-  return {
-    services: Context.make(EventLog, log).pipe(
-      Context.add(Replay, replay),
-    ) as Context.Context<never>,
-    replay,
-  }
-})
+const now = (deliver: () => void) => deliver()
+
+const servicesOf = Effect.map(Effect.service(Instrumentation), (hooks) => ({
+  services: Context.make(Instrumentation, hooks) as Context.Context<never>,
+  whenLive: hooks.deliver ?? now,
+}))
 
 /**
  * Connects `ports` to JS land, like an Elm app's `app.ports`: provide
- * `layer` to the app (with the `EventLog` and `Replay` it records in), and
+ * `layer` to the app (inside the `EventLog` and `Replay` it records in), and
  * the page around it uses `ports.<name>.subscribe(fn)` for what the app
  * sends out and `ports.<name>.send(json)` for what goes in.
  */
@@ -327,8 +326,8 @@ export const app = <const Ports extends ReadonlyArray<AnyPort>>(
       },
     }
     const open = Effect.gen(function* () {
-      const { services, replay } = yield* servicesOf
-      const connected = connect(port, services, replay, "Open")
+      const { services, whenLive } = yield* servicesOf
+      const connected = connect(port, services, whenLive, "Open")
       const unsink = connected.sink((message) =>
         Effect.sync(() => {
           for (const subscriber of Array.from(subscribers)) subscriber(message)
@@ -414,12 +413,12 @@ export const layerSocket = <
   Layer.effect(
     port.key,
     Effect.gen(function* () {
-      const { services, replay } = yield* servicesOf
+      const { services, whenLive } = yield* servicesOf
       const socket = yield* Socket.Socket
       const channel = connect<In, InE, OutE>(
         port,
         services,
-        replay,
+        whenLive,
         "Connecting",
       )
       const writer = yield* socket.writer
@@ -500,9 +499,9 @@ export const layerEventSource = <
         readonly lastEventId?: string
         readonly post?: string
       } = options ?? {}
-      const { services, replay } = yield* servicesOf
+      const { services, whenLive } = yield* servicesOf
       const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
-      const channel = connect<In, InE, OutE>(port, services, replay, "Closed")
+      const channel = connect<In, InE, OutE>(port, services, whenLive, "Closed")
       const post = settings.post
       if (post !== undefined)
         channel.sink((message) =>

@@ -2,10 +2,11 @@ import { Context, Effect, Layer, Schema } from "effect"
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import * as codes from "../diagnostics/codes.ts"
-import { Batch, BatchReply, Entry, Kind, Travel } from "../log/entry.ts"
+import { Entry, Kind } from "../log/entry.ts"
+import { Batch, BatchReply, Travel } from "./wire.ts"
 
 /**
- * The Node side of the event log. Pages running `EventLog.layerRemote` post
+ * The Node side of the event log. Pages running `Devtools.layerClient` post
  * their entries to `${path}/log`; the devtools keep them per page and answer
  * agents through an MCP server at `${path}/mcp`. An agent's `go_to` waits
  * in the store until the page's next post, whose reply carries it.
@@ -139,9 +140,9 @@ export const DevtoolsToolkit = Toolkit.make(
     parameters: Schema.Struct({ traceId: Schema.String }),
     success: Entries,
   }),
-  Tool.make("get_session", {
+  Tool.make("get_recording", {
     description:
-      "One page's recorded session, oldest first: every entry, with each machine actor's start (`actor`) and each transition carrying the Schema-encoded event (`fields`) and resulting state (`state`). Pass a seq of a `transition` or `navigate` commit to go_to.",
+      "One page's recording, oldest first: every entry, with each machine actor's start (`actor`) and each transition carrying the Schema-encoded event (`fields`) and resulting state (`state`). Pass a seq of a `transition` or `navigate` commit to go_to.",
     parameters: Schema.Struct({ page: Schema.String }),
     success: Schema.Struct({ entries: Schema.Array(Entry) }),
   }),
@@ -204,7 +205,7 @@ const handlers = DevtoolsToolkit.toLayer(
         Effect.sync(() => ({
           entries: store.entries().filter((entry) => entry.traceId === traceId),
         })),
-      get_session: ({ page }) =>
+      get_recording: ({ page }) =>
         Effect.sync(() => ({
           entries: store
             .entries(page)

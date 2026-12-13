@@ -2,7 +2,7 @@ import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
 import { HttpRouter } from "effect/http"
 import { expect } from "vitest"
-import { Replay, Session as Recorded } from "sigil/replay"
+import { Replay, Recording } from "sigil/replay"
 import { Port } from "sigil/port"
 import { Router, RouterView } from "sigil/router"
 import { role, Scene } from "sigil/test"
@@ -45,7 +45,7 @@ const html = (root: HTMLElement) => {
   return show(root.querySelector("header")!) + show(root.querySelector("main")!)
 }
 
-const JsonSession = Schema.fromJsonString(Recorded)
+const JsonRecording = Schema.fromJsonString(Recording)
 const back = Replay.use((replay) => replay.back)
 
 it.effect(
@@ -68,7 +68,7 @@ it.effect(
           shownOpen,
           json: yield* scene.run(
             Replay.use((replay) =>
-              Schema.encodeEffect(JsonSession)(replay.session()),
+              Schema.encodeEffect(JsonRecording)(replay.recording()),
             ),
           ),
         }
@@ -77,7 +77,7 @@ it.effect(
       // A fresh app, elsewhere: the exported session puts it where the first one ended.
       const scene = yield* notesApp("/")
       yield* scene.expect(role("heading")).toHaveText("Home")
-      const recorded = yield* Schema.decodeEffect(JsonSession)(first.json)
+      const recorded = yield* Schema.decodeEffect(JsonRecording)(first.json)
       yield* scene.run(Replay.use((replay) => replay.load(recorded)))
       yield* scene.expectUrl("/settings")
       expect(html(scene.root)).toBe(first.html)

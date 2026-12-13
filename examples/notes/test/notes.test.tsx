@@ -3,6 +3,7 @@ import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { expect } from "vitest"
 import { Port } from "sigil/port"
+import { Replay } from "sigil/replay"
 import { Router, RouterView } from "sigil/router"
 import { role, Scene, text } from "sigil/test"
 import { chat } from "../src/Chat.ts"
@@ -15,6 +16,7 @@ const notesApp = (url: string) =>
   Scene.make(RouterView(), {
     url,
     layers: [
+      Replay.layer,
       Session.layer,
       Port.app(chat).layer,
       backend.pipe(Layer.provide(HttpRouter.layer)),

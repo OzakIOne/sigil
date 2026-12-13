@@ -5,20 +5,16 @@ import { expect } from "vitest"
 import { Port } from "sigil/port"
 import { Router, RouterView } from "sigil/router"
 import { role, Scene } from "sigil/test"
-import {
-  type ModelContext,
-  type ModelContextTool,
-  type ToolResult,
-  WebMcp,
-} from "sigil/webmcp"
+import { Replay } from "sigil/replay"
+import { WebMcp } from "sigil/webmcp"
 import { chat } from "../src/Chat.ts"
 import { backend } from "../src/backend.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
 
 /** A page's `document.modelContext`, and what an agent does with it. */
-const tools = new Map<string, ModelContextTool>()
-const modelContext: ModelContext = {
+const tools = new Map<string, WebMcp.ModelContextTool>()
+const modelContext: WebMcp.ModelContext = {
   registerTool: (tool, options) => {
     if (tools.has(tool.name))
       return Promise.reject(new Error(`Duplicate tool name ${tool.name}`))
@@ -27,7 +23,7 @@ const modelContext: ModelContext = {
     return Promise.resolve(undefined)
   },
 }
-const agentTools = Layer.succeed(WebMcp, WebMcp.make(modelContext))
+const agentTools = WebMcp.layerFor(modelContext)
 const roundTrip = (value: unknown) =>
   Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(
     JSON.stringify(value),
@@ -38,7 +34,7 @@ const call = Effect.fnUntraced(function* (name: string, input: object = {}) {
   const sent = (yield* roundTrip(input)) as { readonly [key: string]: unknown }
   return (yield* roundTrip(
     yield* Effect.promise(() => tool.execute(sent)),
-  )) as ToolResult
+  )) as WebMcp.ToolResult
 })
 
 it.effect(
@@ -48,6 +44,7 @@ it.effect(
       const scene = yield* Scene.make(RouterView(), {
         layers: [
           agentTools,
+          Replay.layer,
           Session.layer,
           Port.app(chat).layer,
           backend.pipe(Layer.provide(HttpRouter.layer)),

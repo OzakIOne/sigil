@@ -5,7 +5,7 @@ import { render } from "sigil/dom"
 import { EventLog } from "sigil/log"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Port } from "sigil/port"
-import { Replay, Session } from "sigil/replay"
+import { Recording, Replay } from "sigil/replay"
 import { Chat, chat } from "./chat.tsx"
 
 const mount = Effect.gen(function* () {
@@ -149,10 +149,10 @@ it.live(
   },
 )
 
-const JsonSession = Schema.fromJsonString(Session)
+const JsonRecording = Schema.fromJsonString(Recording)
 
 it.live(
-  "a session with port messages replays into a fresh app with the same DOM",
+  "a recording with port messages replays into a fresh app with the same DOM",
   () =>
     Effect.gen(function* () {
       const first = connected()
@@ -162,10 +162,10 @@ it.live(
         first.ports.chat.send({ _tag: "Said", from: "ada", text: "hi" })
         click()
         yield* until(() => button() === "Room", "the send's task to end")
-        const session = (yield* Replay).session()
-        // The session says what came in and went out, Schema-encoded.
+        const recording = (yield* Replay).recording()
+        // The recording says what came in and went out, Schema-encoded.
         expect(
-          session.entries
+          recording.entries
             .filter((entry) => entry.kind === "port")
             .map((entry) => entry.detail),
         ).toEqual([
@@ -178,7 +178,7 @@ it.live(
         ])
         return {
           html: container.innerHTML,
-          json: yield* Schema.encodeEffect(JsonSession)(session),
+          json: yield* Schema.encodeEffect(JsonRecording)(recording),
         }
       }).pipe(Effect.scoped, Effect.provide(first.layer))
 
@@ -190,7 +190,7 @@ it.live(
         expect(lines()).toEqual([])
         const replay = yield* Replay
         yield* replay.load(
-          yield* Schema.decodeEffect(JsonSession)(recorded.json),
+          yield* Schema.decodeEffect(JsonRecording)(recorded.json),
         )
         expect(lines()).toEqual(["ada joined", "ada: hi", "me: hello"])
         expect(container.innerHTML).toBe(recorded.html)

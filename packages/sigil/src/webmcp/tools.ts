@@ -4,12 +4,12 @@ import { diagnose } from "../diagnostics/index.ts"
 import { redact } from "../log/redact.ts"
 import { valueInfo } from "../machine/constructors.ts"
 import type { Tagged } from "../machine/machine.ts"
+import type { ToolsOptions } from "../machine/signal.ts"
 import type {
   MachineClient,
   MachineLike,
   ModelContext,
   ToolResult,
-  ToolsOptions,
 } from "./service.ts"
 
 /** A tool as sigil registers it: `execute` is an Effect. */

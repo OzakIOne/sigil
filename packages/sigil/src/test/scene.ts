@@ -13,16 +13,17 @@ import {
   Scope,
   Supervisor,
 } from "effect"
-import { Inspector } from "../machine/actor.ts"
 import { Reactivity } from "effect/reactivity"
 import { render } from "../dom/host.ts"
 import {
-  EventLog,
-  type Entry,
+  type Busy,
+  extend,
+  Instrumentation,
   type Json,
   type Kind,
-  layer as eventLogLayer,
-} from "../log/log.ts"
+} from "../instrumentation/instrumentation.ts"
+import type { Inspection } from "../machine/actor.ts"
+import { type Entry, EventLog } from "../log/log.ts"
 import type { HostEffects } from "../render/platform.ts"
 import type { Child, ServicesOf } from "../render/view.ts"
 import { History } from "../router/history.ts"
@@ -37,7 +38,6 @@ import {
   textOf,
 } from "./locator.ts"
 import { counting, drain, fail, SceneError, testClock } from "./settle.ts"
-import { type Busy, Work } from "./work.ts"
 
 export { SceneError } from "./settle.ts"
 
@@ -191,7 +191,7 @@ export interface Scene<in R = never> {
 }
 
 /** What the scene provides: the app's history (in memory), its event log and its `Reactivity`. */
-export type Provided = History | Reactivity.Reactivity | Scope.Scope
+export type Provided = History | EventLog | Reactivity.Reactivity | Scope.Scope
 
 export interface Options<L extends ReadonlyArray<Layer.Any>> {
   /** The URL the history starts at; `/` by default. */
@@ -353,60 +353,62 @@ export function make(
       )
     })
 
-    // The machines: tasks running, by actor; actor names from the event log.
+    // The machines: tasks running, by actor.
     const tasks = new Map<string, Task>()
     const names = new Map<string, string>()
-    let spawning: string | undefined
-    const inspector = Inspector.of({
-      onInspect: (event) => {
-        const key = event.actorId
-        switch (event.type) {
-          case "@machine.spawn":
-            spawning = event.actorId
-            return
-          case "@machine.task":
-            if (event.phase === "start")
-              tasks.set(`${key}/${event.state._tag}/${event.taskName ?? ""}`, {
-                actor: event.actorId,
-                state: event.state._tag,
-              })
-            else
-              tasks.delete(`${key}/${event.state._tag}/${event.taskName ?? ""}`)
-            return
-          case "@machine.error":
-            failed(
-              `machine ${names.get(event.actorId) ?? event.actorId} failed in ${event.phase} (state ${event.state._tag}, event ${event.event._tag}): ${event.error}`,
-            )
-            return
-          case "@machine.stop":
-            for (const [id, task] of tasks)
-              if (task.actor === event.actorId) tasks.delete(id)
-            return
-          default:
-            return
-        }
-      },
-    })
+    const inspect = (name: string) => (event: Inspection) => {
+      const key = event.actorId
+      switch (event.type) {
+        case "@machine.spawn":
+          names.set(event.actorId, name)
+          return
+        case "@machine.task":
+          if (event.phase === "start")
+            tasks.set(`${key}/${event.state._tag}/${event.taskName ?? ""}`, {
+              actor: event.actorId,
+              state: event.state._tag,
+            })
+          else
+            tasks.delete(`${key}/${event.state._tag}/${event.taskName ?? ""}`)
+          return
+        case "@machine.error":
+          failed(
+            `machine ${name} failed in ${event.phase} (state ${event.state._tag}, event ${event.event._tag}): ${event.error}`,
+          )
+          return
+        case "@machine.stop":
+          for (const [id, task] of tasks)
+            if (task.actor === event.actorId) tasks.delete(id)
+          return
+        default:
+          return
+      }
+    }
     const nameOf = (actor: string) => names.get(actor) ?? actor
 
     // Work the router and queries report.
     const probes = new Set<() => Busy | undefined>()
-    const work = {
-      watch: (probe: () => Busy | undefined) => {
-        probes.add(probe)
-        return () => {
-          probes.delete(probe)
-        }
-      },
+    const watchWork = (probe: () => Busy | undefined) => {
+      probes.add(probe)
+      return () => {
+        probes.delete(probe)
+      }
     }
+    const watching = Layer.effect(
+      Instrumentation,
+      extend(
+        Effect.succeed({
+          actor: ({ name }: { readonly name: string }) =>
+            Effect.succeed({ inspect: inspect(name) }),
+          busy: watchWork,
+        }),
+      ),
+    )
 
-    const log = eventLogLayer()
     const base = Layer.mergeAll(
       History.layerMemory(options.url ?? "/"),
-      log,
       Reactivity.layer,
-      Layer.succeed(Inspector, inspector),
-      Layer.succeed(Work, work),
+      watching.pipe(Layer.provideMerge(EventLog.layer())),
     )
     const layers = (options.layers ?? []) as ReadonlyArray<
       Layer.Layer<never, never, never>
@@ -414,7 +416,7 @@ export function make(
     const services = layers.reduce<Layer.Layer<never>>(
       (built, layer) => Layer.provideMerge(layer, built),
       base as Layer.Layer<never>,
-    ) as unknown as Layer.Layer<History, never, never>
+    ) as unknown as Layer.Layer<History | EventLog, never, never>
 
     const existing = yield* Supervisor.Supervisor
     const instrument = <A, E, R>(self: Effect.Effect<A, E, R>) =>
@@ -432,17 +434,6 @@ export function make(
     const context = yield* instrument(Layer.buildWithScope(services, scope))
     const history = Context.get(context, History)
     const eventLog = Context.get(context, EventLog)
-    const unsubscribe = eventLog.subscribe((entry) => {
-      if (
-        entry.kind === "actor" &&
-        spawning !== undefined &&
-        (entry.detail as { readonly phase?: unknown } | null)?.phase === "start"
-      ) {
-        names.set(spawning, entry.name)
-        spawning = undefined
-      }
-    })
-    yield* Effect.addFinalizer(() => Effect.sync(unsubscribe))
 
     // A listener that throws is reported on the window.
     const onError = (event: ErrorEvent) =>
@@ -889,7 +880,7 @@ export function make(
             scope,
           ),
         )
-        const unwatch = work.watch(() =>
+        const unwatch = watchWork(() =>
           fiber.pollUnsafe() === undefined
             ? { what: "the effect given to scene.run" }
             : undefined,

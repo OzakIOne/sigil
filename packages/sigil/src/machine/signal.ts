@@ -1,7 +1,6 @@
 import { Context, Effect, Equal, Option, type Scope } from "effect"
 import { HostEffects, inertEffects } from "../render/platform.ts"
-import { track } from "../replay/replay.ts"
-import { type ToolsOptions, WebMcp } from "../webmcp/service.ts"
+import { Instrumentation } from "../instrumentation/instrumentation.ts"
 import {
   type Accessor,
   computed,
@@ -11,7 +10,7 @@ import {
   SignalNode,
   untrack,
 } from "../signal/core.ts"
-import { combine, Inspector, start } from "./actor.ts"
+import { start } from "./actor.ts"
 import type {
   AnyMachine,
   EventOf,
@@ -124,6 +123,16 @@ export type HandleOf<M> =
       ? MachineHandle<S, E>
       : never
 /* eslint-enable typescript/no-explicit-any */
+
+/** How a machine's WebMCP tools are described to agents, given to `useMachine` as `tools`. */
+export interface ToolsOptions<Tag extends string = string> {
+  /** What the machine is for; starts every description of its tools. */
+  readonly description?: string
+  /** Per event: its tool's description, or `false` to keep it from agents. */
+  readonly events?: { readonly [K in Tag]?: string | false }
+  /** The `run` tool's description, or `false` to keep it from agents. */
+  readonly run?: string | false
+}
 
 export interface UseMachineOptions<I, P = never, Tag extends string = string> {
   /** The machine's input, when its `initial` takes one. */
@@ -381,20 +390,19 @@ export const make: <M extends AnyMachine, P = never>(
   const base = reserveElements(name, options.id)
   let elements: Elements["Service"] | undefined
   const elementsOf = () => (elements ??= makeElements(name, base))
-  // Records the actor in the event log and lets the replay show its past states.
-  const tracked = yield* track(machine, name)
-  const ambient = yield* Effect.serviceOption(Inspector)
-  const inspector =
-    tracked.inspector === undefined || ambient._tag === "None"
-      ? (tracked.inspector ?? Option.getOrUndefined(ambient))
-      : combine(ambient.value, tracked.inspector)
+  // What watches the app (the event log, the replay, WebMCP, a scene); by default nothing, at no cost.
+  const instrumentation = yield* Instrumentation
+  const hooks =
+    instrumentation.actor === undefined
+      ? undefined
+      : yield* instrumentation.actor({ machine, name, tools: options.tools })
+  // While paused (time travel), the handle shows the past: the actor's changes wait, sends are ignored.
+  const paused = instrumentation.paused
   const owner = yield* Effect.context<never>()
-  // While travelling, the handle shows the past: the actor's changes wait, sends are ignored.
-  let travelling = (): boolean => false
   const actor = yield* start<Tagged, Tagged>(machine, {
-    id: tracked.id,
+    id: hooks?.id ?? name,
     input: options.input,
-    hydrate: tracked.hydrate as Tagged | undefined,
+    hydrate: hooks?.from,
     services: () =>
       Context.merge(
         Context.add(
@@ -404,8 +412,8 @@ export const make: <M extends AnyMachine, P = never>(
         ),
         (options.provide ?? Context.empty()) as Context.Context<never>,
       ),
-    inspector,
-    blocked: () => travelling(),
+    inspect: hooks?.inspect,
+    blocked: paused,
   })
   const state = new SignalNode<Tagged>(actor.getSnapshot())
   const send = (event: Tagged) => actor.send(event)
@@ -419,19 +427,19 @@ export const make: <M extends AnyMachine, P = never>(
           machine,
           elementsOf,
         )
-  const attached = yield* tracked.attach({
-    snapshot: () => actor.getSnapshot(),
-    show: (next: unknown) => handle._show(next as Valued),
-  })
-  travelling = attached.travelling
-  // Before any view reads it: while travelling, the handle starts at the recorded state.
-  state.write(attached.shown as Tagged)
   // A stopped actor tells nothing, so this subscription ends with it.
-  actor.subscribe((next) => {
-    if (!travelling()) handle._show(next as Valued)
-  })
-  // WebMCP tools send through the same gate: a tool call while travelling is ignored like a click.
-  yield* (yield* WebMcp).machine(machine, actor, name, options.tools)
+  actor.subscribe(
+    paused === undefined
+      ? (next) => handle._show(next as Valued)
+      : (next) => {
+          if (!paused()) handle._show(next as Valued)
+        },
+  )
+  if (hooks?.started !== undefined)
+    yield* hooks.started({
+      actor,
+      show: (next) => handle._show(next as Valued),
+    })
   return handle
 }) as never
 

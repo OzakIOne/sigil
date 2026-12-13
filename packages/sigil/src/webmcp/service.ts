@@ -1,4 +1,4 @@
-import { Context, Effect, type Scope } from "effect"
+import type { Effect } from "effect"
 import type { Tagged } from "../machine/machine.ts"
 import type { Location } from "../router/history.ts"
 import type { AnyRoute } from "../router/route.ts"
@@ -7,10 +7,10 @@ import type { RouterShape } from "../router/router.ts"
 /**
  * WebMCP: a page registers tools that in-browser agents call
  * (`document.modelContext.registerTool`, the W3C Web Machine Learning CG
- * draft, https://webmachinelearning.github.io/webmcp/). `useMachine` and the
- * router hand their machines and routes to the `WebMcp` service; the default
- * registers nothing, so an app without `WebMcp.layer` carries none of the
- * code that makes tools.
+ * draft, https://webmachinelearning.github.io/webmcp/). `WebMcp.layer` adds
+ * hooks to the app's `Instrumentation`: each actor that starts and the router
+ * register their tools. An app without it carries none of the code that
+ * makes tools.
  */
 
 /** A tool's result, in MCP's shape: text for the model, and the data. */
@@ -43,16 +43,6 @@ export interface ModelContext {
   ) => Promise<unknown>
 }
 
-/** How a machine's tools are described to agents, given to `useMachine` as `tools`. */
-export interface ToolsOptions<Tag extends string = string> {
-  /** What the machine is for; starts every description of its tools. */
-  readonly description?: string
-  /** Per event: its tool's description, or `false` to keep it from agents. */
-  readonly events?: { readonly [K in Tag]?: string | false }
-  /** The `run` tool's description, or `false` to keep it from agents. */
-  readonly run?: string | false
-}
-
 /** A running machine as its tools read it: its state, and the send of its handle. */
 export interface MachineClient {
   readonly getSnapshot: () => Tagged
@@ -76,29 +66,3 @@ export interface RouterLike {
     readonly status: () => string
   }>
 }
-
-export interface WebMcpShape {
-  /** Registers the tools of a mounted machine until the Scope closes. */
-  readonly machine: (
-    machine: MachineLike,
-    client: MachineClient,
-    name: string,
-    options: ToolsOptions | false | undefined,
-  ) => Effect.Effect<void, never, Scope.Scope>
-  /** Registers the `navigate` tool for `routes` until the Scope closes. */
-  readonly router: (
-    routes: ReadonlyArray<AnyRoute>,
-    router: RouterLike,
-  ) => Effect.Effect<void, never, Scope.Scope>
-}
-
-/** The `WebMcp` that registers nothing: the default, and `WebMcp.layer` where the browser has no WebMCP. */
-export const none: WebMcpShape = {
-  machine: () => Effect.void,
-  router: () => Effect.void,
-}
-
-/** The current WebMCP service; by default `none`. */
-export const WebMcp = Context.Reference<WebMcpShape>("sigil/webmcp/WebMcp", {
-  defaultValue: () => none,
-})

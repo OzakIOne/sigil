@@ -2,7 +2,7 @@ import { Effect, type Schedule, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient } from "effect/http"
 import { Reactivity } from "effect/reactivity"
-import { note } from "../log/log.ts"
+import { note } from "../instrumentation/instrumentation.ts"
 import {
   readEvents,
   reconnectDefault,

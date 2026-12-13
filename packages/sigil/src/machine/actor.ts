@@ -91,32 +91,6 @@ export type Inspection =
       readonly timestamp: number
     }
 
-/** What inspects actors: the event log's recorder, a scene's work tracker. */
-export interface InspectorShape {
-  readonly onInspect: (event: Inspection) => void | Effect.Effect<void>
-}
-
-/** @internal The inspector of every actor started with it in their services (a scene provides one). */
-export class Inspector extends Context.Service<Inspector, InspectorShape>()(
-  "sigil/machine/Inspector",
-) {}
-
-/** Both inspectors, in order. */
-export const combine = (
-  first: InspectorShape,
-  second: InspectorShape,
-): InspectorShape => ({
-  onInspect: (event) => {
-    const one = first.onInspect(event)
-    const two = second.onInspect(event)
-    return Effect.isEffect(one)
-      ? Effect.isEffect(two)
-        ? Effect.andThen(one, two)
-        : one
-      : two
-  },
-})
-
 /** A running machine, as handles, the replay and WebMCP read it. */
 export interface Running<S extends Tagged, E extends Tagged> {
   readonly getSnapshot: () => S
@@ -135,9 +109,11 @@ export interface ActorOptions {
   readonly hydrate?: Tagged | undefined
   /** The services state work, Effect guards and handlers and inspectors run with, made when first needed. */
   readonly services: () => Context.Context<never>
-  readonly inspector: InspectorShape | undefined
+  /** Called with each inspection, in order (the event log's recorder, a scene's work tracker). */
+  readonly inspect?:
+    ((event: Inspection) => void | Effect.Effect<void>) | undefined
   /** While true, `send` drops events (time travel); the machine's own work still sends. */
-  readonly blocked: () => boolean
+  readonly blocked?: (() => boolean) | undefined
 }
 
 const initEvent: Tagged = { _tag: "$init" }
@@ -253,7 +229,8 @@ class Runner implements Running<Tagged, Tagged> {
   }
 
   send(event: Tagged): void {
-    if (!this.options.blocked()) this.deliver(event)
+    const blocked = this.options.blocked
+    if (blocked === undefined || !blocked()) this.deliver(event)
   }
 
   subscribe(listener: (state: Tagged) => void): () => void {
@@ -285,12 +262,12 @@ class Runner implements Running<Tagged, Tagged> {
   }
 
   emit(make: (timestamp: number) => Inspection): void {
-    const inspector = this.options.inspector
-    if (inspector === undefined) return
+    const inspect = this.options.inspect
+    if (inspect === undefined) return
     const clock = (this.clock ??= Context.get(this.context(), Clock.Clock))
     let result: void | Effect.Effect<void>
     try {
-      result = inspector.onInspect(make(clock.currentTimeMillisUnsafe()))
+      result = inspect(make(clock.currentTimeMillisUnsafe()))
     } catch (defect) {
       this.report(Cause.die(defect))
       return
@@ -551,7 +528,7 @@ class Runner implements Running<Tagged, Tagged> {
     if (steps.length === 0) return
     const next = steps[steps.length - 1]!.newState
     if (lifecycle) this.leave()
-    if (this.options.inspector !== undefined)
+    if (this.options.inspect !== undefined)
       for (const step of steps)
         this.emit((timestamp) => ({
           type: "@machine.transition",
@@ -583,7 +560,7 @@ class Runner implements Running<Tagged, Tagged> {
       ;(this.postponed ??= []).push(queued)
       return true
     }
-    if (this.options.inspector !== undefined)
+    if (this.options.inspect !== undefined)
       this.emit((timestamp) => ({
         type: "@machine.event",
         actorId: this.options.id,

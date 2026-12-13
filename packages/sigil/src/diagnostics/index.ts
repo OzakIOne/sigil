@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { note } from "../log/log.ts"
+import { note } from "../instrumentation/instrumentation.ts"
 import { type Diagnostic, report } from "./codes.ts"
 
 export * from "./codes.ts"

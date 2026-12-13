@@ -5,9 +5,9 @@ import { expect } from "vitest"
 import { component, provideService, render } from "sigil/dom"
 import { EventLog } from "sigil/log"
 import { Event, Machine, State, useMachine } from "sigil/machine"
-import { Replay, Session } from "sigil/replay"
+import { Recording, Replay } from "sigil/replay"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
-import { type ModelContext, type ModelContextTool, WebMcp } from "sigil/webmcp"
+import { WebMcp } from "sigil/webmcp"
 
 const CounterState = State({ Count: { n: Schema.Number } })
 const CounterEvent = Event({ Add: { by: Schema.Number } })
@@ -243,7 +243,7 @@ it.live(
       yield* replay.resume
       expect(router.location().pathname).toBe("/lamp")
       expect(text("#lamp")).toBe("On")
-      // The travel's router moves, and the actors they mounted and stopped, are not in the session.
+      // The travel's router moves, and the actors they mounted and stopped, are not in the recording.
       expect(log.entries().length).toBe(recorded)
       click("#lamp")
       expect(text("#lamp")).toBe("Off")
@@ -333,49 +333,53 @@ it.live("a component a past state mounts shows its own recorded state", () =>
   }).pipe(Effect.scoped, provide("/")),
 )
 
-it.live("an exported session replays into a fresh app with the same DOM", () =>
-  Effect.gen(function* () {
-    const first = yield* Effect.gen(function* () {
-      const { container, router, click } = yield* app
-      click("#add")
-      click("#add")
-      yield* router.navigate(lampRoute)
-      yield* router.settled
-      click("#lamp")
-      const session = (yield* Replay).session()
-      return {
-        html: container.innerHTML,
-        json: yield* Schema.encodeEffect(Schema.fromJsonString(Session))(
-          session,
-        ),
-      }
-    }).pipe(Effect.scoped, provide("/count"))
+it.live(
+  "an exported recording replays into a fresh app with the same DOM",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* Effect.gen(function* () {
+        const { container, router, click } = yield* app
+        click("#add")
+        click("#add")
+        yield* router.navigate(lampRoute)
+        yield* router.settled
+        click("#lamp")
+        const recording = (yield* Replay).recording()
+        return {
+          html: container.innerHTML,
+          json: yield* Schema.encodeEffect(Schema.fromJsonString(Recording))(
+            recording,
+          ),
+        }
+      }).pipe(Effect.scoped, provide("/count"))
 
-    const { container, router, text } = yield* app
-    expect(container.innerHTML).not.toBe(first.html)
-    const replay = yield* Replay
-    yield* replay.load(
-      yield* Schema.decodeEffect(Schema.fromJsonString(Session))(first.json),
-    )
-    expect(router.location().pathname).toBe("/lamp")
-    expect(container.innerHTML).toBe(first.html)
-    // Stepping back through the loaded session.
-    yield* replay.back
-    expect(text("#lamp")).toBe("Off")
-    yield* replay.back
-    expect(router.location().pathname).toBe("/count")
-    expect(text("#n")).toBe("2")
-    yield* replay.resume
-    expect(router.location().pathname).toBe("/")
-  }).pipe(Effect.scoped, provide("/")),
+      const { container, router, text } = yield* app
+      expect(container.innerHTML).not.toBe(first.html)
+      const replay = yield* Replay
+      yield* replay.load(
+        yield* Schema.decodeEffect(Schema.fromJsonString(Recording))(
+          first.json,
+        ),
+      )
+      expect(router.location().pathname).toBe("/lamp")
+      expect(container.innerHTML).toBe(first.html)
+      // Stepping back through the loaded recording.
+      yield* replay.back
+      expect(text("#lamp")).toBe("Off")
+      yield* replay.back
+      expect(router.location().pathname).toBe("/count")
+      expect(text("#n")).toBe("2")
+      yield* replay.resume
+      expect(router.location().pathname).toBe("/")
+    }).pipe(Effect.scoped, provide("/")),
 )
 
 it.live(
   "a WebMCP tool call while travelling is ignored like a click; live, the same call works",
   () =>
     Effect.gen(function* () {
-      const tools = new Map<string, ModelContextTool>()
-      const modelContext: ModelContext = {
+      const tools = new Map<string, WebMcp.ModelContextTool>()
+      const modelContext: WebMcp.ModelContext = {
         registerTool: (tool, options) => {
           tools.set(tool.name, tool)
           options?.signal?.addEventListener("abort", () => {
@@ -387,7 +391,7 @@ it.live(
       const call = (name: string, input: { readonly [key: string]: unknown }) =>
         Effect.promise(() => tools.get(name)!.execute(input))
       const { click, text } = yield* app.pipe(
-        Effect.provideService(WebMcp, WebMcp.make(modelContext)),
+        Effect.provide(WebMcp.layerFor(modelContext)),
       )
       const replay = yield* Replay
       click("#add")
