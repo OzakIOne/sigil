@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { For, h, renderUnsafe } from "sigil/dom"
 import { project } from "../src/machine/project.ts"
 // test driver: the signal engine, to observe what a projection notifies.
 import { computed, owner, watch } from "../src/signal/core.ts"
@@ -200,5 +201,30 @@ describe("project", () => {
     p.show([{ t: "x" }, "c"])
     expect(first).toEqual(['{"t":"a"}', '"a"', '{"t":"x"}'])
     expect(all).toEqual(['[{"t":"a"},"b"]', '["a","b"]', '[{"t":"x"},"c"]'])
+  })
+})
+
+describe("For over a projection", () => {
+  it("needs no key: a projected row keeps its identity while its id stays, so rows keep their nodes", () => {
+    const p = project([
+      { id: 1, t: "a" },
+      { id: 2, t: "b" },
+      { id: 3, t: "c" },
+    ])
+    const container = document.createElement("div")
+    renderUnsafe(
+      h.ul(For({ each: p.value, children: (row) => h.li(() => row.t) })),
+      container,
+    )
+    const [one, two, three] = container.querySelectorAll("li")
+    p.show([
+      { id: 3, t: "c" },
+      { id: 1, t: "renamed" },
+      { id: 4, t: "d" },
+    ])
+    const after = [...container.querySelectorAll("li")]
+    expect(after.map((li) => li.textContent)).toEqual(["c", "renamed", "d"])
+    expect([after[0], after[1]]).toEqual([three, one])
+    expect(after).not.toContain(two)
   })
 })

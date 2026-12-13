@@ -180,7 +180,6 @@ const TodoList = component(() =>
     return h.ul(
       For({
         each: items,
-        key: (todo) => todo.id,
         children: (todo) =>
           h.li(
             {

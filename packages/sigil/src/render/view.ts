@@ -714,7 +714,10 @@ const longestIncreasing = (indices: ReadonlyArray<number>): Set<number> => {
 
 /**
  * A keyed list. Each item keeps its nodes and its owner while it stays in the
- * list (matched by `key`, default identity); only new items are built. Rows
+ * list (matched by `key`, default identity); only new items are built. Over
+ * a projection (`handle.project`) identity is the row's key (`id` by
+ * default): a row keeps its projection while it stays, so `For` needs no
+ * `key` there. Rows
  * that build one element are that element, with no markers. Moves follow the
  * longest increasing subsequence, a list built from nothing is inserted in
  * one go, and an emptied list is cleared in one host call when it can be.

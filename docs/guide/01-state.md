@@ -151,7 +151,8 @@ const NameField = component(() =>
 
 `handle.project(f?, { key })` is a **projection** of `f(state)` (the whole state by default): a read-only tree.
 Reading a property subscribes to that property alone. Arrays are matched by `key`, an item's `id` by default, so
-a row keeps its projection and `For` keeps its nodes while it stays in the list.
+a row keeps its projection and `For` keeps its nodes while it stays in the list: `For` keys by identity, and a
+projected row is the same object while its `id` stays, so a `For` over a projection needs no `key`.
 
 ```ts snippets/state.test.ts
 const todos = valueMachine({
@@ -180,7 +181,6 @@ const TodoList = component(() =>
     return h.ul(
       For({
         each: items,
-        key: (todo) => todo.id,
         children: (todo) =>
           h.li(
             {

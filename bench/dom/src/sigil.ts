@@ -84,7 +84,6 @@ export const sigil = (tbody: HTMLElement): Promise<Bench> => {
       const send = handle.send
       return For({
         each: rows,
-        key: (row) => row.id,
         children: (row) =>
           h.tr(
             { class: () => (isSelected(row.id) ? "danger" : "") },

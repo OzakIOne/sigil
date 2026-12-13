@@ -200,7 +200,6 @@ it.effect("Show switches branches, For keeps rows by key", () =>
         children: h.ul(
           For({
             each: todos,
-            key: (todo) => todo.id,
             children: (todo) => h.li(todo.title),
           }),
         ),
