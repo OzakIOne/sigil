@@ -8,8 +8,7 @@ import {
   type Owner,
   ownerNow,
   runWithOwner,
-  type Signal,
-  signal,
+  SignalNode,
   untrack,
 } from "../signal/core.ts"
 import { combine, Inspector, start } from "./actor.ts"
@@ -190,7 +189,7 @@ const canOf = (handle: LiveBase<Tagged, Tagged>): object => {
  * read: a live machine holds its state signal and little else.
  */
 class LiveBase<S extends Tagged, E extends Tagged> {
-  /** @internal */ readonly _state: Signal<S>
+  /** @internal */ readonly _state: SignalNode<S>
   /** @internal */ readonly _send: (event: E) => void
   /** @internal */ readonly _machine: AnyMachine
   /** @internal */ readonly _elements: () => Elements["Service"]
@@ -198,7 +197,7 @@ class LiveBase<S extends Tagged, E extends Tagged> {
   /** @internal The owner of the component that made the handle: accessors made on first read belong to it. */
   readonly _owner: Owner | undefined
   constructor(
-    state: Signal<S>,
+    state: SignalNode<S>,
     send: (event: E) => void,
     machine: AnyMachine,
     elements: () => Elements["Service"],
@@ -216,7 +215,7 @@ class LiveBase<S extends Tagged, E extends Tagged> {
     equals: (a: A, b: A) => boolean = Equal.equals,
   ): Accessor<A> {
     const state = this._state
-    return computed(() => f(state()), { equals })
+    return computed(() => f(state.read()), { equals })
   }
   /** @internal `_select`, owned by the handle's component rather than by whatever first read it. */
   _own<A>(f: (state: S) => A): Accessor<A> {
@@ -224,13 +223,13 @@ class LiveBase<S extends Tagged, E extends Tagged> {
   }
   /** @internal */
   _project<A>(f: (state: S) => A, key: KeyOf): Accessor<Projected<A>> {
-    const projection = project(f(this._state.peek()), key)
+    const projection = project(f(this._state.value), key)
     ;(this._projections ??= new Set()).add((next) => projection.show(f(next)))
     return projection.value
   }
   declare readonly state: () => S
   matches(tag: S["_tag"]): boolean {
-    return this._state()._tag === tag
+    return this._state.read()._tag === tag
   }
   get send(): object {
     const send = makeSenders<E>(this._machine.eventSchema, this._send)
@@ -249,7 +248,7 @@ class LiveBase<S extends Tagged, E extends Tagged> {
   }
   /** @internal Shows `next` through the handle. */
   _show(next: S): void {
-    this._state.set(next)
+    this._state.write(next)
     if (this._projections !== undefined)
       for (const reconcile of this._projections) reconcile(next)
   }
@@ -258,7 +257,7 @@ class LiveBase<S extends Tagged, E extends Tagged> {
 Object.defineProperty(LiveBase.prototype, "state", {
   get(this: LiveBase<Tagged, Tagged>) {
     const state = this._state
-    const read = () => state()
+    const read = () => state.read()
     Object.defineProperty(this, "state", { value: read })
     return read
   },
@@ -408,14 +407,14 @@ export const make: <M extends AnyMachine, P = never>(
     inspector,
     blocked: () => travelling(),
   })
-  const state = signal(actor.getSnapshot())
+  const state = new SignalNode<Tagged>(actor.getSnapshot())
   const send = (event: Tagged) => actor.send(event)
   const value = valueInfo(machine)
   const handle =
     value === undefined
       ? new LiveHandle<Tagged, Tagged>(state, send, machine, elementsOf)
       : new (value.working ? LiveWorkingHandle : LiveValueHandle)(
-          state as unknown as Signal<Valued>,
+          state as unknown as SignalNode<Valued>,
           send,
           machine,
           elementsOf,
@@ -426,7 +425,7 @@ export const make: <M extends AnyMachine, P = never>(
   })
   travelling = attached.travelling
   // Before any view reads it: while travelling, the handle starts at the recorded state.
-  state.set(attached.shown as Tagged)
+  state.write(attached.shown as Tagged)
   // A stopped actor tells nothing, so this subscription ends with it.
   actor.subscribe((next) => {
     if (!travelling()) handle._show(next as Valued)

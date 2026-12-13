@@ -35,14 +35,14 @@ const count = Number(
 /**
  * sigil against Dunky, per scenario: memory per machine (sigil ÷ Dunky) and
  * throughput (Dunky ÷ sigil) may not exceed these. Each is the highest ratio
- * of three runs measured 2026-12-13 (docs/performance.md#machine-density)
- * +20%: memory 2.5×, 2.1×, 2.5×, 12.8×; throughput 3.9×, 4.4×, 3.5×, 20.4× (the dialog's is 8.9× since the kit's Open work moved to `HostEffects`).
+ * measured 2026-12-13 (docs/performance.md#machine-density) with ~20% room:
+ * memory 2.1×, 1.8×, 2.1×, 2.9×; throughput 3.4×, 3.5×, 3.0×, 2.8×.
  */
 const allowed: Record<Scenario, { memory: number; throughput: number }> = {
-  thin: { memory: 3.0, throughput: 4.7 },
-  fat: { memory: 2.5, throughput: 5.3 },
-  toggle: { memory: 3.0, throughput: 4.2 },
-  dialog: { memory: 15.4, throughput: 24.5 },
+  thin: { memory: 2.5, throughput: 4.5 },
+  fat: { memory: 2.2, throughput: 4.5 },
+  toggle: { memory: 2.5, throughput: 4.0 },
+  dialog: { memory: 3.5, throughput: 4.0 },
 }
 
 interface Bench {
