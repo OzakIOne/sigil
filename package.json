@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "pnpm -F @sigil/example-notes dev",
     "dev:hn": "pnpm -F @sigil/example-hackernews dev",
+    "dev:todomvc": "pnpm -F @sigil/example-todomvc dev",
     "build": "pnpm -r --filter './examples/*' --if-present build",
     "check": "pnpm build && tsc --noEmit && oxlint && prettier --check . && node scripts/check-docs.mjs && node scripts/proofs.ts",
     "test": "vitest run",
