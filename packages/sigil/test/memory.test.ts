@@ -2,9 +2,10 @@
 import v8 from "node:v8"
 import vm from "node:vm"
 import { it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Scope } from "effect"
 import { describe, expect } from "vitest"
 import { h } from "sigil/dom"
+import { component, For, makeRuntime } from "sigil/render"
 import { renderTreeUnsafe } from "sigil/tree"
 import { project } from "../src/machine/project.ts"
 import { owner, signal, watch } from "../src/signal/core.ts"
@@ -77,6 +78,25 @@ describe("memory per item", () => {
     // The row, its node, Proxy and label cell, the watcher and its edges: 773
     // bytes in Node. A cell made with `signal()` adds four closures: 1,080.
     expect(per).toBeLessThan(880)
+  })
+
+  it("a row whose component body is an Effect", () => {
+    const scope = Scope.makeUnsafe()
+    const runtime = Effect.runSync(makeRuntime.pipe(Scope.provide(scope)))
+    const Row = component((props: { readonly id: number }) =>
+      Effect.succeed(h.span(String(props.id))),
+    )
+    const per = bytesPer(10_000, (count) => {
+      const ids = Array.from({ length: count }, (_, id) => id)
+      return renderTreeUnsafe(
+        For({ each: () => ids, children: (id) => Row({ id }) }),
+        { runtime },
+      )
+    })
+    // The component's owner, runtime, Scope and Context, its span and For's
+    // row: 1,421 bytes in Node. A runtime of five closures, and an owner
+    // tied to its parent and Scope by three more: 2,525.
+    expect(per).toBeLessThan(1600)
   })
 
   it.live(

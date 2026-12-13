@@ -58,14 +58,7 @@ interface Source {
  */
 const append = <A>(list: Array<A> | undefined, item: A): Array<A> => {
   if (list === undefined) return [item]
-  switch (list.length) {
-    case 1:
-      return [list[0]!, item]
-    case 2:
-      return [list[0]!, list[1]!, item]
-    case 3:
-      return [list[0]!, list[1]!, list[2]!, item]
-  }
+  if (list.length < 4) return list.concat([item])
   list.push(item)
   return list
 }
@@ -86,6 +79,29 @@ const disposeOwner = (owner: Owner): void => {
     owner.cleanups = undefined
     for (let i = cleanups.length - 1; i >= 0; i--) cleanups[i]!()
   }
+  if (owner instanceof OwnerNode) owner.teardown()
+}
+
+/**
+ * An owner a renderer subclasses to run its own teardown last, without a
+ * cleanup closure (a component closes its Scope). `adopt` makes it a child of
+ * the current owner, disposed with it.
+ */
+export abstract class OwnerNode implements Owner {
+  readonly parent: Owner | undefined
+  children: Array<Owner> | undefined = undefined
+  cleanups: Array<() => void> | undefined = undefined
+  runtime: Runtime | undefined
+  disposed = false
+  constructor(parent: Owner | undefined) {
+    this.parent = parent
+    this.runtime = parent?.runtime
+    if (parent === undefined) return
+    if (parent.disposed) this.disposed = true
+    else parent.children = append(parent.children, this)
+  }
+  /** Runs after its children and cleanups, when it is disposed. */
+  abstract teardown(): void
 }
 
 /**
@@ -101,7 +117,7 @@ export const setFiberOwner = (lookup: () => Owner | undefined): void => {
 /** The owner a computation created now belongs to (internal: lazily made handle accessors keep their handle's). */
 export const ownerNow = (): Owner | undefined => currentOwner ?? fiberOwner()
 
-const adopt = (node: Computation, parent: Owner | undefined): void => {
+const adopt = (node: Owner, parent: Owner | undefined): void => {
   if (parent === undefined) return
   if (parent.disposed) {
     node.disposed = true

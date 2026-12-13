@@ -7,9 +7,11 @@ import {
   onCleanup,
   type Owner,
   owner,
+  OwnerNode,
   runWithOwner,
   setFiberOwner,
   signal,
+  untrack,
 } from "../signal/core.ts"
 import type { Runtime } from "../signal/services.ts"
 import {
@@ -89,22 +91,42 @@ type Report = (
   context: Context.Context<never>,
 ) => void
 
+/** What every runtime of one render shares. */
+interface Render {
+  /** Keeps the rest of a removed component's teardown, so the root Scope can wait for it. */
+  readonly closing: (finalizers: Effect.Effect<void>) => void
+  readonly report: Report
+}
+
 /**
  * A runtime whose component Scopes are children of the Scope in `context`.
  * Removing a component closes its Scope without waiting (the UI never waits
  * for teardown); `closing` keeps the rest of that work, so whoever owns the
- * root Scope can wait for it.
+ * root Scope can wait for it. One object per component: its methods are on
+ * the prototype.
  */
-const runtimeOf = (
-  context: Context.Context<never>,
-  closing: (finalizers: Effect.Effect<void>) => void,
-  report: Report,
-): HandlerRuntime => ({
-  context,
-  provide: (f) => runtimeOf(f(context), closing, report),
-  merge: (services) =>
-    runtimeOf(Context.merge(context, services), closing, report),
-  handle: (slot, type, event) => {
+class ComponentRuntime implements HandlerRuntime {
+  readonly context: Context.Context<never>
+  readonly render: Render
+  constructor(context: Context.Context<never>, render: Render) {
+    this.context = context
+    this.render = render
+  }
+
+  provide(
+    f: (context: Context.Context<never>) => Context.Context<never>,
+  ): Runtime {
+    return new ComponentRuntime(f(this.context), this.render)
+  }
+
+  merge(services: Context.Context<never>): Runtime {
+    return new ComponentRuntime(
+      Context.merge(this.context, services),
+      this.render,
+    )
+  }
+
+  handle(slot: Record<string, unknown>, type: string, event: unknown): void {
     const busy = `$$busy${type}`
     if (slot[busy] === true) return
     const handler = slot[`$$${type}`]
@@ -113,6 +135,7 @@ const runtimeOf = (
         ? (handler as (event: unknown) => unknown)(event)
         : handler
     if (!Effect.isEffect(out)) return
+    const context = this.context
     const fiber = Effect.runSyncWith(context)(
       Effect.forkIn(
         out as Effect.Effect<unknown>,
@@ -124,39 +147,63 @@ const runtimeOf = (
     fiber.addObserver(() => {
       slot[busy] = false
     })
-  },
-  runBody: (name, body, build) => {
-    const parent = getOwner()
+  }
+
+  runBody<B>(
+    name: string,
+    body: Effect.Effect<unknown, unknown, never>,
+    build: (child: unknown) => B,
+  ): B {
+    const { context, render } = this
     const scope = Scope.forkUnsafe(Context.getUnsafe(context, Scope.Scope))
-    return owner((dispose) => {
-      runWithOwner(parent, () => onCleanup(dispose))
-      onCleanup(() => {
-        const rest = Scope.closeUnsafe(scope, Exit.void)
-        if (rest !== undefined) closing(Effect.uninterruptible(rest))
-      })
-      const self = getOwner()!
-      const own = Context.add(
-        Context.add(context, Scope.Scope, scope),
-        ComponentOwner,
-        self,
-      )
-      self.runtime = runtimeOf(own, closing, report)
-      const exit = Effect.runSyncExitWith(own)(body)
-      if (Exit.isSuccess(exit)) return build(exit.value)
-      const recovering = Context.get(context, Recover)
-      const error = Cause.findError(exit.cause)
-      if (recovering !== undefined && error._tag === "Success") {
-        recovering(error.success)
+    const self = new Component(getOwner(), scope, render)
+    const own = Context.add(
+      Context.add(context, Scope.Scope, scope),
+      ComponentOwner,
+      self,
+    )
+    self.runtime = new ComponentRuntime(own, render)
+    return runWithOwner(self, () =>
+      untrack(() => {
+        const exit = Effect.runSyncExitWith(own)(body)
+        if (Exit.isSuccess(exit)) return build(exit.value)
+        const recovering = Context.get(context, Recover)
+        const error = Cause.findError(exit.cause)
+        if (recovering !== undefined && error._tag === "Success") {
+          recovering(error.success)
+          return build(null)
+        }
+        const boundary = Context.get(context, ErrorBoundary)
+        if (boundary !== undefined)
+          return build(boundary({ cause: exit.cause, component: name }))
+        render.report(name, exit.cause, own)
         return build(null)
-      }
-      const boundary = Context.get(context, ErrorBoundary)
-      if (boundary !== undefined)
-        return build(boundary({ cause: exit.cause, component: name }))
-      report(name, exit.cause, own)
-      return build(null)
-    })
-  },
-})
+      }),
+    )
+  }
+}
+
+/**
+ * A component's owner: a child of the owner that built it, whose disposal
+ * closes the component's Scope after everything inside it is disposed.
+ */
+class Component extends OwnerNode {
+  readonly scope: Scope.Closeable
+  readonly render: Render
+  constructor(
+    parent: Owner | undefined,
+    scope: Scope.Closeable,
+    render: Render,
+  ) {
+    super(parent)
+    this.scope = scope
+    this.render = render
+  }
+  teardown(): void {
+    const rest = Scope.closeUnsafe(this.scope, Exit.void)
+    if (rest !== undefined) this.render.closing(Effect.uninterruptible(rest))
+  }
+}
 
 /**
  * The runtime component bodies run with: the calling Effect's services, and
@@ -168,12 +215,11 @@ export const makeRuntime: Effect.Effect<Runtime, never, Scope.Scope> =
   /* @__PURE__ */ Effect.gen(function* () {
     const context = yield* Effect.context<Scope.Scope>()
     const run = yield* FiberSet.makeRuntime<never, void, never>()
-    return runtimeOf(
-      context,
-      (finalizers) => {
+    return new ComponentRuntime(context, {
+      closing: (finalizers) => {
         run(finalizers)
       },
-      (component, cause, context) =>
+      report: (component, cause, context) =>
         Effect.runSyncWith(context)(
           diagnose(SIGIL_COMPONENT_FAILED, {
             where: `component "${component}"`,
@@ -181,7 +227,7 @@ export const makeRuntime: Effect.Effect<Runtime, never, Scope.Scope> =
             level: "Error",
           }),
         ),
-    )
+    })
   })
 
 /**
