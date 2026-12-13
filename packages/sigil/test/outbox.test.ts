@@ -8,10 +8,12 @@ import {
   Schedule,
   Schema,
   Scope,
+  Stream,
 } from "effect"
 import { KeyValueStore } from "effect/persistence"
 import { expect } from "vitest"
-import { Online, Outbox } from "sigil/outbox"
+import { Online } from "sigil/online"
+import { Outbox } from "sigil/outbox"
 
 class NetworkError extends Data.TaggedError("NetworkError") {}
 class Refused extends Data.TaggedError("Refused") {}
@@ -59,7 +61,7 @@ const savedKeys = Effect.fnUntraced(function* (name: string) {
 }, Effect.orDie)
 
 const withOnline = (latch: Latch.Latch) =>
-  Effect.provideService(Online, { wait: latch.await })
+  Effect.provideService(Online, { wait: latch.await, reconnects: Stream.never })
 
 const test = (
   name: string,

@@ -77,7 +77,7 @@ export const SIGIL_COMPONENT_FAILED: Diagnostic = {
   kind: "run",
   shows: "[SIGIL_COMPONENT_FAILED]",
   what: "A component body failed, or waited, and no error boundary is above it.",
-  fix: "Read the cause; load data with `resource` or a `query`, and handle failures with `recover`.",
+  fix: "Read the cause; load data with a `query` (`yield* query.use(arg)`), and handle failures with `recover`.",
 }
 
 export const SIGIL_NAVIGATION_FAILED: Diagnostic = {
@@ -94,14 +94,6 @@ export const SIGIL_HYDRATION_MISMATCH: Diagnostic = {
   shows: "[SIGIL_HYDRATION_MISMATCH]",
   what: "The browser built another view than the server drew; the differing nodes were drawn again.",
   fix: "Render both from the same state: give routes a `schema` and pass `Router.readState()`.",
-}
-
-export const SIGIL_DUPLICATE_LOAD: Diagnostic = {
-  code: "SIGIL_DUPLICATE_LOAD",
-  kind: "warning",
-  shows: "[SIGIL_DUPLICATE_LOAD]",
-  what: "The same lookup ran for the same key in two places while the first run was still on its way, for example a `resource` in every row of a list.",
-  fix: "Read it through a `query` (`yield* query.use(arg)`): concurrent reads of one argument share one lookup.",
 }
 
 export const SIGIL_LOADER_WATERFALL: Diagnostic = {

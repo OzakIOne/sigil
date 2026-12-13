@@ -17,7 +17,7 @@ flowchart TB
     tabs["Tabs.machine + connect"]
   end
   subgraph sigil["sigil"]
-    signal["sigil/signal: computed, watch, owner tree (read-only)<br/>resource, fromStream (Effect ↔ owner)"]
+    signal["sigil/signal: computed, watch, owner tree (read-only)<br/>fromStream (Effect ↔ owner)"]
     dom["sigil/dom: h builder, DOM host, regions, For, Show, bind"]
     machine["sigil/machine: Machine, State, Event, the actor, Actor.make, useMachine, select, project"]
     router["sigil/router: Route tree, pages, Router, Link, Outlet"]
@@ -84,7 +84,7 @@ other row's element.
 family). A write marks dependents `DIRTY`/`CHECK`; a read refreshes only what is stale; watchers flush once
 when the outermost write ends. Every computation is an owner: rerunning or disposing it disposes its children
 and runs `onCleanup`s. Its writers are the framework's own: `useMachine` (for `select` and `project`), the
-router's matches, `resource`, `fromStream`, queries. Apps get the read side from `sigil/signal`:
+router's matches, `fromStream`, queries. Apps get the read side from `sigil/signal`:
 `computed`, `watch`, `untrack`, `selector`, `owner`, `onCleanup`, `getOwner`, `runWithOwner`.
 
 Effect does not track reads, so it is not the signal graph (see
@@ -96,8 +96,8 @@ states. Each is an Effect yielded in a component body, so the services it needs 
 const Note = component((props: { readonly id: Accessor<number> }) =>
   Effect.gen(function* () {
     const notes = yield* Notes // a service: part of the view's type
-    const note = yield* resource(props.id, notes.get) // AsyncResult<A, E>; a new key interrupts the old
-    // fiber, the previous value stays visible with waiting: true
+    const note = yield* noteQuery.use(props.id) // AsyncResult<A, E>, cached and shared by argument; a new
+    // argument shows the previous value with waiting: true until its own settles
     const editor = yield* useMachine(noteEditor) // Saving's .task runs notes.save; leaving Saving interrupts it
     yield* Effect.forkScoped(notes.watch) // interrupted when the component is removed
     return h.article(
@@ -111,7 +111,7 @@ const Note = component((props: { readonly id: Accessor<number> }) =>
 ```
 
 A body that is an Effect runs synchronously with the services `render` was given and a Scope that closes
-when the component is removed; it must not wait (load with `resource`).
+when the component is removed; it must not wait (load with a query: `yield* query.use(arg)`).
 
 ## 2. Views: regions instead of a VDOM
 
@@ -133,7 +133,7 @@ inserting owner.
 - `For` keeps one owner and one DOM range per key and moves ranges on reorder. `Show` switches branches.
 
 No compiler: `{count}` or `{() => count() + 1}` is reactive, `{count()}` is read once. The accessors come from
-a machine's `select` or `project`, a `computed`, a `resource` or a match; a function prop that reads a projected row's
+a machine's `select` or `project`, a `computed`, a query or a match; a function prop that reads a projected row's
 `title` reruns when that title changes and for nothing else.
 
 ### Services in the type
@@ -309,7 +309,7 @@ FindMyWay alone is 4.2 kB and ~1 µs per match; `beforeLoad` keeps HttpRouter's 
 
 ## Cancellation
 
-Work has one owner and stops with it: a component's Scope (`resource`, `Effect.forkScoped`, `useMachine`), a
+Work has one owner and stops with it: a component's Scope (`query.use`, `Effect.forkScoped`, `useMachine`), a
 machine state (`.task`), a navigation (loaders), or a shown match (its background reload, interrupted when a
 navigation leaves the match; the reload's cached result is dropped, so the next visit loads again). A `query`
 lookup is shared, so it is owned by its readers: the components that `use` its argument and the loaders that
@@ -338,7 +338,7 @@ const App = Layer.effectDiscard(
 Layer.launch(App).pipe(Effect.runFork)
 ```
 
-One Layer is the only wiring. Loaders, guards, component bodies, resources and machine work run
+One Layer is the only wiring. Loaders, guards, component bodies, queries and machine work run
 with it, and the compiler checks that it provides everything they yield. The router is disposed when the
 Layer's Scope closes.
 
@@ -370,8 +370,8 @@ Layer's Scope closes.
 Ordered by value for the effort. The ideas come from [solid-and-atom.md §4](research/solid-and-atom.md) and
 [ecosystem.md §5](research/ecosystem.md).
 
-1. **Split `watch` into compute + apply and forbid writes inside computations** (S; Solid). `resource`
-   writes its result signal from inside a watcher, which re-enters the flush. Machines are the only app
+1. **Split `watch` into compute + apply and forbid writes inside computations** (S; Solid). `query.use`
+   subscribes from inside a watcher, which can write a result signal and re-enter the flush. Machines are the only app
    writers, so the remaining writers are the framework's.
 2. **Async computeds as fibers**: `computed.effect(() => Api.user(id()))` (M; Atom `makeEffect`).
 3. **Less accessor tax**: cached tagged templates with `cloneNode` (no build step), or

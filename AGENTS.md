@@ -11,7 +11,7 @@
   connection that retries); both from `sigil/machine`, each with a `name`. A component runs one with
   `useMachine`, a service with `Actor.make` in its Layer: the same actor and handle either way.
 - Effect runs async work. Work the user causes is a machine state's `.task`; other fibers started from the UI
-  are tied to a component (`resource`, `Effect.forkScoped`) or a state Scope, never left running.
+  are tied to a component (`query.use`, `Effect.forkScoped`) or a state Scope, never left running.
 - Component behaviour goes in a machine with `connect` in `packages/kit`; markup only spreads its parts with
   `bind`.
 - A bug fix comes with a regression test. Router and kit behaviour is tested through the DOM (happy-dom).

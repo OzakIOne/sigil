@@ -45,8 +45,8 @@ export { SceneError } from "./settle.ts"
  * A scene: the app rendered into happy-dom, in memory at a URL, with the
  * services the test gives it, driven by steps a user takes. Every step and
  * assertion settles first (and a step after it acts): it runs what is
- * scheduled, then, while the router, a machine's task, a `resource` or a
- * query lookup is still busy, moves the `TestClock` to the next timer, so a
+ * scheduled, then, while the router, a machine's task or a query
+ * lookup is still busy, moves the `TestClock` to the next timer, so a
  * slow loader or task finishes at unit speed. A defect, a typed failure
  * nobody handles, an error-level log (every `SIGIL_*` error report) or a
  * listener that throws fails the step that caused it, unless the step is
@@ -63,7 +63,7 @@ export interface StepOptions {
   readonly running?: ReadonlyArray<string>
   /**
    * `"pending"`: the step runs what is scheduled but does not move the
-   * `TestClock`, so it ends with a navigation (a loader, a `resource`, a
+   * `TestClock`, so it ends with a navigation (a loader, a
    * query, a task) still pending, and the test can look at the pending UI.
    * Time stands still for the next steps and assertions too, until nothing
    * is busy or `scene.settle` (`scene.advance` still moves it by what it is
@@ -389,7 +389,7 @@ export function make(
     })
     const nameOf = (actor: string) => names.get(actor) ?? actor
 
-    // Work the router and resources report.
+    // Work the router and queries report.
     const probes = new Set<() => Busy | undefined>()
     const work = {
       watch: (probe: () => Busy | undefined) => {

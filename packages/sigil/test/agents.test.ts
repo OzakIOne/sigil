@@ -13,6 +13,7 @@ import * as live from "sigil/live"
 import * as query from "sigil/query"
 import * as server from "sigil/server"
 import * as outbox from "sigil/outbox"
+import * as online from "sigil/online"
 import * as log from "sigil/log"
 import * as devtools from "sigil/devtools"
 import * as replay from "sigil/replay"
@@ -48,6 +49,7 @@ describe("AGENTS.md", () => {
     live,
     server,
     outbox,
+    online,
     log,
     devtools,
     replay,

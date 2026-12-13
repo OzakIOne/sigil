@@ -11,12 +11,12 @@ import {
   valueMachine,
 } from "sigil/machine"
 import { Link, Outlet, Route, Router, RouterView } from "sigil/router"
-import { resource } from "sigil/signal"
+import { Query, QueryClient } from "sigil/query"
 import { check, label, role, Scene, text } from "sigil/test"
 
 /**
  * The harness itself: settling waits for a slow loader, a task and a
- * resource by moving the TestClock; failures fail the step; a locator must
+ * query by moving the TestClock; failures fail the step; a locator must
  * match exactly one element.
  */
 
@@ -138,25 +138,29 @@ describe("settling", () => {
     }).pipe(Effect.scoped),
   )
 
-  it.effect("waits for a resource", () =>
+  it.effect("waits for a query", () =>
     Effect.gen(function* () {
+      const greeting = Query.make({
+        name: "greeting",
+        arg: Schema.String,
+        lookup: (name) => Effect.as(Effect.sleep("3 seconds"), `Hello ${name}`),
+      })
       const Greeting = component(() =>
         Effect.gen(function* () {
-          const greeting = yield* resource(
-            () => "ada",
-            (name) => Effect.as(Effect.sleep("3 seconds"), `Hello ${name}`),
-          )
+          const result = yield* greeting.use(() => "ada")
           return (
             <p>
               {() => {
-                const result = greeting()
-                return result._tag === "Success" ? result.value : "…"
+                const shown = result()
+                return shown._tag === "Success" ? shown.value : "…"
               }}
             </p>
           )
         }),
       )
-      const scene = yield* Scene.make(Greeting())
+      const scene = yield* Scene.make(Greeting(), {
+        layers: [QueryClient.layer],
+      })
       yield* scene.expect(text("Hello ada")).toBeVisible
       expect(yield* Clock.currentTimeMillis).toBe(3000)
     }).pipe(Effect.scoped),

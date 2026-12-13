@@ -138,7 +138,7 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 
 | Path                         | What                                                                                                                                                              |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/sigil/src/signal`  | the signal engine and owners; `resource`, `fromStream` (Effects)                                                                                                  |
+| `packages/sigil/src/signal`  | the signal engine and owners; `fromStream` (an Effect)                                                                                                            |
 | `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)                                                                                              |
 | `packages/sigil/src/machine` | machines (`Machine.make`, `State`, `Event`, `valueMachine`), their actor, `Actor.make`, `useMachine`: senders, `select`, `project`, `can`, `Elements`; `simulate` |
 | `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                                                                                                      |

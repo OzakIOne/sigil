@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { expect } from "vitest"
 import { component, h } from "sigil/dom"
 import { Event, Machine, State, useMachine } from "sigil/machine"
-import { resource, watch } from "sigil/signal"
+import { watch } from "sigil/signal"
 // test driver: a source the test writes from outside any component
 import { signal } from "../src/signal/core.ts"
 import { renderTree } from "sigil/tree"
@@ -36,25 +36,25 @@ it.live("closing the render Scope waits for a component's finalizers", () =>
   }),
 )
 
-it.live("closing the render Scope waits for a resource's interruption", () =>
-  Effect.gen(function* () {
-    const log: Array<string> = []
-    const Loader = component(() =>
-      Effect.gen(function* () {
-        yield* resource(
-          () => 1,
-          () =>
+it.live(
+  "closing the render Scope waits for a scoped fiber's interruption",
+  () =>
+    Effect.gen(function* () {
+      const log: Array<string> = []
+      const Loader = component(() =>
+        Effect.gen(function* () {
+          yield* Effect.forkScoped(
             Effect.never.pipe(
-              Effect.onInterrupt(() => slowly(log, "load stopped")),
+              Effect.onInterrupt(() => slowly(log, "fiber stopped")),
             ),
-        )
-        return "loading"
-      }),
-    )
-    yield* Effect.scoped(renderTree(Loader()))
-    log.push("render Scope closed")
-    expect(log).toEqual(["load stopped", "render Scope closed"])
-  }),
+          )
+          return "loading"
+        }),
+      )
+      yield* Effect.scoped(renderTree(Loader()))
+      log.push("render Scope closed")
+      expect(log).toEqual(["fiber stopped", "render Scope closed"])
+    }),
 )
 
 const SaveState = State({ Saving: {} })

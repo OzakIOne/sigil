@@ -2,7 +2,7 @@
  * End-to-end cancellation in headless Chrome: the page bench/browser/cancel.ts
  * asks a real Effect `NodeHttpServer` (`GET /slow/:name`, a handler that waits
  * until it is interrupted) with Effect's fetch `HttpClient`. Removing the
- * component (query, resource, machine task) or navigating away from the route
+ * component (query, machine task) or navigating away from the route
  * (loaders) must interrupt the handler's fiber on the server. Exits 1 when one
  * is not interrupted within 2 s.
  * Usage: node bench/cancel.ts [--chrome=path]
@@ -72,12 +72,12 @@ const served = await serve(
 try {
   const page = await served.browser.newPage()
   await page.goto(`${served.url}/cancel.html?api=${encodeURIComponent(api)}`)
-  const names = ["query", "resource", "task", "loader-query", "loader"]
+  const names = ["query", "task", "loader-query", "loader"]
   expect(
     await until(() => names.every((name) => started.has(name))),
     `every request reached the server (${[...started].join(", ")})`,
   )
-  for (const part of ["query", "resource", "task"]) {
+  for (const part of ["query", "task"]) {
     await page.click(`#hide-${part}`)
     expect(
       await until(() => interrupted.has(part)),

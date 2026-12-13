@@ -70,7 +70,7 @@ Reading the table:
 - **Runtime reports have codes and a fix.** Each one starts with its code (`[SIGIL_NO_ROUTER]` …), then says
   where (`in:`) and what to do (`fix:`); the errors table in
   [packages/sigil/AGENTS.md](../packages/sigil/AGENTS.md) lists them all. Some catch slow or wasteful code while
-  it runs: `SIGIL_DUPLICATE_LOAD` (one lookup run twice at once), `SIGIL_LOADER_WATERFALL` (a slow
+  it runs: `SIGIL_LOADER_WATERFALL` (a slow
   `beforeLoad` that holds every loader) and `SIGIL_HYDRATION_MISMATCH` (the browser built another view than the
   server drew). The reports do not link docs, as Solid's do.
 

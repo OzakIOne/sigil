@@ -15,4 +15,4 @@ export {
   untrack,
   watch,
 } from "./core.ts"
-export { fromStream, resource } from "./effect.ts"
+export { fromStream } from "./effect.ts"

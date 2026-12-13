@@ -2,9 +2,8 @@ import { it } from "@effect/vitest"
 import { Context, Effect, Layer, Logger } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
-import { component, h, provideService, render } from "sigil/dom"
+import { h, provideService, render } from "sigil/dom"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
-import { resource } from "sigil/signal"
 
 /** Collects the codes of the warnings logged while `effect` runs. */
 const codesOf = Effect.fnUntraced(function* <A, E, R>(
@@ -24,51 +23,6 @@ const codesOf = Effect.fnUntraced(function* <A, E, R>(
   )
   return codes
 })
-
-const getNote = (id: number) => Effect.as(Effect.sleep(10), `note ${id}`)
-
-const Row = component((props: { readonly id: number }) =>
-  Effect.map(
-    resource(() => props.id, getNote),
-    (note) => h.li(() => (note()._tag === "Success" ? "loaded" : "…")),
-  ),
-)
-
-it.live("the same lookup in flight twice for one key is a duplicate", () =>
-  Effect.gen(function* () {
-    const codes = yield* codesOf(
-      Effect.scoped(
-        Effect.andThen(
-          render(
-            h.ul(Row({ id: 1 }), Row({ id: 1 }), Row({ id: 2 })),
-            document.createElement("div"),
-          ),
-          Effect.sleep(20),
-        ),
-      ),
-    )
-    // Two rows ask for note 1 at once: one warning; note 2 is asked once.
-    expect(codes).toEqual(["SIGIL_DUPLICATE_LOAD"])
-  }),
-)
-
-it.live(
-  "the same key asked again after the first run ended is not a duplicate",
-  () =>
-    Effect.gen(function* () {
-      const codes = yield* codesOf(
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* render(Row({ id: 1 }), document.createElement("div"))
-            yield* Effect.sleep(20)
-            yield* render(Row({ id: 1 }), document.createElement("div"))
-            yield* Effect.sleep(20)
-          }),
-        ),
-      )
-      expect(codes).toEqual([])
-    }),
-)
 
 const routed = (beforeLoadMs: number) => {
   const rootRoute = Route.root()

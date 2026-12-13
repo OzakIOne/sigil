@@ -15,6 +15,7 @@
     "./query": "./src/query/index.ts",
     "./server": "./src/server/index.ts",
     "./outbox": "./src/outbox/index.ts",
+    "./online": "./src/online/index.ts",
     "./log": "./src/log/index.ts",
     "./devtools": "./src/devtools/index.ts",
     "./replay": "./src/replay/index.ts",

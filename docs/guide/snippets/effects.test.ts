@@ -1,6 +1,6 @@
 import { it } from "@effect/vitest"
 import { Cause, Context, Data, Effect, Layer, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import { AsyncResult, Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import {
   ErrorBoundary,
@@ -11,7 +11,7 @@ import {
   render,
 } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
-import { resource } from "sigil/signal"
+import { Query, QueryClient } from "sigil/query"
 
 class Greeter extends Context.Service<
   Greeter,
@@ -21,6 +21,13 @@ class Greeter extends Context.Service<
     greet: (name) => Effect.succeed(`hello ${name}`).pipe(Effect.delay(10)),
   })
 }
+
+// Data a component shows: cached by argument, shared by its readers.
+const greeting = Query.make({
+  name: "greeting",
+  arg: Schema.String,
+  lookup: (name: string) => Greeter.use((greeter) => greeter.greet(name)),
+})
 
 // Removing the component interrupts the run; a click while it runs is ignored.
 const nameForm = valueMachine({
@@ -39,9 +46,8 @@ const nameForm = valueMachine({
 
 const Greeting = component(() =>
   Effect.gen(function* () {
-    const greeter = yield* Greeter
     const form = yield* useMachine(nameForm)
-    const reply = yield* resource(form.value, greeter.greet)
+    const reply = yield* greeting.use(form.value)
     yield* Effect.forkScoped(Effect.logInfo("Greeting mounted"))
     return h.div(
       h.p(() => AsyncResult.getOrElse(reply(), () => "loading…")),
@@ -58,7 +64,7 @@ const Greeting = component(() =>
 )
 
 it.live(
-  "resources, machine tasks and scoped fibers run with the app's services",
+  "queries, machine tasks and scoped fibers run with the app's services",
   () =>
     Effect.gen(function* () {
       const container = document.createElement("div")
@@ -80,7 +86,14 @@ it.live(
       input.dispatchEvent(new globalThis.Event("input"))
       yield* Effect.sleep(20)
       expect(container.textContent).toBe("hello linussave") // an edit after Done goes back to Idle
-    }).pipe(Effect.scoped, Effect.provide(Greeter.layer)),
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(Greeter.layer, QueryClient.layer).pipe(
+          Layer.provideMerge(Reactivity.layer),
+        ),
+      ),
+    ),
 )
 
 class Theme extends Context.Service<Theme, { readonly name: string }>()(

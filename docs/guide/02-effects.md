@@ -8,22 +8,33 @@ typed errors become the view's `E`, and `render` takes only views whose `E` is `
 handles is a type error too (see `recover` below).
 
 ```ts snippets/effects.test.ts
+// Data a component shows: cached by argument, shared by its readers.
+const greeting = Query.make({
+  name: "greeting",
+  arg: Schema.String,
+  lookup: (name: string) => Greeter.use((greeter) => greeter.greet(name)),
+})
+```
+
+```ts snippets/effects.test.ts
 const Greeting = component(() =>
   Effect.gen(function* () {
-    const greeter = yield* Greeter
     const form = yield* useMachine(nameForm)
-    const reply = yield* resource(form.value, greeter.greet)
+    const reply = yield* greeting.use(form.value)
     yield* Effect.forkScoped(Effect.logInfo("Greeting mounted"))
 ```
 
-|                              | Use it for                                      | When it stops                                                               |
-| ---------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------- |
-| `yield* resource(key, load)` | data that depends on accessors                  | a new key interrupts the old load; the old value stays with `waiting: true` |
-| a state's `.task`            | work the user causes: a save, a submit          | its state is left (the machine stops with the component)                    |
-| `yield* Effect.forkScoped`   | anything else: logging, polling, a subscription | the component is removed (its Scope closes)                                 |
-| `yield* Tag`                 | a service, used in handlers or passed down      | —                                                                           |
+|                            | Use it for                                      | When it stops                                                                                               |
+| -------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `yield* query.use(arg)`    | data that depends on accessors                  | its last reader leaves; a new argument keeps the old value shown with `waiting: true` until its own settles |
+| a state's `.task`          | work the user causes: a save, a submit          | its state is left (the machine stops with the component)                                                    |
+| `yield* Effect.forkScoped` | anything else: logging, polling, a subscription | the component is removed (its Scope closes)                                                                 |
+| `yield* Tag`               | a service, used in handlers or passed down      | —                                                                                                           |
 
-The body runs synchronously when the view is built: it must not wait. Load data with `resource`.
+The body runs synchronously when the view is built: it must not wait. Load data with a query, the one way to
+load data in a component: its results are cached by the argument's Schema encoding, so rows that ask for the
+same note share one lookup, and a loader that calls `query.get(arg)` fills the same cache. A query needs
+`QueryClient.layer` ([Router](06-router.md) has the rest).
 
 Values are `AsyncResult`s from `effect/reactivity`:
 
@@ -72,7 +83,7 @@ failure event's transition drops.
 Rendering is an Effect too. `render` requires the services of every component below, provides them to their
 bodies, and disposes the view when the Scope closes. Each component's Scope is a child of its parent
 component's, and the top one of `render`'s: removing a component closes its Scope without making the UI wait,
-while closing `render`'s Scope waits until every finalizer and fiber below it (`resource`,
+while closing `render`'s Scope waits until every finalizer and fiber below it (queries,
 `Effect.forkScoped`, machines and their state work) has stopped:
 
 ```ts snippets/effects.test.ts

@@ -2,8 +2,8 @@ import { Context, Effect } from "effect"
 
 /**
  * Work the app has going on that a scene waits for when it settles: a
- * navigation, a background reload, a `resource` lookup, a page module being
- * imported. The router and `resource` report theirs here; by default nobody
+ * navigation, a background reload, a `query` lookup, a page module being
+ * imported. The router and `query.use` report theirs here; by default nobody
  * listens. Kept apart from `sigil/test` so the router does not bundle it.
  */
 

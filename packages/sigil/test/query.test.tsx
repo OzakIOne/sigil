@@ -1,10 +1,21 @@
 import { it } from "@effect/vitest"
-import { Context, Effect, Fiber, Layer, Schedule, Schema } from "effect"
+import {
+  Context,
+  Effect,
+  Fiber,
+  Layer,
+  PubSub,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { component, h, provideService, render } from "sigil/dom"
+import { Online } from "sigil/online"
 import { Query, QueryClient } from "sigil/query"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
+import { watch } from "sigil/signal"
 // test driver: an argument the test changes from outside the component
 import { signal } from "../src/signal/core.ts"
 
@@ -130,6 +141,35 @@ it.live("a component follows its argument", () =>
     expect(container.textContent).toBe("one")
     expect(lookups).toEqual([1, 2])
   }).pipe(Effect.scoped, Effect.provide(services)),
+)
+
+it.live(
+  "a new argument with nothing cached shows the previous result, waiting",
+  () =>
+    Effect.gen(function* () {
+      reset()
+      backend.delay = 10
+      const id = signal(1)
+      const seen: Array<string> = []
+      const Probe = component(() =>
+        Effect.map(noteQuery.use(id), (note) => {
+          watch(() => {
+            const result = note()
+            seen.push(`${show(result)}${result.waiting ? " (waiting)" : ""}`)
+          })
+          return h.span(() => show(note()))
+        }),
+      )
+      const container = document.createElement("div")
+      yield* render(Probe(), container)
+      yield* wait(20)
+      id.set(2)
+      yield* wait(1)
+      expect(container.textContent).toBe("one")
+      yield* wait(20)
+      expect(container.textContent).toBe("two")
+      expect(seen).toEqual(["… (waiting)", "one", "one (waiting)", "two"])
+    }).pipe(Effect.scoped, Effect.provide(services)),
 )
 
 it.live("a result nobody shows is not reloaded, but its next read is", () =>
@@ -372,4 +412,27 @@ it.live(
       expect(container.textContent).toBe("uno")
       expect(lookups).toEqual([1, 1])
     }).pipe(Effect.scoped, Effect.provide(services)),
+)
+
+it.live(
+  "a reconnect reported by the Online service looks shown results up again",
+  () =>
+    Effect.gen(function* () {
+      reset()
+      const reconnects = yield* PubSub.unbounded<void>()
+      const online = Layer.succeed(Online, {
+        wait: Effect.void,
+        reconnects: Stream.fromPubSub(reconnects),
+      })
+      yield* Effect.gen(function* () {
+        const container = document.createElement("div")
+        yield* render(Title({ id: () => 1 }), container)
+        yield* wait(5)
+        db.set(1, "uno")
+        yield* PubSub.publish(reconnects, undefined)
+        yield* wait(5)
+        expect(container.textContent).toBe("uno")
+        expect(lookups).toEqual([1, 1])
+      }).pipe(Effect.provide(services.pipe(Layer.provide(online))))
+    }).pipe(Effect.scoped),
 )

@@ -1,6 +1,5 @@
 import {
   Cause,
-  Context,
   Duration,
   Effect,
   Latch,
@@ -12,6 +11,7 @@ import {
 import { SecureRandom } from "effect/crypto"
 import { KeyValueStore } from "effect/persistence"
 import { SIGIL_DEAD_LETTER, diagnose } from "../diagnostics/index.ts"
+import { Online } from "../online/online.ts"
 import { type Accessor, batch, signal } from "../signal/core.ts"
 
 /**
@@ -22,29 +22,6 @@ import { type Accessor, batch, signal } from "../signal/core.ts"
  * A write the network loses is retried; a write the server refuses moves to
  * the dead letters, where the user retries or discards it.
  */
-
-/** Whether the device can reach the network. `wait` completes once it can. */
-export interface Connectivity {
-  readonly wait: Effect.Effect<void>
-}
-
-/** Online in a page without `window` (a server, a test); else `navigator.onLine` and the `online` event. */
-const browserOnline: Connectivity = {
-  wait: Effect.callback<void>((resume) => {
-    if (typeof window === "undefined" || navigator.onLine !== false) {
-      resume(Effect.void)
-      return
-    }
-    const online = () => resume(Effect.void)
-    window.addEventListener("online", online, { once: true })
-    return Effect.sync(() => window.removeEventListener("online", online))
-  }),
-}
-
-/** The connectivity an outbox waits for. Provide one to drive it in tests (a `Latch`'s `await` is one). */
-export const Online = Context.Reference<Connectivity>("sigil/outbox/Online", {
-  defaultValue: () => browserOnline,
-})
 
 export interface OutboxOptions<A, I, E, R> {
   /** Unique among the app's outboxes: names its storage and its lock across tabs. */

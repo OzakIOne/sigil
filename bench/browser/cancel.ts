@@ -1,9 +1,9 @@
 /**
  * The page bench/cancel.ts drives in Chrome: each piece of async work asks
  * `GET <api>/slow/<name>` with Effect's fetch `HttpClient`, and a button takes
- * away what started it: a component reading a query, a component with a
- * `resource`, a component whose machine runs a task, and a route branch whose
- * loaders read a query and the API (left by navigating home).
+ * away what started it: a component reading a query, a component whose
+ * machine runs a task, and a route branch whose loaders read a query and the
+ * API (left by navigating home).
  */
 import { Context, Effect, FiberSet, Layer, Schema } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
@@ -12,7 +12,6 @@ import { component, h, provideService, render, Show } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
 import { Query, QueryClient } from "sigil/query"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
-import { resource } from "sigil/signal"
 
 const api = new URLSearchParams(location.search).get("api") ?? ""
 
@@ -32,13 +31,6 @@ const QueryReader = component(() =>
   Effect.map(
     slowQuery.use(() => "query"),
     (result) => h.p(() => `query: ${result()._tag}`),
-  ),
-)
-
-const ResourceReader = component(() =>
-  Effect.map(
-    resource(() => "resource", getText),
-    (result) => h.p(() => `resource: ${result()._tag}`),
   ),
 )
 
@@ -68,15 +60,14 @@ const leafRoute = Route.make(layoutRoute, {
   loader: () => getText("loader"),
 })
 
-const parts = ["query", "resource", "task"] as const
+const parts = ["query", "task"] as const
 const shown = valueMachine({
   name: "shown",
   schema: Schema.Struct({
     query: Schema.Boolean,
-    resource: Schema.Boolean,
     task: Schema.Boolean,
   }),
-  initial: { query: true, resource: true, task: true },
+  initial: { query: true, task: true },
   events: { Hide: { part: Schema.Literals(parts) } },
   on: { Hide: (value, { part }) => ({ ...value, [part]: false }) },
 })
@@ -111,10 +102,6 @@ const App = component(() =>
       Show({
         when: () => visible.value().query,
         children: () => QueryReader(),
-      }),
-      Show({
-        when: () => visible.value().resource,
-        children: () => ResourceReader(),
       }),
       Show({ when: () => visible.value().task, children: () => Saver() }),
       provideService(RouterView(), Router, router),

@@ -10,8 +10,10 @@ import {
   Schedule,
   Schema,
   Scope,
+  Stream,
 } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
+import { Online } from "../online/online.ts"
 import type { ReactivityKey } from "../router/route.ts"
 import {
   type Accessor,
@@ -201,27 +203,29 @@ export class QueryClient extends Context.Service<
         else if (entry.users > 0) start(entry)
       }
 
-      if (typeof window !== "undefined" && typeof document !== "undefined") {
+      // Back online: invalidations may have been missed, every shown result looks up again.
+      yield* Effect.forkScoped(
+        Stream.runForEach((yield* Online).reconnects, () =>
+          Effect.sync(() => {
+            for (const entry of entries.values()) invalidate(entry)
+          }),
+        ),
+      )
+      if (typeof document !== "undefined") {
         // Back to the tab: shown results that went stale meanwhile look up again.
         const onVisible = () => {
           if (document.visibilityState !== "visible") return
           for (const entry of entries.values())
             if (entry.users > 0 && !fresh(entry, entry.query)) invalidate(entry)
         }
-        // Back online: invalidations may have been missed, every shown result looks up again.
-        const onOnline = () => {
-          for (const entry of entries.values()) invalidate(entry)
-        }
         yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            document.addEventListener("visibilitychange", onVisible)
-            window.addEventListener("online", onOnline)
-          }),
+          Effect.sync(() =>
+            document.addEventListener("visibilitychange", onVisible),
+          ),
           () =>
-            Effect.sync(() => {
-              document.removeEventListener("visibilitychange", onVisible)
-              window.removeEventListener("online", onOnline)
-            }),
+            Effect.sync(() =>
+              document.removeEventListener("visibilitychange", onVisible),
+            ),
         )
       }
 
@@ -408,11 +412,16 @@ export const make = <Arg, A, E, R>(
         })
       })
       onCleanup(() => current.peek()?.release())
-      return computed(
-        () =>
-          (current()?.result() ??
-            AsyncResult.initial(true)) as AsyncResult.AsyncResult<A, E>,
-      )
+      // A new argument with nothing cached shows the previous one's result, waiting.
+      return computed<AsyncResult.AsyncResult<A, E>>((previous) => {
+        const result = (current()?.result() ??
+          AsyncResult.initial(true)) as AsyncResult.AsyncResult<A, E>
+        return result._tag === "Initial" &&
+          previous !== undefined &&
+          previous._tag !== "Initial"
+          ? AsyncResult.waitingFrom(Option.some(previous))
+          : result
+      })
     }),
   }
   return query

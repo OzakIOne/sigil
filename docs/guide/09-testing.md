@@ -58,7 +58,7 @@ field's value, one key and `input` event per character), `upload(locator, files)
 (`"Enter"`, `"Escape"`, `"ArrowLeft"`, `"Shift+Tab"`; Enter and Space activate a button, Tab moves the focus,
 unless a listener prevents it), `select(locator, option)` and `navigate(href)`. Each one is an Effect that
 **settles** before and after: it runs what is scheduled; while a navigation, a background reload, a
-`resource`, a query lookup or a machine's task is still busy, it moves the `TestClock` to the next timer. A
+query lookup or a machine's task is still busy, it moves the `TestClock` to the next timer. A
 click on a disabled element fails. `scene.advance(duration)` runs
 timers nothing waits for, such as a dialog that closes itself.
 

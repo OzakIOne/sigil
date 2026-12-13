@@ -547,7 +547,7 @@ export type DeclaredTag<Name extends string, Parent extends string> = [
  *
  * The body may be an Effect: `component(() => Effect.gen(function* () { const
  * notes = yield* Notes; ... }))`. It runs synchronously (a body must not
- * wait: load data with `resource`), with a Scope that closes when the
+ * wait: load data with a `query`), with a Scope that closes when the
  * component is removed. Its services, and `Scope`, become the view's `R`, so
  * the app only compiles once `render` provides them. Its typed errors become
  * the view's `E`, so it only compiles once a `recover` above it handles them;

@@ -1,100 +1,14 @@
-import { Cause, Effect, Exit, FiberHandle, Option, Scope, Stream } from "effect"
-import { SIGIL_DUPLICATE_LOAD } from "../diagnostics/codes.ts"
-import { diagnose } from "../diagnostics/index.ts"
-import { AsyncResult } from "effect/reactivity"
-import { Work } from "../test/work.ts"
-import { type Accessor, signal, untrack, watch } from "./core.ts"
+import { Effect, Scope, Stream } from "effect"
+import { type Accessor, signal } from "./core.ts"
 
 /**
  * Effects that bind async work to the UI. Each is yielded in a component
  * body, so its services become the component's: a missing one is a type
  * error at `render`. Each fiber belongs to the component's Scope: removing
  * the component interrupts it, and closing the render's Scope waits for it.
- * To read a service, `yield*` it; to run a fiber for the component's
- * lifetime, `Effect.forkScoped`.
+ * Data a component loads is a query's (`yield* query.use(arg)`); to run a
+ * fiber for the component's lifetime, `Effect.forkScoped`.
  */
-
-/** Runs of each lookup in flight, by key: a second one is a duplicate. */
-const inflight = new WeakMap<Function, Map<string, number>>()
-
-const track = (load: Function, key: unknown) => {
-  let runs = inflight.get(load)
-  if (runs === undefined) inflight.set(load, (runs = new Map()))
-  const id = keyOf(key)
-  const count = (runs.get(id) ?? 0) + 1
-  runs.set(id, count)
-  return {
-    key: id,
-    duplicate: count > 1,
-    release: () => {
-      const left = runs.get(id)! - 1
-      if (left === 0) runs.delete(id)
-      else runs.set(id, left)
-    },
-  }
-}
-
-const keyOf = (key: unknown): string => {
-  try {
-    return JSON.stringify(key) ?? String(key)
-  } catch {
-    return String(key)
-  }
-}
-
-/**
- * Runs `load(key())` whenever `key` changes and exposes the latest result.
- * A new key interrupts the previous fiber, and the previous value stays
- * visible as `waiting` until the new one settles (stale-while-revalidate).
- */
-export const resource = <K, A, E, R>(
-  key: Accessor<K>,
-  load: (key: K) => Effect.Effect<A, E, R>,
-): Effect.Effect<
-  Accessor<AsyncResult.AsyncResult<A, E>>,
-  never,
-  R | Scope.Scope
-> =>
-  Effect.gen(function* () {
-    const run = yield* FiberHandle.makeRuntime<R, E, A>()
-    const result = signal<AsyncResult.AsyncResult<A, E>>(
-      AsyncResult.initial(true),
-    )
-    let loading: { readonly what: string } | undefined
-    const unwatch = (yield* Work).watch(() => loading)
-    yield* Effect.addFinalizer(() => Effect.sync(unwatch))
-    watch(() => {
-      const current = key()
-      untrack(() => {
-        const previous = result.peek()
-        result.set(AsyncResult.waitingFrom(Option.some(previous)))
-        const done = track(load, current)
-        const loadRun = {
-          what: `resource ${load.name || "(anonymous)"}(${done.key})`,
-        }
-        loading = loadRun
-        run(
-          done.duplicate
-            ? Effect.andThen(
-                diagnose(SIGIL_DUPLICATE_LOAD, {
-                  where: `resource ${load.name || "(anonymous)"}(${done.key})`,
-                }),
-                load(current),
-              )
-            : load(current),
-        ).addObserver((exit) => {
-          done.release()
-          if (loading === loadRun) loading = undefined
-          if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
-            return
-          result.set(
-            AsyncResult.fromExitWithPrevious(exit, Option.some(previous)),
-          )
-        })
-      })
-    })
-    return result as Accessor<AsyncResult.AsyncResult<A, E>>
-  })
 
 /** Follows a Stream for the component's lifetime: the latest element, or `initial` before the first one. */
 export const fromStream = <A, E, R>(

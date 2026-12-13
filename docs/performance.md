@@ -86,7 +86,7 @@ to Dunky exceeds the highest of three runs +20% (`allowed` in the script).
 | -------------------------------------------------------------- | --------------------------------------- | -------: |
 | counter ([counter.sigil.ts](../bench/vs/counter.sigil.ts))     | a machine, `select`, `h`, `render`      |  41.4 kB |
 | two-route app ([router.sigil.ts](../bench/vs/router.sigil.ts)) | + router, a loader, a lazy page         |  56.0 kB |
-| dashboard                                                      | + `resource`, SSE, Schedule             |  74.8 kB |
+| dashboard                                                      | + a task per search, SSE, Schedule      |  74.8 kB |
 | todos                                                          | + router, KeyValueStore, yumcss classes |  77.8 kB |
 | notes                                                          | + JSX, lazy routes, kit Dialog and Tabs |  85.1 kB |
 | effect-ui-kit                                                  | + effect/ui                             | 107.2 kB |

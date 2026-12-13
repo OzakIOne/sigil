@@ -18,7 +18,6 @@ import { useMachine, valueMachine } from "sigil/machine"
 import { Query, QueryClient } from "sigil/query"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 import { renderPage, singleFlight, Live } from "sigil/server"
-import { resource } from "sigil/signal"
 // test driver: whether a component is shown, written from outside any component
 import { signal } from "../src/signal/core.ts"
 
@@ -117,16 +116,6 @@ const slowQuery = Query.make({
 const QueryReader = component((props: { readonly name: string }) =>
   Effect.map(
     slowQuery.use(() => props.name),
-    (result) => h.span(() => result()._tag),
-  ),
-)
-
-const ResourceReader = component((props: { readonly name: string }) =>
-  Effect.map(
-    resource(
-      () => props.name,
-      (name) => getText(`${origin}/slow/${name}`),
-    ),
     (result) => h.span(() => result()._tag),
   ),
 )
@@ -245,29 +234,6 @@ it.live(
       const client = yield* QueryClient
       expect(client.size()).toBe(1)
       expect(server.calls.interrupted).toEqual([])
-    }).pipe(Effect.scoped, Effect.provide(browser)),
-)
-
-it.live(
-  "removing a component interrupts its resource's request on the server",
-  () =>
-    Effect.gen(function* () {
-      const server = yield* startServer(Layer.empty)
-      origin = server.origin
-      const shown = signal(true)
-      const container = document.createElement("div")
-      yield* render(
-        h.div(
-          Show({ when: shown, children: () => ResourceReader({ name: "r" }) }),
-        ),
-        container,
-      )
-      yield* until(() => server.calls.started.includes("r"), "resource started")
-      shown.set(false)
-      yield* until(
-        () => server.calls.interrupted.includes("r"),
-        "resource interrupted on the server",
-      )
     }).pipe(Effect.scoped, Effect.provide(browser)),
 )
 

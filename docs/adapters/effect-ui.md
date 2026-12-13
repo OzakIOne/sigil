@@ -88,7 +88,7 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 ```
 
 - **Body**: `render(component(() => …)(), node)` from `sigil/dom`, run in the mount's Scope. The view is
-  built under a fresh sigil owner, with the component's Effect services, so `Effect.forkScoped` or `resource`
+  built under a fresh sigil owner, with the component's Effect services, so `Effect.forkScoped` or `query.use`
   inside the island can use them. It must run inside `component`: building the view outside it leaves
   `onCleanup` without an owner.
 - **Props in**: the mount's `changes` Stream is read with `fromStream(changes, initial)`, an inbound value, not
