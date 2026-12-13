@@ -32,6 +32,7 @@ const todosRoute = Route.make(rootRoute, {
   path: "/",
   loader: () => Todos.use((todos) => todos.list),
 })
+const aboutRoute = Route.make(rootRoute, { path: "about" })
 
 const adding = valueMachine({
   name: "add-todo",
@@ -73,6 +74,7 @@ const pages = [
       AddTodo(),
     ),
   ),
+  Route.page(aboutRoute, () => h.p("About these todos")),
 ]
 
 it.effect("a user adds a todo", () =>
@@ -100,6 +102,45 @@ it.effect("the button is disabled while the todo is added", () =>
     yield* scene.settle
     yield* scene.expect(role("button", { name: "Add" })).toBeEnabled
   }).pipe(Effect.scoped),
+)
+
+it.effect("the old page stays while the list loads", () =>
+  Effect.gen(function* () {
+    const scene = yield* Scene.make(RouterView(), {
+      url: "/about",
+      layers: [Todos.layer, Router.layer({ root: rootRoute, pages })],
+    })
+    yield* scene.navigate("/", { until: "pending" })
+    yield* scene.expect(text("About these todos")).toBeVisible
+    yield* scene.settle
+    yield* scene.expect(text("About these todos")).toBeAbsent
+    yield* scene.expect(role("listitem")).toHaveText("Write the guide")
+  }).pipe(Effect.scoped),
+)
+
+it.effect("typing a character reruns only the form", () =>
+  Effect.gen(function* () {
+    const scene = yield* Scene.make(RouterView(), {
+      layers: [Todos.layer, Router.layer({ root: rootRoute, pages })],
+    })
+    const step = yield* scene.type(label("Title"), "a")
+    // The field's value is a property: the DOM tree does not change.
+    expect(step.writes).toBe(0)
+    // A budget: the form's bindings rerun, not the list or the page.
+    expect(step.computations).toBeLessThanOrEqual(4)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("the server renders the list under the TestClock", () =>
+  Effect.gen(function* () {
+    const page = yield* Scene.renderPage(
+      "/",
+      { root: rootRoute, pages },
+      { layers: [Todos.layer] },
+    )
+    expect(page.status).toBe(200)
+    expect(page.html).toContain("<li>Write the guide</li>")
+  }),
 )
 
 it.effect("a defect fails the step that caused it", () =>

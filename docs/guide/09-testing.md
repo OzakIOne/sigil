@@ -33,23 +33,33 @@ renders the app itself (an app's `Layer.effectDiscard(render(…))`); its locato
 
 A **locator** finds elements as a user does, and a step or an assertion needs it to match exactly one:
 
-- `role("button", { name: "Add" })`: the ARIA role (explicit, or the element's implicit one) and the
-  accessible name (its label, else its text for buttons, links, headings, tabs, list items);
+- `role("button", { name: "Add" })`: the ARIA role (explicit, or the element's implicit one, as HTML-AAM
+  maps it: an `<output>` is a `status`, a `<header>` a `banner` and a `<footer>` a `contentinfo` only outside
+  `<article>`, `<aside>`, `<nav>`, `<section>` and `<main>`) and the accessible name (`aria-labelledby`,
+  `aria-label`, its `<label>`, then its text for roles named by their content: buttons, links, headings,
+  tabs, list items, cells; else `title`). A `status` is named by its label, not by what it shows.
+  `role("heading", { level: 2 })` matches `<h2>` and `aria-level="2"`;
 - `label("Title")`: a form control by its `<label>`, `aria-label` or `aria-labelledby`;
 - `text("Pick a note.")` or `text(/^Added/)`: the innermost element whose shown text matches.
 
-A string matches exactly (whitespace normalized); a RegExp is tested. Hidden elements (`hidden`, `aria-hidden`,
+Text is read as `innerText` reads it: a block-like element (a `<div>`, a `<p>`, a flex box) and a `<br>` are
+apart from their neighbours, inline ones are joined, so `<span>99</span><div>Sigil ships</div>` reads
+`"99 Sigil ships"`, not `"99Sigil ships"`. A string matches exactly (whitespace normalized); a RegExp is tested. Hidden elements (`hidden`, `aria-hidden`,
 `display: none`) are not matched, unless `{ hidden: true }`. `role("listitem").in(role("complementary"))`
 searches inside the one element the scope matches. When a locator matches nothing, the failure lists what the
 page shows; when it matches several, it lists them.
 
 ## Steps
 
-`click`, `type` (replaces the field's value, one key and `input` event per character), `press(key, locator?)`
-(`"Enter"`, `"Escape"`, `"ArrowLeft"`, `"Shift+Tab"`; Enter and Space activate a button, Tab moves the focus),
-`select(locator, option)` and `navigate(href)`. Each one is an Effect that **settles** before and after: it runs
-what is scheduled; while a navigation, a background reload, a `resource` or a machine's task is still busy, it
-moves the `TestClock` to the next timer. A click on a disabled element fails. `scene.advance(duration)` runs
+`click`, `dblclick` (two clicks, then `dblclick`), `hover` (the pointer enters the element and its ancestors and
+leaves the one hovered before: `pointerenter`, `mouseenter`, `…leave`, then `mousemove`), `type` (replaces the
+field's value, one key and `input` event per character), `upload(locator, files)` (picks `File`s in an
+`<input type="file">`, then `input` and `change`; several need `multiple`), `press(key, locator?)`
+(`"Enter"`, `"Escape"`, `"ArrowLeft"`, `"Shift+Tab"`; Enter and Space activate a button, Tab moves the focus,
+unless a listener prevents it), `select(locator, option)` and `navigate(href)`. Each one is an Effect that
+**settles** before and after: it runs what is scheduled; while a navigation, a background reload, a
+`resource`, a query lookup or a machine's task is still busy, it moves the `TestClock` to the next timer. A
+click on a disabled element fails. `scene.advance(duration)` runs
 timers nothing waits for, such as a dialog that closes itself.
 
 To look at the page while a task runs, name the machine in the step: settling lets its task run, until it ends
@@ -64,13 +74,40 @@ or `scene.settle` waits for everything.
     yield* scene.expect(role("button", { name: "Add" })).toBeEnabled
 ```
 
+To look at the page while a navigation loads, `{ until: "pending" }` stops the step once only timers are
+left: the `TestClock` stands still, for the next assertions too, until `scene.settle` (`scene.advance` still
+moves it by what it is asked).
+
+```ts snippets/testing.test.ts
+    yield* scene.navigate("/", { until: "pending" })
+    yield* scene.expect(text("About these todos")).toBeVisible
+    yield* scene.settle
+    yield* scene.expect(text("About these todos")).toBeAbsent
+    yield* scene.expect(role("listitem")).toHaveText("Write the guide")
+```
+
+A step returns what it did: `writes` (the DOM mutation records it caused), `computations` (runs of computeds
+and watchers; each DOM binding is one) and `defaultPrevented` (a listener cancelled the click or the key, such
+as a `HostEffects.keys` handler that returns `true`). Bound them to keep an update fine-grained:
+
+```ts snippets/testing.test.ts
+    const step = yield* scene.type(label("Title"), "a")
+    // The field's value is a property: the DOM tree does not change.
+    expect(step.writes).toBe(0)
+    // A budget: the form's bindings rerun, not the list or the page.
+    expect(step.computations).toBeLessThanOrEqual(4)
+```
+
 `scene.run(effect)` runs an Effect with the app's services (a `Replay`, a WebMCP tool call) and settles until it
 ends.
 
 ## Assertions
 
 `scene.expect(locator)` has `toHaveText`, `toHaveTexts` (every match, in order), `toBeVisible`, `toBeHidden`,
-`toBeDisabled`, `toBeEnabled`, `toHaveValue`, `toBeFocused` and `toHaveAttribute`. `scene.expectUrl(href)`
+`toBeAbsent`, `toBeDisabled`, `toBeEnabled`, `toHaveValue`, `toBeFocused` and `toHaveAttribute`. `toBeHidden`
+needs an element that is in the page and not shown (`hidden`, `display: none`, a closed dialog); it fails when
+nothing matches, so a test that hides an element does not pass because the element is gone. `toBeAbsent` needs
+no match at all, shown or hidden. `scene.expectUrl(href)`
 checks the URL, and `scene.expectLog(kind, { name, detail })` returns the last event log entry that matches, such
 as a machine's transition. Each settles first.
 
@@ -86,6 +123,22 @@ threw. A failure the test expects goes through `expectFailure`, which also fails
     const error = yield* Effect.flip(scene.click(role("button")))
     expect(error.message).toContain("boom")
     yield* scene.click(role("button")).pipe(scene.expectFailure("boom"))
+```
+
+## Server rendering
+
+`renderPage` from `sigil/server` waits for loaders, and under the `TestClock` nothing moves time: it would
+never end. `Scene.renderPage(href, { root, pages }, { layers })` renders as the server would, moving the
+clock while the render waits on a timer; `layers` are the server's services, built on a `Reactivity`.
+
+```ts snippets/testing.test.ts
+    const page = yield* Scene.renderPage(
+      "/",
+      { root: rootRoute, pages },
+      { layers: [Todos.layer] },
+    )
+    expect(page.status).toBe(200)
+    expect(page.html).toContain("<li>Write the guide</li>")
 ```
 
 ## Property checks
