@@ -14,7 +14,7 @@ import { expect } from "vitest"
 import { component, For, render } from "sigil/dom"
 import { EventLog } from "sigil/log"
 import { Event, Machine, State, useMachine } from "sigil/machine"
-import { Port, type Status } from "sigil/port"
+import { Port } from "sigil/port"
 import { Replay } from "sigil/replay"
 import { Chat, chat } from "./chat.tsx"
 
@@ -193,7 +193,8 @@ const links = Effect.gen(function* () {
         (entry.detail as { event: string }).event === "Link",
     )
     .map(
-      (entry) => (entry.detail as { fields: { status: Status } }).fields.status,
+      (entry) =>
+        (entry.detail as { fields: { status: Port.Status } }).fields.status,
     )
 })
 
@@ -291,7 +292,7 @@ it.live(
             const detail = entry.detail as {
               actor: string
               to: string
-              fields: { status: Status }
+              fields: { status: Port.Status }
             }
             return `${detail.actor} ${detail.to}: ${detail.fields.status}`
           })

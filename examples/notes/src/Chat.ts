@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import { Event, Machine, State } from "sigil/machine"
-import { Port, type PortHandle } from "sigil/port"
+import { Port } from "sigil/port"
 import { Session } from "./Session.ts"
 
 /**
@@ -113,7 +113,7 @@ interface Tabs {
  * `Said`; a tab says it joined when it connects. Returns the disconnect.
  */
 export const acrossTabs = (
-  port: PortHandle<typeof ChatIn.Encoded, typeof ChatOut.Encoded>,
+  port: Port.PortHandle<typeof ChatIn.Encoded, typeof ChatOut.Encoded>,
   tabs: Tabs,
   who: string,
 ) => {

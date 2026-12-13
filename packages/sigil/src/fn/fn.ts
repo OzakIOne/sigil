@@ -113,7 +113,7 @@ export class ServerFns extends Context.Service<
 export const formFields = (params: UrlParams.UrlParams) =>
   UrlParams.toRecord(params)
 
-const make = <
+export const make = <
   const Name extends string,
   const Fields extends Schema.Struct.Fields,
   Success extends Schema.Top = typeof Schema.Void,
@@ -202,7 +202,7 @@ const make = <
  */
 const isClientError = Schema.is(RpcClientError.RpcClientError)
 
-const layerClient: Layer.Layer<
+export const layerClient: Layer.Layer<
   ServerFns,
   never,
   HttpClient.HttpClient | Reactivity.Reactivity
@@ -262,10 +262,3 @@ const layerClient: Layer.Layer<
     })
   }),
 )
-
-/**
- * Server functions: `ServerFn.make(name, { payload, success, error })`
- * defines one (`payload` is the fields of a struct, which the form's fields
- * decode with too); `ServerFn.layerClient` runs calls from the browser.
- */
-export const ServerFn = { make, layerClient }

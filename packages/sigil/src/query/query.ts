@@ -103,7 +103,7 @@ interface Entry {
   readonly cancel: () => void
 }
 
-export interface Subscription {
+interface Subscription {
   readonly result: Accessor<AsyncResult.AsyncResult<unknown, unknown>>
   readonly release: () => void
 }
@@ -115,12 +115,6 @@ export class QueryClient extends Context.Service<
       query: Query<Arg, A, E, R>,
       arg: Arg,
     ) => Effect.Effect<A, E, R>
-    /** Reads `arg` for a component until `release`; `services` run its lookups. */
-    readonly subscribeUnsafe: (
-      query: AnyQuery,
-      arg: unknown,
-      services: Context.Context<never>,
-    ) => Subscription
     /** How many results are cached. */
     readonly size: () => number
   }
@@ -322,7 +316,36 @@ export class QueryClient extends Context.Service<
         return fiber
       }
 
-      return QueryClient.of({
+      /** Reads `arg` for a component until `release`; `services` run its lookups. */
+      const subscribe = (
+        query: AnyQuery,
+        arg: unknown,
+        services: Context.Context<never>,
+      ): Subscription => {
+        const entry = entryOf(query, arg)
+        entry.users++
+        entry.gc?.interruptUnsafe()
+        entry.load = loadOf(query, arg, services)
+        if (!fresh(entry, query)) start(entry)
+        let released = false
+        return {
+          result: entry.result,
+          release: () => {
+            if (released) return
+            released = true
+            entry.users--
+            abandon(entry)
+            if (entry.users === 0)
+              collectLater(
+                cacheKey(query, arg),
+                entry,
+                query.options.gcTime ?? 5 * 60_000,
+              )
+          },
+        }
+      }
+
+      const client = QueryClient.of({
         fetch: <Arg, A, E, R>(query: Query<Arg, A, E, R>, arg: Arg) =>
           Effect.gen(function* () {
             const services = yield* Effect.context<R>()
@@ -352,34 +375,23 @@ export class QueryClient extends Context.Service<
                 }),
             )
           }) as Effect.Effect<A, E, R>,
-        subscribeUnsafe: (query, arg, services) => {
-          const entry = entryOf(query, arg)
-          entry.users++
-          entry.gc?.interruptUnsafe()
-          entry.load = loadOf(query, arg, services as Context.Context<never>)
-          if (!fresh(entry, query)) start(entry)
-          let released = false
-          return {
-            result: entry.result,
-            release: () => {
-              if (released) return
-              released = true
-              entry.users--
-              abandon(entry)
-              if (entry.users === 0)
-                collectLater(
-                  cacheKey(query, arg),
-                  entry,
-                  query.options.gcTime ?? 5 * 60_000,
-                )
-            },
-          }
-        },
         size: () => entries.size,
       })
+      subscribers.set(client, subscribe)
+      return client
     }),
   )
 }
+
+/** Each client's way for `use` to read an argument for a component: not part of the service. */
+const subscribers = new WeakMap<
+  QueryClient["Service"],
+  (
+    query: AnyQuery,
+    arg: unknown,
+    services: Context.Context<never>,
+  ) => Subscription
+>()
 
 /** A query; see `Query`. */
 export const make = <Arg, A, E, R>(
@@ -391,7 +403,7 @@ export const make = <Arg, A, E, R>(
     keys: (arg) => options.keys?.(arg) ?? [],
     get: (arg) => QueryClient.use((client) => client.fetch(query, arg)),
     use: Effect.fnUntraced(function* (arg) {
-      const client = yield* QueryClient
+      const subscribe = subscribers.get(yield* QueryClient)!
       const services = yield* Effect.context<R>()
       const current = signal<Subscription | undefined>(undefined)
       // The new argument is read before the old one is released, so an argument
@@ -401,11 +413,7 @@ export const make = <Arg, A, E, R>(
         untrack(() => {
           const previous = current.peek()
           current.set(
-            client.subscribeUnsafe(
-              query,
-              value,
-              services as Context.Context<never>,
-            ),
+            subscribe(query, value, services as Context.Context<never>),
           )
           previous?.release()
         })
