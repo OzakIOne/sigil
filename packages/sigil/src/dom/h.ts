@@ -167,9 +167,9 @@ const isProps = (u: unknown): u is Props =>
   Object.getPrototypeOf(u) === Object.prototype
 
 const build = (tag: string, args: ReadonlyArray<unknown>): View => {
-  const [first, ...rest] = args
+  const first = args[0]
   return isProps(first)
-    ? element(tag, first, rest as Child<unknown>)
+    ? element(tag, first, args.slice(1) as Child<unknown>)
     : element(tag, {}, args as Child<unknown>)
 }
 

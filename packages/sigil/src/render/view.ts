@@ -13,6 +13,7 @@ import {
   runWithOwner,
   untrack,
   watch,
+  WatcherNode,
 } from "../signal/core.ts"
 import type { Runtime } from "../signal/services.ts"
 import type { Binding } from "./platform.ts"
@@ -270,57 +271,126 @@ const range = (host: Host, start: HostNode, end: HostNode): Array<HostNode> => {
  * A reactive region. While its value is text it is one text node, updated in
  * place: no markers. The first time it holds anything else it opens a range
  * between two markers, and updates replace whatever is between them now
- * (including nodes a nested region inserted later).
+ * (including nodes a nested region inserted later). One object per region:
+ * no closure keeps the view that built it alive.
  */
-const region = (accessor: Accessor<AnyContent>, out: Array<HostNode>): void => {
-  const host = currentHost()
-  let text: HostNode | undefined
-  let start: HostNode | undefined
-  let end: HostNode | undefined
-  watch(() =>
-    withHost(host, () => {
-      const value = accessor()
-      const isText = typeof value === "string" || typeof value === "number"
-      if (start === undefined || end === undefined) {
-        if (isText) {
-          if (text === undefined) text = host.createText(String(value))
-          else host.setText(text, String(value))
-          return
-        }
-        start = host.createMarker("[")
-        const next = untrack(() => nodes(value))
-        end = host.createMarker("]")
-        let parent = text === undefined ? null : host.parent(text)
-        if (parent === null) {
-          parent = host.createFragment()
-          if (text !== undefined) host.insert(parent, text, null)
-        }
-        host.insert(parent, start, text ?? null)
-        host.insert(parent, end, text === undefined ? null : host.next(text))
-        if (text !== undefined) host.remove(text)
-        text = undefined
-        for (const node of next) host.insert(parent, node, end)
+class Region extends WatcherNode {
+  readonly host: Host
+  readonly accessor: Accessor<AnyContent>
+  text: HostNode | undefined = undefined
+  /** The markers, once it holds anything other than text. */
+  first: HostNode | undefined = undefined
+  last: HostNode | undefined = undefined
+  constructor(host: Host, accessor: Accessor<AnyContent>) {
+    super()
+    this.host = host
+    this.accessor = accessor
+  }
+
+  execute(): void {
+    const previous = activeHost
+    activeHost = this.host
+    try {
+      this.update(this.accessor())
+    } finally {
+      activeHost = previous
+    }
+  }
+
+  update(value: AnyContent): void {
+    const host = this.host
+    const isText = typeof value === "string" || typeof value === "number"
+    const start = this.first
+    const end = this.last
+    if (start === undefined || end === undefined) {
+      const text = this.text
+      if (isText) {
+        if (text === undefined) this.text = host.createText(String(value))
+        else host.setText(text, String(value))
         return
       }
-      const only = host.next(start)
-      if (
-        isText &&
-        only !== null &&
-        only !== end &&
-        host.next(only) === end &&
-        host.isText(only)
-      ) {
-        host.setText(only, String(value))
-        return
-      }
+      const opened = host.createMarker("[")
       const next = untrack(() => nodes(value))
-      clearBetween(host, start, end)
-      const parent = host.parent(end)!
-      for (const node of next) host.insert(parent, node, end)
-    }),
-  )
-  if (start === undefined || end === undefined) out.push(text!)
-  else out.push(...range(host, start, end))
+      const closed = host.createMarker("]")
+      let parent = text === undefined ? null : host.parent(text)
+      if (parent === null) {
+        parent = host.createFragment()
+        if (text !== undefined) host.insert(parent, text, null)
+      }
+      host.insert(parent, opened, text ?? null)
+      host.insert(parent, closed, text === undefined ? null : host.next(text))
+      if (text !== undefined) host.remove(text)
+      this.text = undefined
+      this.first = opened
+      this.last = closed
+      for (const node of next) host.insert(parent, node, closed)
+      return
+    }
+    const only = host.next(start)
+    if (
+      isText &&
+      only !== null &&
+      only !== end &&
+      host.next(only) === end &&
+      host.isText(only)
+    ) {
+      host.setText(only, String(value))
+      return
+    }
+    const next = untrack(() => nodes(value))
+    clearBetween(host, start, end)
+    const parent = host.parent(end)!
+    for (const node of next) host.insert(parent, node, end)
+  }
+}
+
+const region = (accessor: Accessor<AnyContent>, out: Array<HostNode>): void => {
+  const self = new Region(currentHost(), accessor).start()
+  if (self.first === undefined || self.last === undefined) out.push(self.text!)
+  else out.push(...range(self.host, self.first, self.last))
+}
+
+/** A reactive prop: sets `key` on `el` to `get()`, again when it changes. */
+class PropBinding extends WatcherNode {
+  readonly host: Host
+  readonly el: HostNode
+  readonly key: string
+  readonly get: Accessor<unknown>
+  constructor(host: Host, el: HostNode, key: string, get: Accessor<unknown>) {
+    super()
+    this.host = host
+    this.el = el
+    this.key = key
+    this.get = get
+  }
+  execute(): void {
+    this.host.setProp(this.el, this.key, this.get())
+  }
+}
+
+/** A part's binding: the host's props for it, patched key by key. */
+class BindBinding extends WatcherNode {
+  readonly host: Host
+  readonly el: HostNode
+  readonly get: Accessor<Binding>
+  previous: Props = {}
+  constructor(host: Host, el: HostNode, get: Accessor<Binding>) {
+    super()
+    this.host = host
+    this.el = el
+    this.get = get
+  }
+  execute(): void {
+    const { host, el, previous } = this
+    const next = host.normalize(this.get())
+    for (const key in previous) {
+      if (!(key in next)) host.setProp(el, key, undefined)
+    }
+    for (const key in next) {
+      if (previous[key] !== next[key]) host.setProp(el, key, next[key])
+    }
+    this.previous = next
+  }
 }
 
 export type Props = Readonly<Record<string, unknown>>
@@ -343,25 +413,14 @@ export const element = <T extends string>(
       if (key === "children" || key === "ref" || key === "bind") continue
       const value = props[key]
       if (typeof value === "function" && !key.startsWith("on")) {
-        watch(() => host.setProp(el, key, (value as Accessor<unknown>)()))
+        new PropBinding(host, el, key, value as Accessor<unknown>).start()
       } else {
         host.setProp(el, key, value)
       }
     }
     const bind = props["bind"]
-    if (typeof bind === "function") {
-      let previous: Props = {}
-      watch(() => {
-        const next = host.normalize((bind as Accessor<Binding>)())
-        for (const key in previous) {
-          if (!(key in next)) host.setProp(el, key, undefined)
-        }
-        for (const key in next) {
-          if (previous[key] !== next[key]) host.setProp(el, key, next[key])
-        }
-        previous = next
-      })
-    }
+    if (typeof bind === "function")
+      new BindBinding(host, el, bind as Accessor<Binding>).start()
     for (const node of nodes(children ?? (props["children"] as Child<unknown>)))
       host.insert(el, node, null)
     const ref = props["ref"]
@@ -751,16 +810,20 @@ export const mountUnsafe = (
 ): (() => void) =>
   owner((dispose) => {
     if (runtime !== undefined) getOwner()!.runtime = runtime
-    return withHost(host, () => {
+    withHost(host, () => {
       const start = host.createMarker("sigil")
       const built = nodes(child)
       const end = host.createMarker("/sigil")
       host.insert(container, start, null)
       for (const node of built) host.insert(container, node, null)
       host.insert(container, end, null)
-      onCleanup(() => {
-        for (const node of range(host, start, end)) host.remove(node)
-      })
-      return dispose
+      removeOnCleanup(host, start, end)
     })
+    return dispose
   }, undefined)
+
+/** Its own function, so the cleanup does not keep the mounted view alive. */
+const removeOnCleanup = (host: Host, start: HostNode, end: HostNode): void =>
+  onCleanup(() => {
+    for (const node of range(host, start, end)) host.remove(node)
+  })
