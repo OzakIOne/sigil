@@ -18,7 +18,7 @@ import { afterEach, describe, expect } from "vitest"
 import { component, h, provideService, render } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
-import { role, Scene, text } from "sigil/test"
+import { label, role, Scene, text } from "sigil/test"
 
 /** The router's default `preloadDelay`. */
 const preloadDelay = 50
@@ -209,6 +209,55 @@ describe("router", () => {
       yield* scene.expectUrl("/search?q=cats&page=4")
       yield* scene.expect(text(/^q=/)).toHaveText("q=cats page=4")
     }).pipe(Effect.scoped),
+  )
+
+  it.effect(
+    "a loaderDeps change keeps the page and updates its data in place",
+    () =>
+      Effect.gen(function* () {
+        let bodies = 0
+        const root = Route.root()
+        const find = Route.make(root, {
+          path: "find",
+          search: { q: Route.withDefault(Schema.String, "") },
+          loaderDeps: ({ search }) => ({ q: search.q }),
+          loader: ({ deps }) => Effect.succeed(`results for "${deps.q}"`),
+        })
+        const scene = yield* Scene.make(RouterView(), {
+          url: "/find",
+          layers: [
+            Router.layer({
+              root,
+              pages: [
+                Route.page(find, (match) => {
+                  bodies++
+                  return (
+                    <section>
+                      <input
+                        aria-label="Query"
+                        value={() => match.search().q}
+                        onInput={(event) =>
+                          match.setSearch(
+                            { q: (event.target as HTMLInputElement).value },
+                            { replace: true },
+                          )
+                        }
+                      />
+                      <p>{() => match.data()}</p>
+                    </section>
+                  )
+                }),
+              ],
+            }),
+          ],
+        })
+        const input = scene.root.querySelector("input")
+        yield* scene.type(label("Query"), "ab")
+        yield* scene.expect(text(/^results/)).toHaveText('results for "ab"')
+        yield* scene.expect(label("Query")).toBeFocused
+        expect(scene.root.querySelector("input")).toBe(input)
+        expect(bodies).toBe(1)
+      }).pipe(Effect.scoped),
   )
 
   it.effect("the root route's loader reloads when its loaderDeps change", () =>

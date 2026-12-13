@@ -274,9 +274,11 @@ sequenceDiagram
   R-->>L: background revalidation for stale-but-shown entries
 ```
 
-A match is `route id | own path params | loaderDeps`. Its object is reused while the id stays the same, so a
-layout keeps its DOM and its data when only the child changes, and pages read `data`/`search` through
-signals that update in place. Search changes that are not `loaderDeps` never reload.
+A match is `route id | own path params | loaderDeps`, its cache key. Its object is reused while the id stays
+the same, so a layout keeps its DOM and its data when only the child changes, and pages read `data`/`search`
+through signals that update in place. Search changes that are not `loaderDeps` never reload. A page stays
+mounted while its route and own params stay the same: a `loaderDeps` change loads the new match and shows its
+data in the same page (a search field bound to a dep keeps its focus), unless the load takes `pendingMs`.
 
 Superseded navigations are interrupted fibers. A navigation's own loads are interrupted with it; a preload's
 load keeps running to warm the cache, and a navigation that needs the same entry joins its fiber.

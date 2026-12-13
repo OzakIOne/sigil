@@ -57,10 +57,21 @@ const nearest = <
 }
 
 /** Draws one match: its component, or its pending / error / not-found state. */
-const renderMatch =
-  (router: RouterShape, match: Match, depth: number): ServiceFreeChild =>
-  () => {
-    const status = match.status()
+/**
+ * Draws the match at a depth while its key (route and own params) stays the
+ * same: `current` may become another match of the same key (new loaderDeps),
+ * whose data the kept page then shows.
+ */
+const renderMatch = (
+  router: RouterShape,
+  current: Accessor<Match>,
+  depth: number,
+): ServiceFreeChild => {
+  const shownStatus = computed(() => current().status())
+  const shownPage = computed(() => current().component())
+  return () => {
+    const status = shownStatus()
+    const match = untrack(current)
     const ErrorComponent = nearest(match.route, "errorComponent")
     const reset = internalsOf(router).reset
     const showError = (cause: Cause.Cause<unknown>): Child =>
@@ -95,22 +106,25 @@ const renderMatch =
             if (status === "error")
               return nodes(showError(match.cause.peek() ?? Cause.empty))
             return nodes(() => {
-              const page = match.component()
+              const page = shownPage()
               return page === undefined
                 ? Outlet()
                 : untrack(() =>
                     component(
                       page as (handle: MatchHandle<AnyTypedRoute>) => Child,
-                    )(handleOf(router, match)),
+                    )(handleOf(router, current)),
                   )
             })
           }),
       ),
     )
   }
+}
 
 const MatchAt = (router: RouterShape, depth: number): ServiceFreeChild => {
   const match = computed(() => router.matches()[depth])
+  const key = computed(() => match()?.key)
+  const shown = () => match()!
   const unmatched = computed(
     () =>
       match() === undefined &&
@@ -118,8 +132,7 @@ const MatchAt = (router: RouterShape, depth: number): ServiceFreeChild => {
       router.matches().length === depth,
   )
   return () => {
-    const current = match()
-    if (current !== undefined) return renderMatch(router, current, depth)
+    if (key() !== undefined) return renderMatch(router, shown, depth)
     if (!unmatched()) return null
     const parent = untrack(router.matches)[depth - 1]
     const NotFoundComponent =
@@ -180,17 +193,17 @@ export const RouterView = (): View<string, never, Router> =>
 /** The page argument for `match`: its typed data, kept by identity while the page is mounted. */
 const handleOf = (
   router: RouterShape,
-  match: Match,
+  current: Accessor<Match>,
 ): MatchHandle<AnyTypedRoute> => ({
-  data: () => match.data(),
-  params: match.params,
-  search: () => match.search(),
-  context: () => match.context(),
-  refreshing: () => match.refreshes() > 0,
-  refreshError: () => match.refreshError(),
+  data: () => current().data(),
+  params: untrack(current).params,
+  search: () => current().search(),
+  context: () => current().context(),
+  refreshing: () => current().refreshes() > 0,
+  refreshError: () => current().refreshError(),
   setSearch: (fields, options) => {
     // A layout changes the search of the URL shown: printed from the deepest match, so the path stays.
-    const leaf = untrack(router.matches).at(-1) ?? match
+    const leaf = untrack(router.matches).at(-1) ?? untrack(current)
     const search = { ...leaf.search.peek(), ...fields }
     internalsOf(router).go(
       printHref(leaf.route, {

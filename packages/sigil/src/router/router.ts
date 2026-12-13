@@ -101,7 +101,13 @@ export type MatchStatus = "pending" | "success" | "error" | "notFound"
 
 /** One route of the current branch. Kept by identity while its id stays the same. */
 export interface Match {
+  /** The cache key: route, own path params and loaderDeps. */
   readonly id: string
+  /**
+   * Route and own path params: while it stays the same the page is kept, so a
+   * loaderDeps change updates the shown page's data in place.
+   */
+  readonly key: string
   readonly route: AnyRoute
   readonly params: Record<string, unknown>
   readonly search: Signal<Record<string, unknown>>
@@ -502,6 +508,15 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       return `${route.id}|${JSON.stringify(own)}|${deps === undefined ? "" : JSON.stringify(deps)}`
     }
 
+    /** route id + its own path params: what keeps a page mounted. */
+    const matchKey = (route: AnyRoute, params: Record<string, unknown>) => {
+      const names = Array.from(
+        route.fullPath.matchAll(/:([A-Za-z0-9_]+)|\*/g),
+        (m) => m[1] ?? "*",
+      )
+      return `${route.id}|${JSON.stringify(names.map((name) => params[name]))}`
+    }
+
     const makeMatch = (
       route: AnyRoute,
       id: string,
@@ -509,6 +524,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       search: Record<string, unknown>,
     ): Match => ({
       id,
+      key: matchKey(route, params),
       route,
       params,
       search: signal(search),
