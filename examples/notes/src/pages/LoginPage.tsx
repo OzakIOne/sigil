@@ -10,16 +10,17 @@ import { styles } from "../styles.ts"
  * the page given at the click; a second click while it runs is ignored.
  */
 const login = valueMachine({
-  value: Schema.String,
+  schema: Schema.String,
   initial: "ada",
-  on: (fields) => ({
-    Typed: fields({ name: Schema.String }, (_, { name }) => name),
-  }),
-  arg: Schema.String,
-  run: Effect.fnUntraced(function* (name: string, redirect: string) {
-    yield* (yield* Session).signIn(name)
-    yield* (yield* Router).navigate(redirect, { replace: true })
-  }),
+  events: { Typed: { name: Schema.String } },
+  on: { Typed: (_, { name }) => name },
+  task: {
+    input: Schema.Struct({ redirectUri: Schema.String }),
+    run: Effect.fnUntraced(function* ({ value, input }) {
+      yield* (yield* Session).signIn(value)
+      yield* (yield* Router).navigate(input.redirectUri, { replace: true })
+    }),
+  },
 })
 
 export default Effect.fnUntraced(function* (
@@ -38,7 +39,9 @@ export default Effect.fnUntraced(function* (
       />
       <button
         class={styles.button}
-        onClick={() => form.run(match.search().redirect ?? "/")}
+        onClick={() =>
+          form.run({ redirectUri: match.search().redirect ?? "/" })
+        }
       >
         Sign in
       </button>

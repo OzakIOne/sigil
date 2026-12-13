@@ -17,11 +17,10 @@ it.effect("one view renders to a string", () =>
 )
 
 const titled = valueMachine({
-  value: Schema.String,
+  schema: Schema.String,
   initial: "first",
-  on: (fields) => ({
-    Rename: fields({ text: Schema.String }, (_, { text }) => text),
-  }),
+  events: { Rename: { text: Schema.String } },
+  on: { Rename: (_, { text }) => text },
 })
 
 it.effect("and stays reactive in an in-memory tree", () =>
@@ -36,9 +35,10 @@ it.effect("and stays reactive in an in-memory tree", () =>
 )
 
 const counter = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: () => ({ Increment: (count) => count + 1 }),
+  events: { Increment: {} },
+  on: { Increment: (count) => count + 1 },
 })
 
 it.effect("the browser adopts the server's HTML", () =>

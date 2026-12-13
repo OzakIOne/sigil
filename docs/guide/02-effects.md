@@ -35,32 +35,34 @@ Values are `AsyncResult`s from `effect/reactivity`:
 ## Work the user causes
 
 A click sends an event. The machine enters a state whose `.task` does the work and sends the result as another
-event. A `valueMachine` with `run` is that machine for one value and the work that submits it; the services of
-`run` join the machine's, and so the component's:
+event. A `valueMachine` with a `task` is that machine for one value and the work that submits it; the services
+of `task.run` join the machine's, and so the component's:
 
 ```ts snippets/effects.test.ts
 // Removing the component interrupts the run; a click while it runs is ignored.
 const nameForm = valueMachine({
-  value: Schema.String,
+  schema: Schema.String,
   initial: "ada",
-  on: (fields) => ({
-    Rename: fields({ name: Schema.String }, (_, { name }) => name),
-  }),
-  arg: Schema.String, // read at the click
-  run: (name, mark) => Greeter.use((greeter) => greeter.greet(name + mark)),
-  success: Schema.String,
+  events: { Rename: { name: Schema.String } },
+  on: { Rename: (_, { name }) => name },
+  task: {
+    input: Schema.Struct({ mark: Schema.String }), // read at the click
+    success: Schema.String,
+    run: ({ value, input }) =>
+      Greeter.use((greeter) => greeter.greet(value + input.mark)),
+  },
 })
 ```
 
 ```ts snippets/effects.test.ts
       h.button(
-        { onClick: (event) => form.run(event.shiftKey ? "!!" : "!") },
+        { onClick: (event) => form.run({ mark: event.shiftKey ? "!!" : "!" }) },
         () => (form.running() ? "saving…" : (form.result() ?? "save")),
       )
 ```
 
-`form.run(arg)` takes what is read at the click (here the mark, from the click event); the value is the
-machine's. What would be flags elsewhere are states: "pending" is `form.running()` (the state is `Running`),
+`form.run({ mark })` takes the task's `input`, read at the click (here the mark, from the click event); the
+value is the machine's. What would be flags elsewhere are states: "pending" is `form.running()` (the state is `Running`),
 and a double click does nothing because `run` is ignored while `Running`. A failure is a state too (`Failed`, with `error`). When the
 states carry different data, write the statechart with `Machine.make`: a state's `.task` with `onSuccess` and `onFailure` events
 ([Machines](05-machines.md)). An item shown before its write finishes is state of that machine, which the

@@ -85,9 +85,10 @@ describe("paint", () => {
 })
 
 const counter = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: (n: number) => n,
-  on: (fields) => ({ Set: fields({ n: Schema.Number }, (_, { n }) => n) }),
+  events: { Set: { n: Schema.Number } },
+  on: { Set: (_, { n }) => n },
 })
 
 /** A view of a counter machine's state; `set` sends it events. */

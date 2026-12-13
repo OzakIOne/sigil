@@ -204,14 +204,10 @@ export const DeleteDialog = Html.component({
 
 /** The added items, in order. */
 const tally = valueMachine({
-  value: Schema.Array(Schema.Struct({ id: Schema.Number, n: Schema.Number })),
+  schema: Schema.Array(Schema.Struct({ id: Schema.Number, n: Schema.Number })),
   initial: [],
-  on: (fields) => ({
-    Add: fields({ n: Schema.Number }, (items, { n }) => [
-      ...items,
-      { id: items.length, n },
-    ]),
-  }),
+  events: { Add: { n: Schema.Number } },
+  on: { Add: (items, { n }) => [...items, { id: items.length, n }] },
 })
 
 /**

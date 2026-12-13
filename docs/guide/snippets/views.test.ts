@@ -13,9 +13,10 @@ import {
 import { useMachine, valueMachine } from "sigil/machine"
 
 const counter = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: () => ({ Increment: (count) => count + 1 }),
+  events: { Increment: {} },
+  on: { Increment: (count) => count + 1 },
 })
 
 const Counter = component(() =>
@@ -68,15 +69,16 @@ it("children are typed by the HTML content model", () => {
 
 const Todo = Schema.Struct({ id: Schema.Number, title: Schema.String })
 const todoList = valueMachine({
-  value: Schema.Array(Todo),
+  schema: Schema.Array(Todo),
   initial: [
     { id: 1, title: "write" },
     { id: 2, title: "ship" },
   ],
-  on: () => ({
+  events: { Reverse: {}, Clear: {} },
+  on: {
     Reverse: (todos) => [...todos].reverse(),
     Clear: () => [],
-  }),
+  },
 })
 
 it.effect("Show switches branches, For keeps rows by key", () =>

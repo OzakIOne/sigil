@@ -3,12 +3,12 @@ import { Effect, Schema } from "effect"
 import { useMachine, valueMachine } from "sigil/machine"
 
 const save = valueMachine({
-  value: Schema.String,
+  schema: Schema.String,
   initial: "",
-  run: (title) => Effect.succeed(title.length),
+  task: { run: ({ value }) => Effect.succeed(value.length) },
 })
 
 export const start = Effect.gen(function* () {
   const form = yield* useMachine(save)
-  form.send.$run({ arg: undefined })
+  form.send.$run({ input: undefined })
 })

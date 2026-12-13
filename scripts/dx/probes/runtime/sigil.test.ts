@@ -9,9 +9,10 @@ import { observe, record } from "./record.ts"
 // only the reactive read has a runtime probe.
 
 const count = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: (fields) => ({ Set: fields({ to: Schema.Number }, (_, { to }) => to) }),
+  events: { Set: { to: Schema.Number } },
+  on: { Set: (_, { to }) => to },
 })
 
 test("non-reactive read", async () => {

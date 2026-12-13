@@ -3,11 +3,10 @@ import { Effect, Schema } from "effect"
 import { useMachine, valueMachine } from "sigil/machine"
 
 const name = valueMachine({
-  value: Schema.String,
+  schema: Schema.String,
   initial: "",
-  on: (fields) => ({
-    Typed: fields({ name: Schema.String }, (_, { name }) => name),
-  }),
+  events: { Typed: { name: Schema.String } },
+  on: { Typed: (_, { name }) => name },
 })
 
 export const typed = Effect.gen(function* () {

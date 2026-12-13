@@ -1,12 +1,15 @@
-// Calling `run()` on a value machine whose `run` takes an `arg`: the argument is required (TS2554).
+// Calling `run()` on a value machine whose task takes an `input`: the input is required (TS2554).
 import { Effect, Schema } from "effect"
 import { useMachine, valueMachine } from "sigil/machine"
 
 const login = valueMachine({
-  value: Schema.String,
+  schema: Schema.String,
   initial: "",
-  arg: Schema.String,
-  run: (name, redirect) => Effect.succeed(`${name} → ${redirect}`),
+  task: {
+    input: Schema.Struct({ redirectUri: Schema.String }),
+    run: ({ value, input }) =>
+      Effect.succeed(`${value} → ${input.redirectUri}`),
+  },
 })
 
 export const submit = Effect.gen(function* () {

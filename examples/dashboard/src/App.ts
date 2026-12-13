@@ -117,11 +117,10 @@ const QuoteRow = (quote: Projected<Quote>) =>
 
 /** A number that only goes up, for the page's own measurements. */
 const counter = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: (fields) => ({
-    Add: fields({ n: Schema.Number }, (total, { n }) => total + n),
-  }),
+  events: { Add: { n: Schema.Number } },
+  on: { Add: (total, { n }) => total + n },
 })
 
 const Feed = component(() =>

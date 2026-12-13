@@ -24,14 +24,16 @@ class Greeter extends Context.Service<
 
 // Removing the component interrupts the run; a click while it runs is ignored.
 const nameForm = valueMachine({
-  value: Schema.String,
+  schema: Schema.String,
   initial: "ada",
-  on: (fields) => ({
-    Rename: fields({ name: Schema.String }, (_, { name }) => name),
-  }),
-  arg: Schema.String, // read at the click
-  run: (name, mark) => Greeter.use((greeter) => greeter.greet(name + mark)),
-  success: Schema.String,
+  events: { Rename: { name: Schema.String } },
+  on: { Rename: (_, { name }) => name },
+  task: {
+    input: Schema.Struct({ mark: Schema.String }), // read at the click
+    success: Schema.String,
+    run: ({ value, input }) =>
+      Greeter.use((greeter) => greeter.greet(value + input.mark)),
+  },
 })
 
 const Greeting = component(() =>
@@ -47,7 +49,7 @@ const Greeting = component(() =>
           form.send.Rename({ name: event.currentTarget.value }),
       }),
       h.button(
-        { onClick: (event) => form.run(event.shiftKey ? "!!" : "!") },
+        { onClick: (event) => form.run({ mark: event.shiftKey ? "!!" : "!" }) },
         () => (form.running() ? "saving…" : (form.result() ?? "save")),
       ),
     )
@@ -146,9 +148,10 @@ it.live("recover renders a fallback for a typed failure", () =>
 )
 
 const counter = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: () => ({ Increment: (count) => count + 1 }),
+  events: { Increment: {} },
+  on: { Increment: (count) => count + 1 },
 })
 
 const Clicks = component(() =>

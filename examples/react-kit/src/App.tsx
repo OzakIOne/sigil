@@ -50,9 +50,10 @@ const Counter = () => {
 
 /** Whether the account is deleted. */
 const accountDeleted = valueMachine({
-  value: Schema.Boolean,
+  schema: Schema.Boolean,
   initial: false,
-  on: () => ({ Delete: () => true }),
+  events: { Delete: {} },
+  on: { Delete: () => true },
 })
 
 const DeleteDialog = () => {

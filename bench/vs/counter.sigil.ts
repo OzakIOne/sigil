@@ -3,9 +3,10 @@ import { component, h, render } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
 
 const counter = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: () => ({ Increment: (count) => count + 1 }),
+  events: { Increment: {} },
+  on: { Increment: (count) => count + 1 },
 })
 
 const Counter = component(() =>

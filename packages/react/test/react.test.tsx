@@ -27,9 +27,10 @@ const mount = (node: React.ReactNode) => {
 }
 
 const countMachine = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: () => ({ Increment: (n) => n + 1 }),
+  events: { Increment: {} },
+  on: { Increment: (n) => n + 1 },
 })
 
 const DialogDemo = (props: {

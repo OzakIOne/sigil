@@ -114,11 +114,10 @@ it.live(
 
 /** The owner of a controlled dialog: its `open` is this machine's state. */
 const toggle = valueMachine({
-  value: Schema.Boolean,
+  schema: Schema.Boolean,
   initial: false,
-  on: (fields) => ({
-    Set: fields({ open: Schema.Boolean }, (_, { open }) => open),
-  }),
+  events: { Set: { open: Schema.Boolean } },
+  on: { Set: (_, { open }) => open },
 })
 
 it.live("a controlled dialog follows its prop", () =>

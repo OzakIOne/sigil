@@ -11,21 +11,20 @@ a connection that retries), write the statechart with `Machine.make` (see [Machi
 
 ## A value machine
 
-`valueMachine` holds one value and the events that change it. `on` names each event and how it changes the
-value, purely: an event without fields is a function of the value, one with fields is
-`fields(schema, (value, fields) => next)`.
+`valueMachine` holds one value and the events that change it. `schema` is the value's Schema and `initial` its
+first value. `events` lists each event with its fields' Schemas (`{}` for an event without fields). `on` says
+how each event changes the value, purely: `(value, fields) => next`. It names exactly the declared events: a
+missing or an extra one is a type error.
 
 ```ts snippets/state.test.ts
 const counter = valueMachine({
-  value: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
+  schema: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
   initial: { count: 0, step: 1 },
-  on: (fields) => ({
+  events: { Increment: {}, SetStep: { step: Schema.Number } },
+  on: {
     Increment: (value) => ({ ...value, count: value.count + value.step }),
-    SetStep: fields({ step: Schema.Number }, (value, { step }) => ({
-      ...value,
-      step,
-    })),
-  }),
+    SetStep: (value, { step }) => ({ ...value, step }),
+  },
 })
 ```
 
@@ -52,8 +51,9 @@ Every change has a name, the event, and the event log records each transition.
 
 ## A value and the work that submits it
 
-Give `valueMachine` a `run` and it also holds the work that uses the value, such as a form's field and its
-submit. `handle.run()` goes from `Idle` to `Running`, where `run` works on the current value. It ends in `Done`
+Give `valueMachine` a `task` and it also runs one piece of work on the value, such as a form's field and its
+submit. `task.run({ value, input })` is the work. `handle.run()` goes from `Idle` to `Running`, where it runs
+on the current value. It ends in `Done`
 (with `result`) or `Failed` (with `error`); every state keeps `value`. While `Running`, events and `run` are
 ignored: the field is locked and a double click submits once. After `Done` or `Failed`, an event goes back to
 `Idle`, and so does `handle.reset()`. Removing the component interrupts the work. `handle.running`,
@@ -61,13 +61,14 @@ ignored: the field is locked and a double click submits once. After `Done` or `F
 
 ```ts snippets/state.test.ts
 const titleForm = valueMachine({
-  value: Schema.String,
+  schema: Schema.String,
   initial: "",
-  on: (fields) => ({
-    Typed: fields({ title: Schema.String }, (_, { title }) => title),
-  }),
-  run: (title) => Effect.succeed(title.length).pipe(Effect.delay(10)),
-  success: Schema.Number,
+  events: { Typed: { title: Schema.String } },
+  on: { Typed: (_, { title }) => title },
+  task: {
+    success: Schema.Number,
+    run: ({ value }) => Effect.succeed(value.length).pipe(Effect.delay(10)),
+  },
 })
 
 const TitleForm = component(() =>
@@ -92,11 +93,12 @@ const TitleForm = component(() =>
 )
 ```
 
-`success` and `failure` are the Schemas of what `run` returns and fails with (`Unknown` by default); give them
-when the state must be encoded, for server rendering. When the work also needs something read at the click,
-such as where to go next, `arg` is its Schema and `handle.run(arg)` passes it: `run: (value, arg) => …`. Any
-event name is free; the machine's own events start with `$` and get no sender. The services `run` needs become
-the component's. See [Effects](02-effects.md#work-the-user-causes).
+`task.success` and `task.error` are the Schemas of what `run` returns and fails with (`Unknown` by default);
+give them when the state must be encoded, for server rendering. When the work also needs something read at the
+click, such as where to go next, `task.input` is its Schema and `handle.run(input)` passes it as `input`. Make
+it a struct, so the call names what it passes: `input: Schema.Struct({ redirectUri: Schema.String })`, then
+`handle.run({ redirectUri })`. Any event name is free; the machine's own events start with `$` and get no
+sender. The services `task.run` needs become the component's. See [Effects](02-effects.md#work-the-user-causes).
 
 ## select
 
@@ -118,19 +120,19 @@ a row keeps its projection and `For` keeps its nodes while it stays in the list.
 
 ```ts snippets/state.test.ts
 const todos = valueMachine({
-  value: Schema.Array(Todo),
+  schema: Schema.Array(Todo),
   initial: [
     { id: 1, title: "write", done: false },
     { id: 2, title: "ship", done: false },
   ],
-  on: (fields) => ({
-    Toggle: fields({ id: Schema.Number }, (list, { id }) =>
+  events: { Toggle: { id: Schema.Number }, Add: { todo: Todo } },
+  on: {
+    Toggle: (list, { id }) =>
       list.map((todo) =>
         todo.id === id ? { ...todo, done: !todo.done } : todo,
       ),
-    ),
-    Add: fields({ todo: Todo }, (list, { todo }) => [todo, ...list]),
-  }),
+    Add: (list, { todo }) => [todo, ...list],
+  },
 })
 ```
 

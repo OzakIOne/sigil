@@ -7,7 +7,7 @@
   changes it through a transition; views read it with `handle.select` / `handle.project` (a value machine's
   handle also has `value`). The signal graph is the synchronous engine behind them, not an app API.
   There are two ways to write a machine: `valueMachine` for one value (its events, and optionally the work
-  that submits it, `run`), and `Machine.make` when states carry different data (a dialog, a wizard, a
+  that submits it, `task`), and `Machine.make` when states carry different data (a dialog, a wizard, a
   connection that retries).
 - Effect runs async work. Work the user causes is a machine state's `.task`; other fibers started from the UI
   are tied to a component (`resource`, `Effect.forkScoped`) or a state Scope, never left running.

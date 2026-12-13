@@ -25,9 +25,10 @@ A proof-of-concept Effect frontend framework:
 ```ts
 // A machine holds the state; an event changes it. Clicking rewrites one text node.
 const counter = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: () => ({ Increment: (count) => count + 1 }),
+  events: { Increment: {} },
+  on: { Increment: (count) => count + 1 },
 })
 const Counter = component(() =>
   Effect.gen(function* () {

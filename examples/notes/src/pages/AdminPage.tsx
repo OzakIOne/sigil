@@ -7,12 +7,14 @@ import { styles } from "../styles.ts"
 
 /** Signing out drops the session, then reruns the guard, which redirects to the login page. */
 const signOut = valueMachine({
-  value: Schema.Void,
+  schema: Schema.Void,
   initial: undefined,
-  run: Effect.fnUntraced(function* () {
-    yield* (yield* Session).signOut
-    yield* (yield* Router).invalidate
-  }),
+  task: {
+    run: Effect.fnUntraced(function* () {
+      yield* (yield* Session).signOut
+      yield* (yield* Router).invalidate
+    }),
+  },
 })
 
 export default Effect.fnUntraced(function* (

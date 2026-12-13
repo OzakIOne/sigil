@@ -13,15 +13,13 @@ import {
 } from "sigil/signal"
 
 const counter = valueMachine({
-  value: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
+  schema: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
   initial: { count: 0, step: 1 },
-  on: (fields) => ({
+  events: { Increment: {}, SetStep: { step: Schema.Number } },
+  on: {
     Increment: (value) => ({ ...value, count: value.count + value.step }),
-    SetStep: fields({ step: Schema.Number }, (value, { step }) => ({
-      ...value,
-      step,
-    })),
-  }),
+    SetStep: (value, { step }) => ({ ...value, step }),
+  },
 })
 
 const Counter = component(() =>
@@ -50,13 +48,14 @@ it.effect("a machine holds the state, an event changes it", () =>
 )
 
 const titleForm = valueMachine({
-  value: Schema.String,
+  schema: Schema.String,
   initial: "",
-  on: (fields) => ({
-    Typed: fields({ title: Schema.String }, (_, { title }) => title),
-  }),
-  run: (title) => Effect.succeed(title.length).pipe(Effect.delay(10)),
-  success: Schema.Number,
+  events: { Typed: { title: Schema.String } },
+  on: { Typed: (_, { title }) => title },
+  task: {
+    success: Schema.Number,
+    run: ({ value }) => Effect.succeed(value.length).pipe(Effect.delay(10)),
+  },
 })
 
 const TitleForm = component(() =>
@@ -117,19 +116,19 @@ const Todo = Schema.Struct({
   done: Schema.Boolean,
 })
 const todos = valueMachine({
-  value: Schema.Array(Todo),
+  schema: Schema.Array(Todo),
   initial: [
     { id: 1, title: "write", done: false },
     { id: 2, title: "ship", done: false },
   ],
-  on: (fields) => ({
-    Toggle: fields({ id: Schema.Number }, (list, { id }) =>
+  events: { Toggle: { id: Schema.Number }, Add: { todo: Todo } },
+  on: {
+    Toggle: (list, { id }) =>
       list.map((todo) =>
         todo.id === id ? { ...todo, done: !todo.done } : todo,
       ),
-    ),
-    Add: fields({ todo: Todo }, (list, { todo }) => [todo, ...list]),
-  }),
+    Add: (list, { todo }) => [todo, ...list],
+  },
 })
 
 let classRuns = 0

@@ -12,10 +12,12 @@ import { styles } from "../styles.ts"
  * the "notes" key: the list reloads in place.
  */
 const addNote = valueMachine({
-  value: Schema.Void,
+  schema: Schema.Void,
   initial: undefined,
-  arg: Schema.String,
-  run: (_, title: string) => Notes.use((all) => all.create(title)),
+  task: {
+    input: Schema.Struct({ title: Schema.String }),
+    run: ({ input }) => Notes.use((all) => all.create(input.title)),
+  },
 })
 
 export default Effect.fnUntraced(function* (
@@ -44,7 +46,7 @@ export default Effect.fnUntraced(function* (
         <button
           class={styles.button}
           disabled={add.running}
-          onClick={() => add.run(nextTitle())}
+          onClick={() => add.run({ title: nextTitle() })}
         >
           {() => (add.running() ? "Adding…" : "Add note")}
         </button>

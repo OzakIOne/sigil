@@ -17,9 +17,10 @@ const tick = (name: string) => {
 const items = Array.from({ length: 1000 }, (_, i) => `item ${i}`)
 
 const counter = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: () => ({ Increment: (count) => count + 1 }),
+  events: { Increment: {} },
+  on: { Increment: (count) => count + 1 },
 })
 const useCounter = () => useMachine(counter)
 type Counter = Effect.Success<ReturnType<typeof useCounter>>

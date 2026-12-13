@@ -281,7 +281,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "sender-wrong-fields.ts",
-    line: 15,
+    line: 14,
     errors: [
       {
         code: "TS2322",
@@ -291,7 +291,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "run-without-its-arg.ts",
-    line: 14,
+    line: 17,
     errors: [
       {
         code: "TS2554",
@@ -306,6 +306,36 @@ const proofs: ReadonlyArray<Proof> = [
       {
         code: "TS2339",
         text: "Property '$run' does not exist on type 'Senders<",
+      },
+    ],
+  },
+  {
+    file: "event-without-handler.ts",
+    line: 9,
+    errors: [
+      {
+        code: "TS2769",
+        text: "Property 'Clear' is missing in type '{ Typed: (_: string, { title }: { readonly title: string; }) => string; }' but required in type 'ValueHandlers<string,",
+      },
+    ],
+  },
+  {
+    file: "handler-for-undeclared-event.ts",
+    line: 11,
+    errors: [
+      {
+        code: "TS2769",
+        text: "Object literal may only specify known properties, and 'Clear' does not exist in type 'ValueHandlers<string,",
+      },
+    ],
+  },
+  {
+    file: "task-input-as-value.ts",
+    line: 10,
+    errors: [
+      {
+        code: "TS2339",
+        text: "Property 'length' does not exist on type '{ readonly redirectUri: string; }'.",
       },
     ],
   },

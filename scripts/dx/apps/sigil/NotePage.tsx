@@ -6,9 +6,10 @@ import { useMachine, valueMachine } from "sigil/machine"
 import type { noteRoute } from "./routes.tsx"
 
 const clicks = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: 0,
-  on: () => ({ Click: (count) => count + 1 }),
+  events: { Click: {} },
+  on: { Click: (count) => count + 1 },
 })
 
 export const NotePage = (note: Route.MatchHandle<typeof noteRoute>) =>
