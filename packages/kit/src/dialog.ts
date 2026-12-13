@@ -1,13 +1,15 @@
 import { Context, Effect, Schema, Stream, SubscriptionRef } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { anatomy, Elements, type Handle } from "sigil/machine"
-import { focusFirst, listen, trapFocus, whenVisible } from "./dom.ts"
+import { type Binding, HostEffects } from "sigil/render"
 
 /**
- * Dialog behaviour with no markup: open state, dismissal (Escape, pointer
- * outside), focus moved in on open and back to the trigger on close, a focus
- * trap and an optional auto-close timer. All of it is work owned by the
- * `Open` state, so leaving `Open` interrupts it.
+ * Dialog behaviour with no markup and no platform: open state, dismissal
+ * (Escape, a press outside), focus moved in on open and back where it was on
+ * close, a focus trap and a scroll lock while modal, and an optional
+ * auto-close timer. The platform work is the host's `HostEffects`, owned by
+ * the `Open` state, so leaving `Open` releases it. Follows the WAI-ARIA
+ * modal dialog pattern (docs/kit/dialog.md).
  */
 
 export const DialogState = State({ Closed: {}, Open: {} })
@@ -61,42 +63,30 @@ export const parts = anatomy("dialog", [
 const whileOpen = Effect.gen(function* () {
   const options = (yield* DialogOptions).current()
   const elements = yield* Elements
+  const host = yield* HostEffects
   const actor = yield* OpenActor
-  yield* Effect.addFinalizer(() =>
-    Effect.sync(() => elements.get("trigger")?.focus()),
-  )
+  const content = elements.id("content")
+  const trigger = elements.id("trigger")
   const dismiss = (reason: "escape" | "outside") =>
     actor.send(DialogEvent.Dismiss({ reason }))
-  yield* Effect.all(
-    [
-      whenVisible(() => elements.get("content")).pipe(Effect.map(focusFirst)),
-      options.closeOnEscape === false
-        ? Effect.void
-        : listen(document, "keydown", (event) => {
-            if (event.key === "Escape") dismiss("escape")
-          }),
-      options.closeOnOutsideClick === false
-        ? Effect.void
-        : listen(document, "pointerdown", (event) => {
-            const target = event.target as Node | null
-            if (
-              elements.get("content")?.contains(target) === true ||
-              elements.get("trigger")?.contains(target) === true
-            )
-              return
-            dismiss("outside")
-          }),
-      options.modal === false
-        ? Effect.void
-        : trapFocus(() => elements.get("content")),
-      options.autoCloseMs === undefined
-        ? Effect.void
-        : Effect.sleep(options.autoCloseMs).pipe(
-            Effect.andThen(Effect.sync(() => actor.send(DialogEvent.Close))),
-          ),
-    ],
-    { concurrency: "unbounded", discard: true },
-  )
+  // Acquired first, so it is released last: focus goes back after the trap is gone.
+  yield* host.restoreFocus(trigger)
+  if (options.modal !== false) {
+    yield* host.trapFocus(content)
+    yield* host.lockScroll
+  }
+  if (options.closeOnEscape !== false)
+    yield* host.keys((key) => {
+      if (key.key === "Escape") dismiss("escape")
+    })
+  if (options.closeOnOutsideClick !== false)
+    yield* host.outsidePress([content, trigger], () => dismiss("outside"))
+  yield* host.shown(content)
+  host.focus(content, { first: true })
+  if (options.autoCloseMs !== undefined) {
+    yield* Effect.sleep(options.autoCloseMs)
+    actor.send(DialogEvent.Close)
+  }
 })
 
 /** The running dialog's synchronous `send`, for listeners inside its `Open` work. */
@@ -133,7 +123,7 @@ export const machine = Machine.make({
     ),
   )
 
-/** Turns a running dialog into props, one function per anatomy part. */
+/** Turns a running dialog into its API: values, commands and one binding per anatomy part. */
 export const connect = (
   dialog: Handle<DialogState, DialogEvent>,
   options: { readonly current: () => DialogInput },
@@ -146,42 +136,43 @@ export const connect = (
     /** Makes the dialog match a controlled `open` prop: send it when the prop changes. */
     setOpen: (open: boolean) =>
       open ? dialog.send.Open() : dialog.send.Close(),
-    trigger: () => ({
+    trigger: (): Binding => ({
       ...parts.trigger,
       id: elements.id("trigger"),
-      type: "button",
-      "aria-haspopup": "dialog",
-      "aria-expanded": isOpen() ? "true" : "false",
-      "aria-controls": elements.id("content"),
-      "data-state": state(),
-      onClick: () => dialog.send.Toggle(),
+      role: "button",
+      popup: "dialog",
+      expanded: isOpen(),
+      controls: elements.id("content"),
+      state: state(),
+      onPress: () => dialog.send.Toggle(),
     }),
-    backdrop: () => ({
+    backdrop: (): Binding => ({
       ...parts.backdrop,
       hidden: !isOpen(),
-      "data-state": state(),
+      state: state(),
     }),
-    content: () => ({
+    content: (): Binding => ({
       ...parts.content,
       id: elements.id("content"),
       role: "dialog",
-      tabindex: "-1",
-      "aria-modal": options.current().modal === false ? undefined : "true",
-      "aria-labelledby": elements.id("title"),
-      "aria-describedby": elements.id("description"),
+      modal: options.current().modal !== false,
+      labelledBy: elements.id("title"),
+      describedBy: elements.id("description"),
+      tabStop: false,
       hidden: !isOpen(),
-      "data-state": state(),
+      state: state(),
     }),
-    title: () => ({ ...parts.title, id: elements.id("title") }),
-    description: () => ({
+    title: (): Binding => ({ ...parts.title, id: elements.id("title") }),
+    description: (): Binding => ({
       ...parts.description,
       id: elements.id("description"),
     }),
-    closeTrigger: () => ({
+    closeTrigger: (): Binding => ({
       ...parts.closeTrigger,
-      type: "button",
-      "aria-label": "Close",
-      onClick: () => dialog.send.Close(),
+      id: elements.id("closeTrigger"),
+      role: "button",
+      label: "Close",
+      onPress: () => dialog.send.Close(),
     }),
   }
 }

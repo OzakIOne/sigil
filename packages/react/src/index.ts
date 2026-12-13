@@ -26,12 +26,14 @@ import {
   type Tagged,
   type UseMachineOptions,
 } from "sigil/machine"
+import { domEffects, keyPress } from "sigil/dom"
+import { type Binding, HostEffects } from "sigil/render"
 import { type Accessor, owner, untrack, watch } from "sigil/signal"
 
 /**
  * React adapter for sigil: sigil accessors and effect-machine actors become
- * external stores read through `useSyncExternalStore`, and the kit's DOM-flavoured prop bags are
- * renamed to React props by `normalizeProps`.
+ * external stores read through `useSyncExternalStore`, and the kit's bindings become React DOM
+ * props (`normalizeProps`) or React Native props (`normalizeNativeProps`).
  */
 
 const ServicesContext = createContext<Context.Context<never>>(Context.empty())
@@ -91,8 +93,9 @@ type AnyMachine<S extends Tagged, E extends Tagged, R, I> = MachineType<
  * Runs an effect-machine actor for the component's lifetime and returns the
  * handle the kit's `connect` functions take. Options are sigil's
  * (`input`, `provide`, `id`, `name`); the actor runs with the
- * `SigilProvider` services, `options.provide` and its `Elements`, whose
- * ids come from `useId()`. StrictMode's dev remount stops the actor and
+ * `SigilProvider` services, `options.provide`, its `Elements`, whose
+ * ids come from `useId()`, and the browser's `HostEffects` unless the
+ * provider's services hold another host's. StrictMode's dev remount stops the actor and
  * starts a fresh one. `send` keeps its identity while the actor runs.
  * Controlled props are events: send them from a `useEffect`, such as
  * `dialog.setOpen(open)`.
@@ -115,9 +118,13 @@ export const useMachine = <
   const start = (): ActorRef<S, E> =>
     Effect.runSyncWith(
       Context.add(
-        Context.merge(
-          services,
-          (options.provide ?? Context.empty()) as Context.Context<never>,
+        Context.add(
+          Context.merge(
+            services,
+            (options.provide ?? Context.empty()) as Context.Context<never>,
+          ),
+          HostEffects,
+          Context.getOrElse(services, HostEffects, () => domEffects),
         ),
         Elements,
         elements,
@@ -165,27 +172,113 @@ export const useMachine = <
   }
 }
 
-const renames: Record<string, string> = {
-  tabindex: "tabIndex",
-  class: "className",
-  for: "htmlFor",
-  readonly: "readOnly",
-}
+const flag = (value: boolean | undefined) =>
+  value === undefined ? undefined : value
 
 /** What `normalizeProps` returns: spreadable on any intrinsic element. */
 export type NormalizedProps<T extends Element> = HTMLAttributes<T> & {
-  readonly type?: "button" | "submit" | "reset"
-  readonly htmlFor?: string
-  readonly readOnly?: boolean
+  readonly type?: "button"
 }
 
-/** Maps a kit prop bag (DOM attribute names) to React props, dropping `undefined`. */
+const defined = <P extends object>(props: Record<string, unknown>): P => {
+  for (const key in props) if (props[key] === undefined) delete props[key]
+  return props as P
+}
+
+/**
+ * A binding as React DOM props: WAI-ARIA attributes, `data-component`,
+ * `data-part`, `data-state`, `tabIndex`, `onClick` for `onPress` and
+ * `onKeyDown` for `onKey` (its `true` cancels the browser's default). A part
+ * with `onPress` is a `<button>`: it gets `type="button"`.
+ */
 export const normalizeProps = <T extends Element = HTMLElement>(
-  bag: object,
+  binding: Binding,
 ): NormalizedProps<T> => {
-  const props: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(bag)) {
-    if (value !== undefined) props[renames[key] ?? key] = value
-  }
-  return props as NormalizedProps<T>
+  const { onPress, onKey } = binding
+  return defined({
+    id: binding.id,
+    "data-component": binding.component,
+    "data-part": binding.part,
+    "data-state": binding.state,
+    type: onPress === undefined ? undefined : "button",
+    role: binding.role === "button" ? undefined : binding.role,
+    "aria-label": binding.label,
+    "aria-labelledby": binding.labelledBy,
+    "aria-describedby": binding.describedBy,
+    "aria-controls": binding.controls,
+    "aria-expanded": flag(binding.expanded),
+    "aria-selected": flag(binding.selected),
+    "aria-pressed": flag(binding.pressed),
+    "aria-modal": binding.modal === true ? true : undefined,
+    "aria-haspopup": binding.popup,
+    "aria-orientation": binding.orientation,
+    hidden: binding.hidden === true ? true : undefined,
+    tabIndex:
+      binding.tabStop === undefined ? undefined : binding.tabStop ? 0 : -1,
+    onClick: onPress === undefined ? undefined : () => onPress(),
+    onKeyDown:
+      onKey === undefined
+        ? undefined
+        : (event: { readonly nativeEvent: KeyboardEvent }) => {
+            if (onKey(keyPress(event.nativeEvent)))
+              event.nativeEvent.preventDefault()
+          },
+  })
+}
+
+/** What `normalizeNativeProps` returns: React Native's `role`, `aria-*`, `id`, `focusable`, `onPress`. */
+export interface NativeProps {
+  readonly id?: string
+  readonly testID?: string
+  readonly role?: string
+  readonly "aria-label"?: string
+  readonly "aria-labelledby"?: string
+  readonly "aria-describedby"?: string
+  readonly "aria-controls"?: string
+  readonly "aria-expanded"?: boolean
+  readonly "aria-selected"?: boolean
+  readonly "aria-pressed"?: boolean
+  readonly "aria-modal"?: boolean
+  readonly "aria-haspopup"?: "dialog"
+  readonly "aria-orientation"?: "horizontal" | "vertical"
+  readonly focusable?: boolean
+  readonly style?: { readonly display: "none" }
+  readonly onPress?: () => void
+  readonly onKeyDown?: (event: { readonly nativeEvent: KeyboardEvent }) => void
+}
+
+/**
+ * A binding as React Native props (`View`, `Pressable`): `role` and the
+ * `aria-*` props React Native reads, `id`, `testID` (the part's name),
+ * `focusable` for a tab stop, and `onPress`; a hidden part gets
+ * `display: "none"`. react-native-web renders them as the web's attributes;
+ * `onKey` becomes `onKeyDown` where the platform has keys (the web).
+ */
+export const normalizeNativeProps = (binding: Binding): NativeProps => {
+  const { onPress, onKey } = binding
+  return defined({
+    id: binding.id,
+    testID: binding.part,
+    role: binding.role,
+    "aria-label": binding.label,
+    "aria-labelledby": binding.labelledBy,
+    "aria-describedby": binding.describedBy,
+    "aria-controls": binding.controls,
+    "aria-expanded": binding.expanded,
+    "aria-selected": binding.selected,
+    "aria-pressed": binding.pressed,
+    "aria-modal": binding.modal === true ? true : undefined,
+    "aria-haspopup": binding.popup,
+    "aria-orientation": binding.orientation,
+    focusable: binding.tabStop,
+    style: binding.hidden === true ? { display: "none" } : undefined,
+    onPress,
+    onKeyDown:
+      onKey === undefined
+        ? undefined
+        : (event: { readonly nativeEvent: KeyboardEvent }) => {
+            if (onKey(keyPress(event.nativeEvent)))
+              event.nativeEvent.preventDefault()
+          },
+  })
 }

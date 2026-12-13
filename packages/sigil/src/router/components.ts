@@ -1,6 +1,7 @@
 import { Cause, Context, Effect, Option, type Scope } from "effect"
 import { SigilError, SIGIL_NO_ROUTER } from "../diagnostics/codes.ts"
 import { computed, untrack, watch } from "../signal/core.ts"
+import { HostEffects } from "../render/platform.ts"
 import { ErrorBoundary } from "../render/scoped.ts"
 import {
   type Child,
@@ -143,18 +144,25 @@ export const Outlet: () => View<string, never, Scope.Scope> = component(
 
 /**
  * The root of a routed app: renders the matches of the `Router` service,
- * runs pages with the services `Router.make` was given, and keeps the
+ * runs pages with the services `Router.make` was given (and the renderer's
+ * `HostEffects`), and keeps the
  * document title in sync. It needs `Router`, so a missing one is a type error
  * at `render`.
  */
 export const RouterView = (): View<string, never, Router> =>
   view(() => {
-    const router = Context.getUnsafe(currentContext("RouterView"), Router)
+    const outer = currentContext("RouterView")
+    const router = Context.getUnsafe(outer, Router)
+    // Pages run on the router's runtime, with the renderer's host effects (`render` gives the browser's).
+    const host = Context.getOption(outer, HostEffects)
     return withRuntime(
       () =>
-        router.runtime.provide((context) =>
-          Context.add(context, Router, router),
-        ),
+        router.runtime.provide((context) => {
+          const routed = Context.add(context, Router, router)
+          return host._tag === "Some"
+            ? Context.add(routed, HostEffects, host.value)
+            : routed
+        }),
       () => {
         watch(() => {
           const titles = router

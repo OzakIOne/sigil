@@ -1,8 +1,8 @@
 /**
- * Accessibility and focus of @sigil/kit in headless Chrome: drives the modal
- * `Dialog` and the `Tabs` of bench/browser/kit.tsx by keyboard, checks where
- * focus goes, and runs axe-core on every state. Exits 1 on a failed check or
- * any axe violation.
+ * Accessibility and focus of @sigil/kit in headless Chrome: drives the
+ * dialogs and tabs of bench/browser/kit.tsx by keyboard, checks every row of
+ * docs/kit/dialog.md and docs/kit/tabs.md, and runs axe-core on every state.
+ * Exits 1 on a failed check or any axe violation.
  * Usage: node bench/kit-a11y.ts [--chrome=path]
  */
 // Drives Playwright, whose API is Promises.
@@ -49,20 +49,13 @@ const audit = async (page: Page, state: string) => {
     )
 }
 
-/** What `document.activeElement` is: a selector-ish label for messages and checks. */
+/** The focused element's id, or its text when it has none. */
 const active = (page: Page) =>
   page.evaluate(() => {
     const el = document.activeElement
     if (el === null || el === document.body) return "body"
-    return el.id !== "" ? `#${el.id}` : (el.textContent?.trim() ?? el.tagName)
+    return el.id !== "" ? el.id : (el.textContent?.trim() ?? el.tagName)
   })
-const focusInDialog = (page: Page) =>
-  page.evaluate(
-    () =>
-      document
-        .querySelector("[role=dialog]")
-        ?.contains(document.activeElement) ?? false,
-  )
 const settle = (page: Page) =>
   page.evaluate(
     () =>
@@ -70,102 +63,272 @@ const settle = (page: Page) =>
         requestAnimationFrame(() => setTimeout(resolve)),
       ),
   )
+const byId = (page: Page, id: string) => page.locator(`[id="${id}"]`)
+const attr = (page: Page, id: string, name: string) =>
+  byId(page, id).getAttribute(name)
+const shown = (page: Page, id: string) =>
+  page.evaluate(
+    (id) => document.getElementById(id)?.closest("[hidden]") === null,
+    id,
+  )
+const press = async (page: Page, key: string) => {
+  await page.keyboard.press(key)
+  await settle(page)
+}
 
+/**
+ * Each check names its row in docs/kit/dialog.md (D-…) or docs/kit/tabs.md
+ * (T-…), the WAI-ARIA Authoring Practices tables.
+ */
 const run = async (page: Page) => {
   await page.goto(`${served.url}/kit.html`)
-  await page.locator("[role=tablist]").waitFor()
+  await page.locator("[role=tablist]").first().waitFor()
   await page.addScriptTag({ path: axePath })
-  await audit(page, "closed dialog, first tab")
+  await audit(page, "closed dialogs, first tabs")
 
-  // Dialog: Enter on the trigger opens it and moves focus in.
-  const trigger = page.locator("[aria-haspopup=dialog]")
-  await trigger.focus()
-  await page.keyboard.press("Enter")
-  await page.waitForFunction(
-    () =>
-      document.querySelector("[role=dialog]")?.hasAttribute("hidden") === false,
-  )
-  await settle(page)
+  // Dialog
   expect(
-    (await trigger.getAttribute("aria-expanded")) === "true",
-    "dialog: trigger says aria-expanded=true",
+    (await attr(page, "modal:trigger", "aria-haspopup")) === "dialog" &&
+      (await attr(page, "modal:trigger", "aria-expanded")) === "false" &&
+      (await attr(page, "modal:trigger", "aria-controls")) === "modal:content",
+    "D-A5 the trigger says what it opens and that it is closed",
   )
+  await byId(page, "modal:trigger").focus()
+  await press(page, "Enter")
+  expect(await shown(page, "modal:content"), "dialog: Enter opens it")
   expect(
-    await focusInDialog(page),
-    `dialog: focus moved in (${await active(page)})`,
+    (await attr(page, "modal:trigger", "aria-expanded")) === "true",
+    "D-A5 the trigger says it is open",
   )
   expect(
-    (await active(page)) === "#name",
-    "dialog: focus is on its first field",
+    (await active(page)) === "name",
+    `D-K1 focus moved to the first focusable element inside (${await active(page)})`,
   )
-  await audit(page, "open dialog")
+  expect(
+    (await attr(page, "modal:content", "role")) === "dialog",
+    "D-A1 role dialog",
+  )
+  expect(
+    (await attr(page, "modal:content", "aria-modal")) === "true",
+    "D-A2 aria-modal=true",
+  )
+  expect(
+    (await page.evaluate(
+      () =>
+        document.getElementById(
+          document
+            .getElementById("modal:content")!
+            .getAttribute("aria-labelledby")!,
+        )?.textContent,
+    )) === "Delete account?",
+    "D-A3 aria-labelledby names it by its title",
+  )
+  expect(
+    (await page.evaluate(
+      () =>
+        document.getElementById(
+          document
+            .getElementById("modal:content")!
+            .getAttribute("aria-describedby")!,
+        )?.textContent,
+    )) === "This cannot be undone.",
+    "D-A4 aria-describedby points at its description",
+  )
+  expect(
+    (await attr(page, "modal:closeTrigger", "aria-label")) === "Close",
+    "D-A6 the close button is named Close",
+  )
+  await audit(page, "open modal dialog")
 
-  // Modal: Tab and Shift+Tab stay inside.
-  const visited: Array<string> = []
-  let trapped = true
-  for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("Tab")
-    trapped &&= await focusInDialog(page)
-    visited.push(await active(page))
+  const forward: Array<string> = []
+  for (let i = 0; i < 3; i++) {
+    await press(page, "Tab")
+    forward.push(await active(page))
   }
-  expect(trapped, `dialog: Tab is trapped (${visited.join(" → ")})`)
-  await page.locator("#name").focus()
-  await page.keyboard.press("Shift+Tab")
   expect(
-    (await active(page)) === "Close" || (await active(page)) === "x",
-    `dialog: Shift+Tab from the first field wraps to the last (${await active(page)})`,
+    forward.join(" → ") === "confirm → modal:closeTrigger → name",
+    `D-K2 Tab cycles inside, last to first (${forward.join(" → ")})`,
   )
+  const backward: Array<string> = []
+  for (let i = 0; i < 2; i++) {
+    await press(page, "Shift+Tab")
+    backward.push(await active(page))
+  }
+  expect(
+    backward.join(" → ") === "modal:closeTrigger → confirm",
+    `D-K3 Shift+Tab cycles inside, first to last (${backward.join(" → ")})`,
+  )
+  // A user's scroll: a script can still scroll an `overflow: hidden` page.
+  const before = await page.evaluate(() => window.scrollY)
+  await page.mouse.move(200, 200)
+  await page.mouse.wheel(0, 800)
+  await settle(page)
+  const scroll = await page.evaluate(
+    (before) => ({
+      overflow: getComputedStyle(document.documentElement).overflow,
+      moved: window.scrollY !== before,
+    }),
+    before,
+  )
+  expect(
+    scroll.overflow === "hidden" && !scroll.moved,
+    `D-K6 the page behind does not scroll (${JSON.stringify(scroll)})`,
+  )
+  await press(page, "Escape")
+  expect(!(await shown(page, "modal:content")), "D-K4 Escape closes it")
+  expect(
+    (await active(page)) === "modal:trigger",
+    `D-K5 focus returns to the trigger (${await active(page)})`,
+  )
+  await audit(page, "modal dialog closed again")
 
-  // Escape closes and gives focus back to the trigger.
-  await page.keyboard.press("Escape")
-  await page.waitForFunction(
-    () =>
-      document.querySelector("[role=dialog]")?.hasAttribute("hidden") === true,
-  )
+  await byId(page, "modal:trigger").click()
+  await settle(page)
+  await page.mouse.click(5, 5)
   await settle(page)
   expect(
-    await trigger.evaluate((el) => el === document.activeElement),
-    `dialog: Escape returns focus to the trigger (${await active(page)})`,
+    !(await shown(page, "modal:content")),
+    "D-K6 a press outside closes it",
   )
-  await audit(page, "dialog closed again")
+  await page.mouse.wheel(0, 800)
+  await settle(page)
+  expect(
+    (await page.evaluate(() => window.scrollY)) > 0,
+    "D-K6 scrolling is back once closed",
+  )
+  await page.evaluate(() => window.scrollTo(0, 0))
 
-  // Tabs: arrow keys, Home and End move selection and focus together.
-  const tabs = page.locator("[role=tab]")
+  await byId(page, "note:trigger").focus()
+  await press(page, "Enter")
+  expect(
+    (await attr(page, "note:content", "aria-modal")) === null,
+    "D-K7 a non-modal dialog has no aria-modal",
+  )
+  await press(page, "Tab")
+  expect(
+    (await active(page)) === "after-note",
+    `D-K7 Tab leaves a non-modal dialog (${await active(page)})`,
+  )
+  await audit(page, "open non-modal dialog")
+  await press(page, "Escape")
+
+  // Tabs
+  expect(
+    (await page
+      .locator("[role=tablist]")
+      .first()
+      .getAttribute("aria-label")) === "Settings sections",
+    "T-A1 the tab list has role tablist and a name",
+  )
+  await byId(page, "after-note").focus()
+  await press(page, "Tab")
+  expect(
+    (await active(page)) === "tabs:trigger-account",
+    `T-K1 Tab into the list focuses the selected tab (${await active(page)})`,
+  )
   const selected = () =>
     page.evaluate(() => ({
-      tab: document.querySelector("[role=tab][aria-selected=true]")
-        ?.textContent,
+      tab: document.querySelector(
+        "#tabs\\:list [aria-selected=true], [role=tab][aria-selected=true]",
+      )?.textContent,
       focused: document.activeElement?.textContent,
-      panel: Array.from(document.querySelectorAll("[role=tabpanel]"))
+      panel: Array.from(document.querySelectorAll("[id^='tabs:content-']"))
         .filter((p) => !(p as HTMLElement).hidden)
         .map((p) => p.textContent),
     }))
-  await tabs.first().focus()
-  const steps: ReadonlyArray<readonly [string, string, string]> = [
-    ["ArrowRight", "Billing", "Billing settings."],
-    ["ArrowRight", "Danger zone", "Danger zone."],
-    ["ArrowRight", "Account", "Account settings."],
-    ["ArrowLeft", "Danger zone", "Danger zone."],
-    ["Home", "Account", "Account settings."],
-    ["End", "Danger zone", "Danger zone."],
+  const steps: ReadonlyArray<readonly [string, string, string, string]> = [
+    ["T-K4", "ArrowRight", "Billing", "Billing settings."],
+    ["T-K4", "ArrowRight", "Danger zone", "Danger zone."],
+    ["T-K4", "ArrowRight", "Account", "Account settings."],
+    ["T-K3", "ArrowLeft", "Danger zone", "Danger zone."],
+    ["T-K6", "Home", "Account", "Account settings."],
+    ["T-K6", "End", "Danger zone", "Danger zone."],
   ]
-  for (const [key, tab, panel] of steps) {
-    await page.keyboard.press(key)
-    await settle(page)
+  for (const [row, key, tab, panel] of steps) {
+    await press(page, key)
     const now = await selected()
     expect(
       now.tab === tab &&
         now.focused === tab &&
         now.panel.length === 1 &&
         now.panel[0] === panel,
-      `tabs: ${key} selects and focuses "${tab}" and shows its panel (${JSON.stringify(now)})`,
+      `${row} ${key} selects and focuses "${tab}" and shows its panel (${JSON.stringify(now)})`,
     )
     await audit(page, `tab "${tab}" selected`)
   }
-  const tabStops = await tabs.evaluateAll(
-    (els) => els.filter((el) => el.getAttribute("tabindex") !== "-1").length,
+  const tabs = page.locator("[id^='tabs:trigger-']")
+  expect(
+    (
+      await tabs.evaluateAll((els) =>
+        els.map(
+          (el) => `${el.getAttribute("role")}:${el.getAttribute("tabindex")}`,
+        ),
+      )
+    ).join(",") === "tab:-1,tab:-1,tab:0",
+    "T-A2 each tab has role tab; only the selected one is a tab stop",
   )
-  expect(tabStops === 1, "tabs: one tab stop (roving tabindex)")
+  expect(
+    (
+      await tabs.evaluateAll((els) =>
+        els.map(
+          (el) =>
+            `${el.getAttribute("aria-selected")}>${el.getAttribute("aria-controls")}`,
+        ),
+      )
+    ).join(",") ===
+      "false>tabs:content-account,false>tabs:content-billing,true>tabs:content-danger",
+    "T-A4 aria-controls points at each panel; T-A5 aria-selected marks the selected tab",
+  )
+  expect(
+    (
+      await page
+        .locator("[id^='tabs:content-']")
+        .evaluateAll((els) =>
+          els.map(
+            (el) =>
+              `${el.getAttribute("role")}:${el.getAttribute("tabindex")}:${el.getAttribute("aria-labelledby")}`,
+          ),
+        )
+    ).join(",") ===
+      "tabpanel:0:tabs:trigger-account,tabpanel:0:tabs:trigger-billing,tabpanel:0:tabs:trigger-danger",
+    "T-A3 each panel has role tabpanel and is a tab stop; T-A6 aria-labelledby points at its tab",
+  )
+  await press(page, "Tab")
+  expect(
+    (await active(page)) === "tabs:content-danger",
+    `T-K2 Tab from the list moves to the selected panel (${await active(page)})`,
+  )
+  await byId(page, "tabs:trigger-billing").focus()
+  await press(page, "Enter")
+  const afterEnter = await selected()
+  await byId(page, "tabs:trigger-account").focus()
+  await press(page, "Space")
+  const afterSpace = await selected()
+  expect(
+    afterEnter.tab === "Billing" && afterSpace.tab === "Account",
+    "T-K5 Enter and Space select the focused tab",
+  )
+
+  await byId(page, "views:trigger-list").focus()
+  await press(page, "ArrowDown")
+  const down = await active(page)
+  await press(page, "ArrowRight")
+  const right = await active(page)
+  await press(page, "ArrowUp")
+  expect(
+    down === "views:trigger-grid" &&
+      right === "views:trigger-grid" &&
+      (await active(page)) === "views:trigger-list",
+    `T-K7 a vertical list moves with Down and Up, not Right (${down}, ${right})`,
+  )
+  expect(
+    (await page
+      .locator("[role=tablist]")
+      .nth(1)
+      .getAttribute("aria-orientation")) === "vertical",
+    "T-A7 the tab list says its orientation",
+  )
+  await audit(page, "vertical tabs")
 }
 
 const served = await serve(

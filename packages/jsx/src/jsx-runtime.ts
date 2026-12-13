@@ -1,5 +1,6 @@
 import type { Effect } from "effect"
 import {
+  type Binding,
   type Child,
   component,
   element,
@@ -55,8 +56,8 @@ export interface HTMLAttributes extends EventHandlers {
   readonly class?: Accessible<string | undefined>
   readonly id?: Accessible<string | undefined>
   readonly style?: Accessible<Record<string, string | number | undefined>>
-  /** A reactive prop bag, such as a machine part from `connect`. */
-  readonly bind?: () => Props
+  /** A part's reactive binding from `connect`; the host normalizes it to props. */
+  readonly bind?: () => Binding
   readonly ref?: (element: HTMLElement) => void
   readonly [attribute: string]: unknown
 }

@@ -1,11 +1,10 @@
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Schema } from "effect"
 import { it } from "@effect/vitest"
 import { describe, expect } from "vitest"
 import { Tabs } from "@sigil/kit"
 import {
   paint,
   parseKeys,
-  readKeys,
   renderTerminal,
   t,
   type TerminalInput,
@@ -77,9 +76,9 @@ describe("paint", () => {
     // @ts-expect-error unknown style
     t.text({ blink: true }, "x")
     expect(parseKeys("\x1b[Cq\x03")).toEqual([
-      { key: "ArrowRight", ctrl: false },
-      { key: "q", ctrl: false },
-      { key: "c", ctrl: true },
+      { key: "ArrowRight", shift: false, ctrl: false },
+      { key: "q", shift: false, ctrl: false },
+      { key: "c", shift: false, ctrl: true },
     ])
   })
 })
@@ -153,46 +152,48 @@ describe("reactivity", () => {
 
 describe("kit machines in the terminal", () => {
   const panels = ["One", "Two", "Three"]
-  const App = component(
-    (props: { readonly keys: Stream.Stream<{ readonly key: string }> }) =>
-      Effect.gen(function* () {
-        const tabs = yield* useMachine(
-          Tabs.machine,
-          Tabs.setup({ values: panels }),
-        )
-        const api = Tabs.connect(tabs)
-        yield* Effect.forkScoped(
-          Stream.runForEach(props.keys, ({ key }) =>
-            Effect.sync(() => {
-              if (key === "ArrowRight") tabs.send.Move({ by: "next" })
-              if (key === "ArrowLeft") tabs.send.Move({ by: "previous" })
-            }),
-          ),
-        )
-        return t.box(
+  const App = component(() =>
+    Effect.gen(function* () {
+      const setup = Tabs.setup({ values: panels })
+      const api = Tabs.connect(yield* useMachine(Tabs.machine, setup), setup)
+      return t.box(
+        t.box(
+          { direction: "row", bind: api.list },
           ...panels.map((panel) =>
-            t.box({ bind: api.content(panel) }, t.text(`panel ${panel}`)),
+            t.text({ bind: api.trigger(panel) }, panel[0]!),
           ),
-        )
-      }),
+        ),
+        ...panels.map((panel) =>
+          t.box({ bind: api.content(panel) }, t.text(`panel ${panel}`)),
+        ),
+      )
+    }),
   )
 
-  it.live("switches the visible panel on simulated arrow keys", () =>
+  it.live("the host gives arrow keys to the focused tab list", () =>
     Effect.gen(function* () {
       const { stdin, type } = fakeStdin()
-      const terminal = yield* renderTerminal(App({ keys: readKeys(stdin) }), {
+      const terminal = yield* renderTerminal(App(), {
         stdout: { write: () => undefined },
         stdin,
         width: 12,
       })
       yield* Effect.sleep("1 millis")
-      expect(terminal.frame()).toEqual(["panel One   "])
+      expect(terminal.frame()).toEqual(["OTT         ", "panel One   "])
       type("\x1b[C")
       yield* Effect.sleep("1 millis")
-      expect(terminal.frame()).toEqual(["panel Two   "])
+      expect(terminal.frame()[1]).toBe("panel Two   ")
       type("\x1b[D\x1b[D")
       yield* Effect.sleep("1 millis")
-      expect(terminal.frame()).toEqual(["panel Three "])
+      expect(terminal.frame()[1]).toBe("panel Three ")
+      expect(terminal.focused()).toMatch(/:trigger-Three$/)
     }),
   )
+
+  it("parses Shift+Tab", () => {
+    expect(parseKeys("\x1b[Z\t")).toEqual([
+      { key: "Tab", shift: true, ctrl: false },
+      { key: "Tab", shift: false, ctrl: false },
+    ])
+  })
 })

@@ -1,4 +1,5 @@
 import type { Effect } from "effect"
+import type { Binding } from "../render/platform.ts"
 import type { Accessor } from "../signal/core.ts"
 import {
   type Child,
@@ -54,8 +55,8 @@ interface CommonProps {
   readonly [data: `data-${string}`]: Reactive<
     string | number | boolean | undefined
   >
-  /** A reactive prop bag, such as a machine part from `connect`. */
-  readonly bind?: () => Props
+  /** A part's reactive binding from `connect`; the host normalizes it to props. */
+  readonly bind?: () => Binding
 }
 
 interface ElementProps {

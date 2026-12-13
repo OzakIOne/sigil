@@ -14,16 +14,14 @@ export interface Tagged {
 }
 
 /**
- * Stable DOM ids and element lookup for one actor's parts. Machine work that
- * touches the DOM (focus, dismissal) reads it as a service, so the machine
- * stays independent of the renderer that provides it.
+ * Stable ids for one actor's parts. `connect` puts them on parts and uses
+ * them to point one part at another (`controls`, `labelledBy`); machine work
+ * names elements by them to the host's `HostEffects` (focus, outside
+ * presses), so the machine never touches a platform.
  */
 export class Elements extends Context.Service<
   Elements,
-  {
-    readonly id: (part: string) => string
-    readonly get: (part: string) => HTMLElement | null
-  }
+  { readonly id: (part: string) => string }
 >()("sigil/machine/Elements") {}
 
 let instances = 0
@@ -32,16 +30,7 @@ let instances = 0
 export const makeElements = (
   name: string,
   base: string = `${name}-${++instances}`,
-): Elements["Service"] => {
-  const id = (part: string) => `${base}:${part}`
-  return Elements.of({
-    id,
-    get: (part) =>
-      typeof document === "undefined"
-        ? null
-        : document.getElementById(id(part)),
-  })
-}
+): Elements["Service"] => Elements.of({ id: (part) => `${base}:${part}` })
 
 /**
  * What `connect` functions read: the renderer-neutral face of a running
@@ -106,16 +95,16 @@ export const makeSenders = <E extends Tagged>(
   ) as Senders<E>
 }
 
-/** Anatomy: the named parts of a component, stamped with data-component/data-part. */
+/** Anatomy: the named parts of a component, the `component` and `part` of each part's binding. */
 export const anatomy = <const Parts extends ReadonlyArray<string>>(
   name: string,
   parts: Parts,
 ) =>
   Object.fromEntries(
-    parts.map((part) => [part, { "data-component": name, "data-part": part }]),
+    parts.map((part) => [part, { component: name, part }]),
   ) as {
     readonly [K in Parts[number]]: {
-      readonly "data-component": string
-      readonly "data-part": K
+      readonly component: string
+      readonly part: K
     }
   }

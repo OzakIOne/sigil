@@ -589,6 +589,26 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "binding-with-dom-props.ts",
+    line: 4,
+    errors: [
+      {
+        code: "TS2353",
+        text: "'onClick' does not exist in type 'Binding'.",
+      },
+    ],
+  },
+  {
+    file: "binding-unknown-role.ts",
+    line: 4,
+    errors: [
+      {
+        code: "TS2820",
+        text: `Type '"dialogue"' is not assignable to type 'Role | undefined'.`,
+      },
+    ],
+  },
+  {
     file: "terminal-color-not-in-palette.ts",
     line: 6,
     errors: [

@@ -1,5 +1,6 @@
 import type { Accessor } from "sigil/signal"
 import {
+  type Binding,
   type Child,
   type Content,
   element,
@@ -39,6 +40,8 @@ export interface TextStyle {
   readonly inverse?: Reactive<boolean>
   readonly color?: Reactive<Color | undefined>
   readonly background?: Reactive<Color | undefined>
+  /** A part's binding from `connect`, normalized to terminal props: `hidden`, focus, `onPress`, `onKey`. */
+  readonly bind?: () => Binding
 }
 
 export type Border = "single" | "round" | "double" | "bold"
@@ -55,8 +58,8 @@ export interface BoxProps {
   /** Outer width in cells; without it a box shares the free width of its row. */
   readonly width?: Reactive<number | undefined>
   readonly hidden?: Reactive<boolean | undefined>
-  /** A reactive prop bag, such as a machine part from `connect`: `hidden` is honoured, the rest is kept as data. */
-  readonly bind?: () => Props
+  /** A part's binding from `connect`, normalized to terminal props: `hidden`, focus, `onPress`, `onKey`. */
+  readonly bind?: () => Binding
 }
 
 export type TerminalTag = "box" | "text" | "spacer"

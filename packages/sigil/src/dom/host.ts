@@ -1,7 +1,10 @@
-import type { Effect, Scope } from "effect"
+import { Effect, type Scope } from "effect"
 import { SigilError, SIGIL_NO_RUNTIME } from "../diagnostics/codes.ts"
 import { type HandlerRuntime, mount } from "../render/scoped.ts"
+import { HostEffects } from "../render/platform.ts"
 import { getOwner } from "../signal/core.ts"
+import { domEffects } from "./effects.ts"
+import { normalize } from "./normalize.ts"
 import {
   type Child,
   type Host,
@@ -155,6 +158,7 @@ export const domHost: Host = {
     range.deleteContents()
   },
   setProp,
+  normalize,
 }
 
 /**
@@ -173,9 +177,14 @@ export const renderUnsafe = <C extends Child>(
   container: Node,
 ): (() => void) => mountUnsafe(domHost, child, n(container))
 
-/** Renders into a DOM container for the lifetime of the Scope; requires the view's services. */
+/**
+ * Renders into a DOM container for the lifetime of the Scope; requires the
+ * view's services. Its machines run with the browser's `HostEffects`.
+ */
 export const render = <C extends Child>(
   child: C,
   container: Node,
 ): Effect.Effect<void, never, Scope.Scope | ServicesOf<C>> =>
-  mount(domHost, child, n(container))
+  mount(domHost, child, n(container)).pipe(
+    Effect.provideService(HostEffects, domEffects),
+  )

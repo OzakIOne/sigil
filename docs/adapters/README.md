@@ -2,14 +2,18 @@
 
 sigil splits a UI into three parts that do not depend on each other:
 
-| Part                                                                             | Lives in                                          | Knows about                                         |
-| -------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------- |
-| **Behaviour**: statecharts + `connect` prop bags                                 | `sigil/machine`, `@sigil/kit`                     | Effect only (and the DOM for focus/dismiss effects) |
-| **State**: machines (the only writers); the signal engine, owners, Effect fibers | `sigil/machine`, `sigil/signal`                   | nothing about rendering                             |
-| **Views**: host-independent `View`s                                              | `sigil/render` (+ the `h` builder in `sigil/dom`) | a `Host`, given at build time                       |
+| Part                                                                             | Lives in                                          | Knows about                                      |
+| -------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------ |
+| **Behaviour**: statecharts + `connect` bindings                                  | `sigil/machine`, `@sigil/kit`                     | Effect, and the host's `HostEffects` (a service) |
+| **State**: machines (the only writers); the signal engine, owners, Effect fibers | `sigil/machine`, `sigil/signal`                   | nothing about rendering                          |
+| **Views**: host-independent `View`s                                              | `sigil/render` (+ the `h` builder in `sigil/dom`) | a `Host`, given at build time                    |
 
-A renderer is either a **Host** for sigil's views, or a **binding** that lets another framework run sigil
-machines and read sigil accessors.
+A renderer is either a **Host** for sigil's views, or an **adapter** that lets another framework run sigil
+machines and read sigil accessors. Either way it brings two things for the kit: a `normalize` that turns a
+part's **binding** (renderer-neutral: `role`, `expanded`, `selected`, `controls`, `hidden`, `tabStop`,
+`onPress`, `onKey`) into its own props, and the **host effects** its machines run with (focus, focus trap and
+restore, keys, a press outside, scroll lock). So one `Dialog.machine` and one `Dialog.connect` run unchanged on
+all of them.
 
 ```mermaid
 flowchart LR
@@ -23,7 +27,7 @@ flowchart LR
     jsx["@sigil/jsx<br/>optional JSX syntax"]
   end
   subgraph bindings["Other frameworks"]
-    react["@sigil/react<br/>useMachine, useSignal, normalizeProps"]
+    react["@sigil/react<br/>useMachine, useSignal, normalizeProps, normalizeNativeProps"]
     eui["@sigil/effect-ui<br/>MachineBinding, Island"]
   end
   kit --> dom & term & react & eui
@@ -35,16 +39,17 @@ flowchart LR
 
 ## The matrix
 
-|                           | sigil DOM (`h`)                                                      | sigil DOM (JSX)               | tree / string                 | terminal                                       | React                                 | effect/ui                                                  |
-| ------------------------- | -------------------------------------------------------------------- | ----------------------------- | ----------------------------- | ---------------------------------------------- | ------------------------------------- | ---------------------------------------------------------- |
-| Package                   | `sigil/dom`                                                          | `@sigil/jsx`                  | `sigil/tree`                  | `@sigil/terminal`                              | `@sigil/react`                        | `@sigil/effect-ui`                                         |
-| Kind                      | host                                                                 | syntax over the DOM host      | host                          | host on the tree host                          | binding                               | binding + island                                           |
-| Update granularity        | one node / attribute                                                 | same                          | same                          | one repaint per tick, changed lines only       | component re-render                   | component view + VDOM diff                                 |
-| Children typed by element | **yes** (content model)                                              | no (`JSX.Element`)            | yes (same views)              | **yes** (`box` takes views, `text` takes text) | no                                    | effect/ui builder rules                                    |
-| Kit machines              | `bind={api.trigger}`                                                 | `bind`                        | n/a (no events)               | `bind`, keys mapped to events                  | `{...normalizeProps(api.trigger())}`  | Model mirrors the machine; handlers replayed into messages |
-| Effects / services        | owner tree, one Layer                                                | same                          | same                          | scoped Effect                                  | `SigilProvider`                       | component Layer                                            |
-| Example                   | [todos](../../examples/todos), [dashboard](../../examples/dashboard) | [notes](../../examples/notes) | `builder.test.ts`             | [terminal](../../examples/terminal)            | [react-kit](../../examples/react-kit) | [effect-ui-kit](../../examples/effect-ui-kit)              |
-| Write-up                  | [design.md](../design.md)                                            | [design.md](../design.md)     | [hosts](../guide/04-hosts.md) | [terminal.md](terminal.md)                     | [react.md](react.md)                  | [effect-ui.md](effect-ui.md)                               |
+|                           | sigil DOM (`h`)                                                      | sigil DOM (JSX)               | tree / string                 | terminal                                       | React                                                                      | effect/ui                                                         |
+| ------------------------- | -------------------------------------------------------------------- | ----------------------------- | ----------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Package                   | `sigil/dom`                                                          | `@sigil/jsx`                  | `sigil/tree`                  | `@sigil/terminal`                              | `@sigil/react`                                                             | `@sigil/effect-ui`                                                |
+| Kind                      | host                                                                 | syntax over the DOM host      | host                          | host on the tree host                          | adapter                                                                    | adapter + island                                                  |
+| Update granularity        | one node / attribute                                                 | same                          | same                          | one repaint per tick, changed lines only       | component re-render                                                        | component view + VDOM diff                                        |
+| Children typed by element | **yes** (content model)                                              | no (`JSX.Element`)            | yes (same views)              | **yes** (`box` takes views, `text` takes text) | no                                                                         | effect/ui builder rules                                           |
+| Kit bindings (normalize)  | `bind={api.trigger}`: `aria-*`, `onClick`, `onKeyDown`               | `bind`                        | `bind`: the web's attributes  | `bind`: `onPress`, `onKey`, a focus mark       | `{...normalizeProps(api.trigger())}`; React Native: `normalizeNativeProps` | `spread(builder, api.trigger())`: handlers replayed into messages |
+| Host effects              | `domEffects` (provided by `render`, `hydrate`)                       | same                          | none (`inertEffects`)         | the terminal's: focus model, key listeners     | `domEffects`, or the provider's                                            | `domEffects`                                                      |
+| Effects / services        | owner tree, one Layer                                                | same                          | same                          | scoped Effect                                  | `SigilProvider`                                                            | component Layer                                                   |
+| Example                   | [todos](../../examples/todos), [dashboard](../../examples/dashboard) | [notes](../../examples/notes) | `builder.test.ts`             | [terminal](../../examples/terminal)            | [react-kit](../../examples/react-kit)                                      | [effect-ui-kit](../../examples/effect-ui-kit)                     |
+| Write-up                  | [design.md](../design.md)                                            | [design.md](../design.md)     | [hosts](../guide/04-hosts.md) | [terminal.md](terminal.md)                     | [react.md](react.md)                                                       | [effect-ui.md](effect-ui.md)                                      |
 
 Bundle sizes (all JS chunks, gzip, from `pnpm build`, 2026-12-13): dashboard 74.8 kB, todos 77.8 kB, notes
 85.1 kB, effect-ui-kit 107.2 kB (effect/ui + sigil), react-kit 123.4 kB (React + sigil + kit). Every sigil app
@@ -52,7 +57,7 @@ carries Effect, Schema and effect-machine, since its state is machines ([perform
 
 ## The Host port
 
-[render/view.ts](../../packages/sigil/src/render/view.ts). Eleven operations:
+[render/view.ts](../../packages/sigil/src/render/view.ts). Eleven operations, and `normalize`:
 
 ```ts
 interface Host {
@@ -67,8 +72,14 @@ interface Host {
   insert(parent, node, before)
   remove(node)
   setProp(element, key, value) // on* keys are handlers, undefined removes
+  normalize(binding): Props // what `bind` sets: a part's binding as this host's props
 }
 ```
+
+A host's `HostEffects` are not part of the port (the DOM ones need Effect, which `renderUnsafe` leaves out of
+the bundle): the scoped renderer provides them to the components it builds (`render` provides `domEffects`,
+`renderTerminal` the terminal's), and `useMachine` gives them to the actor; without a renderer it gets
+`inertEffects`.
 
 Views do not capture a host. `mount(host, view, container)` sets the active host while building; every
 region and `For` captures it for its later updates. That is why one `App()` renders to the DOM, a string and a
@@ -92,24 +103,24 @@ reactive:
 ## What the adapters taught us
 
 - **Renderers commit at different times.** sigil's DOM host and happy-dom commit synchronously; effect/ui in
-  Chrome renders on its next pass. So the kit waits for the dialog's content to be visible (`whenVisible`, at
-  most 10 frames) before focusing it. A `commit()` hook on `Host` would make this explicit for sigil's own hosts.
-- **Callback prop bags vs message-based frameworks.** zag-style bags carry callbacks; effect/ui wants handlers
-  that return messages. The effect/ui binding replays the callback against a recording `send`. It works because
-  the kit calls `preventDefault` exactly when it sends. Event descriptors next to callbacks would remove the trick.
-- **Prop naming is per framework.** DOM bags (`tabindex`, `class`) need `normalizeProps` for React (`tabIndex`,
-  `className`), as in zag.
+  Chrome renders on its next pass, React on its next commit. So the browser's host effects wait until the
+  dialog's content is shown (`shown`, at most 10 frames) before focusing it. A `commit()` hook on `Host` would
+  make this explicit for sigil's own hosts.
+- **Callback bindings vs message-based frameworks.** A binding carries callbacks (`onPress`, `onKey`); effect/ui
+  wants handlers that return messages. The effect/ui adapter replays the callback against a recording `send`.
+- **Prop names are per host.** A binding names no platform; `normalize` writes `aria-expanded` and `tabindex`
+  on the web, `tabIndex` in React, `role` and `aria-*` in React Native, `onKey` in the terminal.
 - **One Schema per state and event.** effect/ui needs Schemas for Model, messages and command args.
   effect-machine states and events are Schemas, and the kit exports them, so they are written once.
-- **Event types must be renderer-neutral.** `Tabs` `onKeyDown` takes `{ key, preventDefault }`, which a DOM
-  event, a React synthetic event and a terminal key all satisfy.
-- **StrictMode double mounts** start an actor twice in dev; the React binding stops it on cleanup and spawns
-  again, and takes DOM ids from `useId()` so they survive the restart.
+- **Keys are renderer-neutral.** `onKey` takes a `KeyPress` (`{ key, shift, ctrl }`, named like
+  `KeyboardEvent.key`) and returns `true` when it used it; the web cancels the browser's default then, the
+  terminal skips its own (moving focus, pressing).
+- **StrictMode double mounts** start an actor twice in dev; the React adapter stops it on cleanup and spawns
+  again, and takes ids from `useId()` so they survive the restart.
 
 ## Suggested core changes (collected from the adapters, not made yet)
 
 1. `Host.commit?()` called once per flush of the signal engine (terminal batching, effect/ui-like hosts).
 2. Kit `connect` returns event descriptors next to callbacks (the kit exports Schemas for states and events,
    via effect-machine).
-3. `Elements.get` abstracted, so focus/dismiss effects can target non-DOM hosts.
-4. Export the element-id format (`makeElements` is exported; the `${base}:${part}` shape is not documented as stable).
+3. Export the element-id format (`makeElements` is exported; the `${base}:${part}` shape is not documented as stable).

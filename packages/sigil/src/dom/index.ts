@@ -1,4 +1,6 @@
 export * from "../render/index.ts"
 export { domHost, render, renderUnsafe } from "./host.ts"
+export { domEffects } from "./effects.ts"
+export { keyPress, normalize } from "./normalize.ts"
 export { type ChildrenOf, h, type H, type Handler, type HProps } from "./h.ts"
 export { hydrate } from "./hydrate.ts"

@@ -28,6 +28,14 @@ export {
   withHost,
 } from "./view.ts"
 export {
+  type Binding,
+  HostEffects,
+  type HostEffectsShape,
+  inertEffects,
+  type KeyPress,
+  type Role,
+} from "./platform.ts"
+export {
   ErrorBoundary,
   makeRuntime,
   mount,

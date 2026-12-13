@@ -131,12 +131,14 @@ inserting owner.
 - A function child (`{() => …}`) is a region between two comment markers. A string updates the text node in
   place; anything else replaces what is between the markers (by range, so nodes a nested region inserted
   later are removed too).
-- `bind={api.trigger}` spreads a reactive prop bag: keys that appear, change or disappear are patched, and
-  event handlers are swapped without re-adding listeners. This is how machine parts reach the DOM.
+- `bind={api.trigger}` takes a part's reactive **binding** (renderer-neutral: `role`, `expanded`, `onPress`,
+  `onKey`, …), which the host's `normalize` turns into its props (`aria-expanded`, `onClick`, `onKeyDown` on
+  the DOM); keys that appear, change or disappear are patched, and event handlers are swapped without
+  re-adding listeners. This is how machine parts reach any host.
 - `For` keeps one owner and one DOM range per key and moves ranges on reorder. `Show` switches branches.
 
 No compiler: `{count}` or `{() => count() + 1}` is reactive, `{count()}` is read once. The accessors come from
-a machine's `select` or `project`, a `computed`, a `resource` or a match; a binding that reads a projected row's
+a machine's `select` or `project`, a `computed`, a `resource` or a match; a function prop that reads a projected row's
 `title` reruns when that title changes and for nothing else.
 
 ### Services in the type
@@ -171,11 +173,12 @@ What sigil adds ([sigil/machine](../packages/sigil/src/machine)):
 
 | Piece                                                      | Why                                                                                                                                                                                                                                                                                                                                    |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                                                                                                                                                                           |
-| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component                                                                                                                                                            |
+| `Elements` service                                         | stable ids for an actor's parts: what parts point at each other with, and how machine work names elements; each actor gets its own                                                                                                                                                                                                     |
+| `HostEffects` service                                      | the host's platform work (focus, focus trap and restore, keys, a press outside, scroll lock); `render` provides the browser's, `renderTerminal` the terminal's, and the React and effect/ui adapters the browser's, so a kit machine never touches a platform                                                                          |
+| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements`, the renderer's `HostEffects` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component                                                                                                                              |
 | `Handle` / `MachineHandle`                                 | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one. sigil's adds `select` and `project`                                                                                                                                                                                                |
 | senders (`makeSenders`)                                    | `handle.send` has one function per event of the machine's event Schema, typed by its fields (`send.Open({ by })`); events whose tag starts with `$` are the machine's own and get none                                                                                                                                                 |
-| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                                                                                                                                                                                       |
+| `anatomy`                                                  | each part's `component` and `part` names (`data-component` / `data-part` on the web), as in zag                                                                                                                                                                                                                                        |
 | `valueMachine`                                             | the short form for one value: its `schema`, the `events` that change it and how (`on`, pure), and optionally one `task` that works on it (`run({ value, input })`, with an `input` read at the click: `Idle`, `Running`, `Done`, `Failed`); its handle adds `value`, and with `task` also `run`, `running`, `result`, `error`, `reset` |
 
 The kit's components export their `State` and `Event` schemas, an **options service** with per-instance

@@ -107,7 +107,7 @@ export const SettingsTabs = Html.component({
         id: h.props.id,
         sent: (events) => SettingsTabsMessage.SentTabs({ events }),
       })
-      const tabs = Tabs.connect(handle)
+      const tabs = Tabs.connect(handle, tabsSetup)
       return spread(h.section, tabs.root()).children(
         spread(h.div.class(styles.tabList), tabs.list()).children(
           sections.map((section) =>

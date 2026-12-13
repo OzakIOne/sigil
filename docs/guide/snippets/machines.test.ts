@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Event, Machine, simulate, State } from "effect-machine"
 import { TestClock } from "effect/testing"
 import { expect } from "vitest"
-import { component, h, render } from "sigil/dom"
+import { type Binding, component, h, render } from "sigil/dom"
 import {
   anatomy,
   Elements,
@@ -66,17 +66,18 @@ const parts = anatomy("timer", ["root", "toggle"])
 const connect = (
   timer: Handle<typeof TimerState.Type, typeof TimerEvent.Type>,
 ) => ({
-  root: () => ({ ...parts.root, "data-state": timer.state()._tag }),
-  toggle: () => ({
+  root: (): Binding => ({ ...parts.root, state: timer.state()._tag }),
+  toggle: (): Binding => ({
     ...parts.toggle,
     id: timer.elements.id("toggle"),
-    "aria-pressed": timer.matches("Running") ? "true" : "false",
-    onClick: () =>
+    role: "button",
+    pressed: timer.matches("Running"),
+    onPress: () =>
       timer.matches("Running") ? timer.send.Stop() : timer.send.Start(),
   }),
 })
 
-it.live("connect turns a handle into part props; bind spreads them", () =>
+it.live("connect turns a handle into bindings; bind normalizes them", () =>
   Effect.gen(function* () {
     const container = document.createElement("div")
     yield* render(

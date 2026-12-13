@@ -1,4 +1,5 @@
 import { Effect, type Scope } from "effect"
+import { normalize } from "../dom/normalize.ts"
 import { mount } from "../render/scoped.ts"
 import type { Runtime } from "../signal/services.ts"
 import {
@@ -60,7 +61,8 @@ export const makeRoot = (): TreeFragment => ({
 
 /**
  * A tree host. `onChange` runs after every mutation, so a painter can
- * schedule a redraw (the terminal renderer coalesces them).
+ * schedule a redraw (the terminal renderer coalesces them). Bindings become
+ * the web's props; a renderer of another platform replaces `normalize`.
  */
 export const treeHost = (onChange: () => void = () => {}): Host => ({
   createElement: (tag) => n(makeElement(tag)),
@@ -111,6 +113,8 @@ export const treeHost = (onChange: () => void = () => {}): Host => ({
     else el.props.set(key, value)
     onChange()
   },
+  // The web's props, so server HTML is what the browser builds.
+  normalize,
 })
 
 const insertOne = (

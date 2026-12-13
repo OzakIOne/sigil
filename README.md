@@ -5,9 +5,10 @@ An Effect frontend framework:
 - **Machines are the only writers of app state** ([effect-machine](https://github.com/cevr/effect-machine)):
   an event changes state through a transition, and work the user causes belongs to a state and is interrupted
   when it is left. Component behaviour is split from markup like zag-js / Ark UI: a machine plus `connect` that
-  returns prop bags.
+  returns renderer-neutral bindings, which each host (DOM, React, React Native, terminal) normalizes; the
+  machine reaches the platform only through its host's effects.
 - **Fine-grained updates, no virtual DOM.** Views read a machine through `select` and `project`, over a signal
-  engine: a binding updates one text node or attribute, and renaming row 500 of 10,000 writes one text node.
+  engine: a function prop updates one text node or attribute, and renaming row 500 of 10,000 writes one text node.
 - **A layout router on Effect's HttpRouter matcher**: a route tree with layouts and `<Outlet/>`,
   `beforeLoad` as middleware, loaders in parallel, Schema-typed params and search, intent preloading,
   stale-while-revalidate caching and pending UI, every navigation one interruptible fiber.
@@ -132,7 +133,7 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 | `packages/sigil/src/server`  | `renderPage`, `singleFlight`, the live channel                                                   |
 | `packages/sigil/AGENTS.md`   | the whole public API on one page, with the error codes                                           |
 | `forbidden/`                 | mistakes that must not compile, checked by `scripts/proofs.ts`                                   |
-| `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                                            |
+| `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`; their WAI-ARIA tables in `docs/kit/`                      |
 | `packages/style/src`         | `@sigil/style`: the design system, its web, terminal and native backends                         |
 | `packages/design/src`        | the examples' design system, built on `@sigil/style`                                             |
 | `examples/notes`             | the demo app                                                                                     |

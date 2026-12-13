@@ -38,8 +38,10 @@ const timer = Machine.make({
   })
 ```
 
-Machine work reads services like any Effect. `Elements` is the one sigil provides: the stable ids and DOM
-lookup of this actor's parts, so focus and dismissal code stays independent of the renderer.
+Machine work reads services like any Effect. sigil provides two: `Elements`, the stable ids of this actor's
+parts, and `HostEffects`, the platform work of the host it runs on (moving focus, a focus trap, key presses,
+a press outside, a scroll lock), named by those ids. A machine that uses only them runs unchanged on every
+host: the DOM, a terminal, React.
 
 ## Testing
 
@@ -66,7 +68,9 @@ assert.isTrue(actor.client.matches("Running"))
 ## connect and bind
 
 `connect` reads a **handle** and returns the component's API: one function per **part** that returns its
-props. The **anatomy** stamps `data-component` and `data-part`; `handle.elements` gives stable ids.
+**binding**, renderer-neutral props: `role`, `label`, `expanded`, `selected`, `pressed`, `controls`,
+`hidden`, `tabStop`, `onPress`, `onKey`. The **anatomy** gives each part its `component` and `part` names;
+`handle.elements` gives stable ids.
 `handle.send` has one **sender** per event of the machine's event Schema: `timer.send.Start()`, and for an
 event with fields `send.Open({ by })`, typed by those fields.
 
@@ -76,14 +80,16 @@ const parts = anatomy("timer", ["root", "toggle"])
 const connect = (
   timer: Handle<typeof TimerState.Type, typeof TimerEvent.Type>,
 ) => ({
-  root: () => ({ ...parts.root, "data-state": timer.state()._tag }),
+  root: (): Binding => ({ ...parts.root, state: timer.state()._tag }),
 ```
 
 `useMachine` is an Effect yielded in a component body. It spawns an actor with the component's services and its
 own `Elements`, and stops it when the component is removed. The machine's other services become the
 component's, so `render` requires them. It returns a `MachineHandle`: the `Handle` that `connect` reads, plus
 `select` and `project`, the fine-grained readers of the actor's state (see [State](01-state.md)). The actor is
-the only writer of that state. `bind` spreads part props:
+the only writer of that state. `bind` takes a part's binding, and the host **normalizes** it to its own props:
+the DOM's are `aria-pressed`, `data-part`, `onClick` and `tabindex`, a terminal's keep `onPress` and `onKey`
+for its focus model:
 
 ```ts snippets/machines.test.ts
 const api = connect(yield* useMachine(timer, { name: "timer" }))
@@ -100,5 +106,6 @@ const dialog = Dialog.setup({ autoCloseMs: 10_000 })
 const api = Dialog.connect(yield* useMachine(Dialog.machine, dialog), dialog)
 ```
 
-A controlled prop is an event: call `dialog.setOpen(open)` when your `open` prop changes. The same `connect`
-works in React and effect/ui ([adapters](07-adapters.md)).
+A controlled prop is an event: call `dialog.setOpen(open)` when your `open` prop changes. The same machine and
+`connect` work in React, effect/ui and the terminal ([adapters](07-adapters.md)); each component's keyboard
+and ARIA contract is in `docs/kit/`.

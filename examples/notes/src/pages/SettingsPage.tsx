@@ -14,8 +14,10 @@ const accountDeleted = valueMachine({
 })
 
 export default Effect.fnUntraced(function* () {
+  const tabsSetup = Tabs.setup({ values: sections })
   const tabs = Tabs.connect(
-    yield* useMachine(Tabs.machine, Tabs.setup({ values: sections })),
+    yield* useMachine(Tabs.machine, tabsSetup),
+    tabsSetup,
   )
   const account = yield* useMachine(accountDeleted, {
     name: "account",

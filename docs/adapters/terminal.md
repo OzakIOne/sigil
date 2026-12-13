@@ -1,19 +1,38 @@
 # @sigil/terminal
 
 A terminal renderer on top of the in-memory tree host. Views, machines, `For`, `useMachine` and
-`@sigil/kit`'s `Tabs` are reused unchanged; the package adds a vocabulary, a painter and a scoped
-`renderTerminal`. Code: [`packages/terminal/src`](../../packages/terminal/src), example:
+`@sigil/kit`'s `Dialog` and `Tabs` are reused unchanged; the package adds a vocabulary, a painter, a focus
+model with the terminal's host effects, and a scoped `renderTerminal`. Code: [`packages/terminal/src`](../../packages/terminal/src), example:
 [`examples/terminal`](../../examples/terminal/src/app.ts).
 
-The tabs are an `effect-machine` actor spawned by sigil's own
-`useMachine(Tabs.machine, Tabs.setup({ values }))` and read through `Tabs.connect(handle)`; the actor
-is stopped with the component's owner. Keys become events sent with the handle's senders
-(`handle.send.Move({ by: "next" })`), which process them before they return.
+The tabs are an `effect-machine` actor spawned by sigil's own `useMachine(Tabs.machine, setup)` and read
+through `Tabs.connect(handle, setup)`; the actor is stopped with the component's owner. The tab labels are
+`t.text({ bind: api.trigger(panel) })` inside `t.box({ bind: api.list })`: the host focuses the selected tab,
+and an arrow key reaches the list's `onKey`, which sends `Move`.
+
+## Bindings and host effects
+
+`terminalHost(root, onChange)` is the tree host with the terminal's `normalize` and host effects.
+`normalize` keeps of a binding what a terminal uses: `id`, `hidden` (the painter skips the node), `onPress`,
+`onKey`, a `focusable` mark (`"tab"`: a stop of the Tab sequence, from `tabStop: true` or `onPress`;
+`"program"`: focused only by the component, from `tabStop: false`), and `role`, `label`, `selected`,
+`expanded`, `state` as data. The host keeps which element has focus (the painter underlines it) and starts at
+the first Tab stop. A key (from stdin, or `terminal.press(key)`) goes:
+
+1. to the focused element's `onKey`, then its ancestors', until one returns `true`;
+2. to the key listeners machines hold (`keys`: the dialog's Escape);
+3. when no `onKey` used it, to the host: Tab and Shift+Tab move focus through the visible Tab stops (inside
+   the innermost `trapFocus` element), Enter and Space call the focused element's `onPress`.
+
+`focus`, `focused`, `shown`, `trapFocus` and `restoreFocus` work on that focus model; `outsidePress` and
+`lockScroll` do nothing (no pointer, the frame does not scroll). The same `Dialog` and `Tabs` scenario runs
+on this host and on the DOM in [`packages/kit/test/hosts.test.tsx`](../../packages/kit/test/hosts.test.tsx).
 
 ## Host mapping
 
-There is no terminal host. `renderTerminal` mounts with `sigil/tree`'s `treeHost(onChange)` and paints the
-resulting tree; the port is "tree host + painter", like Ink's DOM-ish tree + Yoga + string output.
+`renderTerminal` mounts with `terminalHost`, `sigil/tree`'s `treeHost(onChange)` plus the terminal's
+`normalize`, and paints the resulting tree; the port is "tree host + painter", like Ink's DOM-ish tree + Yoga +
+string output.
 
 | `Host` call                 | Tree host                                        | What the painter does with it                    |
 | --------------------------- | ------------------------------------------------ | ------------------------------------------------ |
@@ -45,7 +64,8 @@ t.text({ blink: true }, "x") // error: unknown style
 ```
 
 `For` and `component` keep the row/root tag, so `For({ each, children: (x) => t.text(x.title) })` is a
-legal box child. Props are `Reactive<A>` (a value or an accessor); `bind` takes a machine part.
+legal box child. Props are `Reactive<A>` (a value or an accessor); `bind` (on `box` and `text`) takes a part's
+binding.
 
 ## Painter
 
@@ -66,7 +86,9 @@ concatenation:
 all three. `onChange` does `Queue.offerUnsafe` on a sliding queue of size 1, and one `forkScoped` fiber
 takes from it and repaints, so any number of synchronous mutations cost one repaint per scheduler tick.
 Repaints rewrite only lines that changed (`ESC[row;1H … ESC[K`), and `resize` forces a full one.
-`readKeys(stdin)` is a `Stream.callback` of `{ key, ctrl }` named like `KeyboardEvent.key`; views
+With `stdin`, every key goes to the host (`terminal.press`); `terminal.focused()` is the focused id.
+`readKeys(stdin)` is a `Stream.callback` of `KeyPress` (`{ key, shift, ctrl }`, named like
+`KeyboardEvent.key`) for the app's own keys; views
 consume it with `yield* Effect.forkScoped(Stream.runForEach(keys, …))` in a component body, so the
 subscription dies with the component. The program
 quits by ending its own run of the stream (`Stream.takeUntil(q)`), which closes the scope.
@@ -88,20 +110,15 @@ Ink and OpenTUI details are from [research/renderers-and-bindings.md](../researc
 
 ## Lessons
 
-1. **The `Host` port held.** The DOM `Tabs.machine` and `Tabs.connect` run unchanged: `bind: api.content(p)`
-   on a box carries `hidden`, the painter honours it, the other DOM keys (`role`, `aria-*`) are inert data.
-   `handle.elements.get(...)?.focus()` returns `null` without `document`, so `Move` still works.
-2. **`connect` key handling is DOM-shaped.** `list().onKeyDown` wants a `KeyboardEvent`; the app repeats
-   the four-entry key map. Core/kit change: export the kit's `keys` map, or add a host-neutral
-   `api.key(name: string)` that `onKeyDown` delegates to.
-3. **A host `commit()` hook** (called when the outermost flush of the signal engine ends) would replace the queue fiber
+1. **The `Host` port held.** The DOM `Dialog` and `Tabs` machines and `connect` run unchanged: bindings
+   name no platform, the terminal's `normalize` keeps what it uses, and the machines' focus and key work goes
+   through the terminal's host effects.
+2. **A host `commit()` hook** (called when the outermost flush of the signal engine ends) would replace the queue fiber
    and give exactly one paint per flush. `treeHost` calls `onChange` once per mutation, so the adapter
    must coalesce; that is fine but each host re-implements it.
-4. **`Elements.element` is typed `HTMLElement | null`**: a terminal (or native) focus model needs a
-   host-neutral focus port before `Dialog`'s focus trap can work here.
-5. Tree props are `Map<string, unknown>`, so the painter casts `border`/`color` back to their types. A
+3. Tree props are `Map<string, unknown>`, so the painter casts `border`/`color` back to their types. A
    vocabulary-typed tree (`TreeElement<Props>`) would remove those casts.
-6. Without `@types/node` in `tsconfig.types`, `process` typing comes from Vite's types; the package itself
+4. Without `@types/node` in `tsconfig.types`, `process` typing comes from Vite's types; the package itself
    only needs structural `TerminalOutput`/`TerminalInput`, which also keeps the Effect language service's
    `nodeBuiltinImport` rule quiet. Wide glyphs (CJK, emoji) count as one cell: no `string-width`.
 

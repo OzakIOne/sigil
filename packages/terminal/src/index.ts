@@ -9,8 +9,9 @@ export {
   type TextStyle,
 } from "./elements.ts"
 export { paint } from "./paint.ts"
+export { normalize, terminalHost, type TerminalHost } from "./host.ts"
+export type { KeyPress } from "sigil/render"
 export {
-  type Key,
   parseKeys,
   readKeys,
   renderTerminal,

@@ -15,6 +15,7 @@ import {
   watch,
 } from "../signal/core.ts"
 import type { Runtime } from "../signal/services.ts"
+import type { Binding } from "./platform.ts"
 
 /**
  * The renderer port. Views are descriptions that do not know their host: a
@@ -55,6 +56,8 @@ export interface Host {
   readonly clearBetween?: (start: HostNode, end: HostNode) => void
   /** Sets one prop; `on*` keys are event handlers, `undefined` removes. */
   readonly setProp: (element: HostNode, key: string, value: unknown) => void
+  /** Turns a part's binding into this host's props (what `bind` sets). */
+  readonly normalize: (binding: Binding) => Props
 }
 
 let activeHost: Host | undefined
@@ -324,8 +327,9 @@ export type Props = Readonly<Record<string, unknown>>
 
 /**
  * Builds one element. A function value for a non-event prop is reactive;
- * `bind` spreads a reactive prop bag (a machine part), patching keys that
- * appear, change or disappear; `ref` receives the host node.
+ * `bind` takes a part's reactive binding, which the host normalizes to its
+ * props, patching keys that appear, change or disappear; `ref` receives the
+ * host node.
  */
 export const element = <T extends string>(
   tag: T,
@@ -348,7 +352,7 @@ export const element = <T extends string>(
     if (typeof bind === "function") {
       let previous: Props = {}
       watch(() => {
-        const next = (bind as Accessor<Props>)()
+        const next = host.normalize((bind as Accessor<Binding>)())
         for (const key in previous) {
           if (!(key in next)) host.setProp(el, key, undefined)
         }

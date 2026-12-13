@@ -1,10 +1,11 @@
-import { Context, Effect, Equal, type Scope } from "effect"
+import { Context, Effect, Equal, Option, type Scope } from "effect"
 import {
   combineInspectors,
   Machine as EffectMachine,
   InspectorService,
   type MachineType,
 } from "effect-machine"
+import { HostEffects, inertEffects } from "../render/platform.ts"
 import { track } from "../replay/replay.ts"
 import { type ToolsOptions, WebMcp } from "../webmcp/service.ts"
 import { type Accessor, computed, signal } from "../signal/core.ts"
@@ -124,7 +125,8 @@ export interface UseMachineOptions<I, P = never, Tag extends string = string> {
 /**
  * Spawns an `effect-machine` actor for the current component, the analogue of
  * zag's `useMachine`; yield it in a component body. The actor runs with the
- * component's services, its own `Elements` and `options.provide`, so the
+ * component's services, its own `Elements`, the renderer's `HostEffects`
+ * and `options.provide`, so the
  * machine's other services become the component's. Its state is mirrored
  * into a signal. It belongs to the component's Scope: removing the
  * component stops it, and closing the render's Scope waits until the current
@@ -145,7 +147,7 @@ export function useMachine<
 ): Effect.Effect<
   ValueHandleOf<S, E, V, W>,
   never,
-  Exclude<R, Elements | P> | Scope.Scope
+  Exclude<R, Elements | HostEffects | P> | Scope.Scope
 >
 export function useMachine<
   S extends Tagged,
@@ -159,7 +161,7 @@ export function useMachine<
 ): Effect.Effect<
   MachineHandle<S, E>,
   never,
-  Exclude<R, Elements | P> | Scope.Scope
+  Exclude<R, Elements | HostEffects | P> | Scope.Scope
 >
 export function useMachine<
   S extends Tagged,
@@ -173,10 +175,15 @@ export function useMachine<
 ): Effect.Effect<
   MachineHandle<S, E>,
   never,
-  Exclude<R, Elements | P> | Scope.Scope
+  Exclude<R, Elements | HostEffects | P> | Scope.Scope
 > {
   return Effect.gen(function* () {
     const elements = makeElements(options.name ?? "machine", options.id)
+    // The renderer's platform work; none without one (a test that runs the machine alone).
+    const host = Option.getOrElse(
+      yield* Effect.serviceOption(HostEffects),
+      () => inertEffects,
+    )
     const name = options.name ?? "machine"
     // Records the actor in the event log and lets the replay show its past states.
     const tracked = yield* track(machine, name)
@@ -192,6 +199,7 @@ export function useMachine<
       ),
     ).pipe(
       Effect.provideService(Elements, elements),
+      Effect.provideService(HostEffects, host),
       inspector === undefined
         ? (self) => self
         : Effect.provideService(InspectorService, inspector),
@@ -280,6 +288,6 @@ export function useMachine<
   }) as Effect.Effect<
     MachineHandle<S, E>,
     never,
-    Exclude<R, Elements | P> | Scope.Scope
+    Exclude<R, Elements | HostEffects | P> | Scope.Scope
   >
 }

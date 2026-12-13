@@ -37,7 +37,7 @@ subscriptions: () => [TabsMachine.changes((s) => Msg.ChangedTabs({ state: s }))]
 view: (h, model) => {
   const { handle, spread } = TabsMachine.view({ state: model.tabs,
     id: h.props.id, sent: (events) => Msg.SentTabs({ events }) })
-  const tabs = Tabs.connect(handle) // kit's own connect, unchanged
+  const tabs = Tabs.connect(handle, setup) // kit's own connect, unchanged
   return spread(h.div, tabs.list()).children(values.map((v) =>
     spread(h.button.key(v), tabs.trigger(v)()).children(v)))
 },
@@ -49,24 +49,27 @@ A click: the host sends `SentTabs([Select])`; `update` runs `Send` (synchronousl
 `actor.client.send` transitions; `actor.changes` offers `ChangedTabs`; the next flush renders `aria-selected`.
 
 The Dialog's work owned by `Open` (Escape and outside-pointer listeners, focus in, focus trap, focus back to
-the trigger) and its `.background` (`onOpenChange`) run as written, in the actor inside the instance Layer.
+the trigger, scroll lock, all through the browser's host effects, `domEffects`, which the instance Layer
+provides) and its `.background` (`onOpenChange`) run as written, in the actor inside the instance Layer.
 effect/ui never sees them: an Escape on `document` changes the actor's state, and the Model follows. The test
 checks this: Escape closes the dialog, focus returns to the trigger, and after unmounting an open dialog an
 Escape reports nothing (its listener went away with the actor).
 
-### `spread`: reusing kit's callback prop bags
+### `spread`: normalizing kit's bindings
 
 kit's `connect` needs a `Handle`. A view only has the Model, so `view()` builds a Handle whose `state()` is the
 mirrored state, whose `elements` are `makeElements(name, id)` (the same ids the actor's `Elements` uses), and
-whose senders (`makeSenders(machine.eventSchema, record)`) only record. `handle.actor` is the live `ActorRef`, looked up by id when a callback reads it
-(kit's tab keys read `actor.client.getSnapshot()`). `spread(builder, bag)` then applies the bag:
+whose senders (`makeSenders(machine.eventSchema, record)`) only record. `handle.actor` is the live `ActorRef`,
+looked up by id when a callback reads it. `spread(builder, binding)` normalizes the binding with sigil's DOM
+`normalize` (the web's attributes) and applies the result:
 
 - A `string`, `number` or `true` value becomes `.attr(key, …)`. `false` and `undefined` remove the attribute.
-- An `onX` callback becomes `.on("x", payload => …, { preventDefault: true })`. The handler replays kit's
-  callback with the plain payload plus a no-op `preventDefault`. If the callback recorded events, it returns
-  `Sent({ events })`. Otherwise it returns `undefined`, so the host leaves the event alone.
+- An `onX` callback becomes `.on("x", payload => …, { preventDefault: true })`. The handler replays the
+  callback with the payload (`onPress` as `onClick`; `onKey` gets effect/ui's keydown payload, already a key
+  press: `{ key, shift, ctrl }`). If the callback recorded events, it returns `Sent({ events })`. Otherwise it
+  returns `undefined`, so the host leaves the event alone.
 
-kit's arrow-key table, ids, ARIA and `data-state` are reused as they are; nothing is rewritten per component.
+kit's key handling, ids, ARIA and `data-state` are reused as they are; nothing is rewritten per component.
 
 ## 2. Island binding: `Island.make(name, argsFields, render)`
 
@@ -155,10 +158,9 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 
 - `effect-machine`: a public `initial(input)` for machines with an input, so `init` can stay pure without
   repeating the machine's first state (mismatch 2).
-- kit `connect`: optionally emit **event descriptors** (`onClick: { _tag: "Toggle" }` and a key table
-  `onKeyDown: { ArrowRight: Move(next) }`) next to the callbacks. Message-based renderers (effect/ui,
-  terminals, native) could then map them without replaying closures, and the tab focus after a key would
-  not depend on reading the actor right after a send.
+- kit `connect`: optionally emit **event descriptors** (`onPress: { _tag: "Toggle" }` and a key table
+  `{ ArrowRight: Move(next) }`) next to the callbacks. Message-based renderers could then map them without
+  replaying closures.
 - kit `setup`: return the initial state next to `input`, which would also cover mismatch 2.
 
 ## 6. Lessons
@@ -168,5 +170,5 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
   instance-keyed family.
 - A Subscription that offers the current value first avoids a separate "load initial state" step.
   `init` stays pure, which keeps SSR possible.
-- One `connect` can serve React, sigil and effect/ui only if prop bags stay plain data, or callbacks keep
-  the rule "send iff prevent".
+- One `connect` serves React, sigil, the terminal and effect/ui because bindings name no platform and their
+  callbacks only send events; each renderer's `normalize` does the rest.

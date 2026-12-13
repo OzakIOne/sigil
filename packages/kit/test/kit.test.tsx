@@ -3,7 +3,16 @@ import { Effect, Exit, Schema, Scope } from "effect"
 import { simulate } from "effect-machine"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
-import { component, render, type ServiceFreeChild } from "sigil/dom"
+import { Reactivity } from "effect/reactivity"
+import {
+  component,
+  HostEffects,
+  inertEffects,
+  provideService,
+  render,
+  type ServiceFreeChild,
+} from "sigil/dom"
+import { History, Route, Router, RouterView } from "sigil/router"
 import { Elements, makeElements, useMachine, valueMachine } from "sigil/machine"
 import { watch } from "sigil/signal"
 import { role, Scene, text } from "sigil/test"
@@ -126,9 +135,8 @@ it.effect("tabs select with arrow keys and keep one tab in the tab order", () =>
     const values = ["one", "two", "three"] as const
     const TabsDemo = component(() =>
       Effect.gen(function* () {
-        const api = Tabs.connect(
-          yield* useMachine(Tabs.machine, Tabs.setup({ values })),
-        )
+        const setup = Tabs.setup({ values })
+        const api = Tabs.connect(yield* useMachine(Tabs.machine, setup), setup)
         return (
           <div bind={api.root}>
             <div bind={api.list}>
@@ -167,6 +175,7 @@ it.effect("simulating tabs runs no user callback", () =>
     }).pipe(
       Effect.provide(setup.provide),
       Effect.provideService(Elements, makeElements("tabs")),
+      Effect.provideService(HostEffects, inertEffects),
     )
     expect(calls).toEqual([])
   }),
@@ -178,12 +187,11 @@ it.live("tabs report a new selection to onValueChange", () =>
     const values = ["one", "two"] as const
     const TabsDemo = component(() =>
       Effect.gen(function* () {
-        const api = Tabs.connect(
-          yield* useMachine(
-            Tabs.machine,
-            Tabs.setup({ values, onValueChange: (value) => calls.push(value) }),
-          ),
-        )
+        const setup = Tabs.setup({
+          values,
+          onValueChange: (value) => calls.push(value),
+        })
+        const api = Tabs.connect(yield* useMachine(Tabs.machine, setup), setup)
         return (
           <div bind={api.list}>
             {values.map((value) => (
@@ -198,4 +206,41 @@ it.live("tabs report a new selection to onValueChange", () =>
     yield* Effect.sleep(5)
     expect(calls).toEqual(["two"])
   }),
+)
+
+it.live(
+  "a dialog in a routed page gets the browser's host effects: Escape closes it, focus moves in and back",
+  () =>
+    Effect.gen(function* () {
+      const root = Route.root()
+      const page = Route.make(root, { path: "/" })
+      const container = document.createElement("div")
+      document.body.append(container)
+      yield* Effect.gen(function* () {
+        const router = yield* Router.make({
+          root,
+          pages: [
+            Route.page(page, () =>
+              DialogDemo({ input: () => ({ defaultOpen: true }) }),
+            ),
+          ],
+        })
+        yield* router.settled
+        yield* render(provideService(RouterView(), Router, router), container)
+      }).pipe(Effect.provide([History.layerMemory("/"), Reactivity.layer]))
+      yield* Effect.sleep(20)
+      const content = container.querySelector<HTMLElement>(
+        "[data-part=content]",
+      )!
+      expect(content.hidden).toBe(false)
+      expect(document.activeElement).toBe(
+        container.querySelector("[data-part=closeTrigger]"),
+      )
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+      yield* Effect.sleep(20)
+      expect(content.hidden).toBe(true)
+      expect(document.activeElement).toBe(
+        container.querySelector("[data-part=trigger]"),
+      )
+    }).pipe(Effect.scoped),
 )

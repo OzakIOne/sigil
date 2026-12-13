@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { Dialog, Tabs } from "@sigil/kit"
 import { h as sh } from "sigil/dom"
+import type { KeyPress } from "sigil/render"
 import { onCleanup } from "sigil/signal"
 import { Island, MachineBinding } from "../src/index.ts"
 
@@ -13,6 +14,8 @@ const TabsBinding = MachineBinding.make(Tabs.machine, "tabs")
 
 const values = ["one", "two", "three"]
 const tabsSetup = Tabs.setup({ values })
+/** What a binding's `onKey` received through `spread`, from the probe below the tabs. */
+const probed: Array<KeyPress> = []
 const TabsMessage = UiSchema.TaggedEnum({
   ChangedTabs: { state: Tabs.TabsState },
   SentTabs: { events: Schema.Array(Tabs.TabsEvent) },
@@ -39,8 +42,15 @@ const TabsPanel = Html.component({
         id: h.props.id,
         sent: (events) => TabsMessage.SentTabs({ events }),
       })
-      const api = Tabs.connect(handle)
+      const api = Tabs.connect(handle, tabsSetup)
       return h.div.children(
+        spread(h.div.attr("aria-label", "probe"), {
+          tabStop: true,
+          onKey: (key) => {
+            probed.push(key)
+            return false
+          },
+        }),
         spread(h.div, api.list()).children(
           values.map((value) =>
             spread(h.button.key(value), api.trigger(value)()).children(value),
@@ -78,6 +88,24 @@ layer(TestHost.layer(), { buildPerTest: true })("machine binding", (it) => {
       yield* play.keydown(tab("one"), "End")
       yield* play.expect(tab("three")).toHaveAttribute("aria-selected", "true")
     }),
+  )
+
+  it.effect(
+    "a binding's onKey gets effect/ui's key payload as a KeyPress",
+    () =>
+      Effect.gen(function* () {
+        probed.length = 0
+        const play = yield* HtmlPlay.make(TabsPanel, { id: "probe" })
+        yield* play.keydown(HtmlLocator.label("probe"), "Tab", {
+          shift: true,
+          ctrl: false,
+        })
+        // onKey sends nothing, so the keydown is no message.
+        yield* play.expectIgnored()
+        assert.deepStrictEqual(probed, [
+          { key: "Tab", shift: true, ctrl: false },
+        ])
+      }),
   )
 })
 

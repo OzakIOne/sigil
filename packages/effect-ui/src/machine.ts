@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Schema, Stream } from "effect"
 import { type ActorRef, Machine, type MachineType } from "effect-machine"
 import { Command, Subscription } from "effect/ui"
 import type { View } from "effect/ui"
+import { domEffects, normalize } from "sigil/dom"
 import {
   Elements,
   type Handle,
@@ -9,6 +10,7 @@ import {
   makeSenders,
   type Tagged,
 } from "sigil/machine"
+import { type Binding, HostEffects } from "sigil/render"
 
 /** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
 /* eslint-disable typescript/no-explicit-any -- schema-definition and output slots vary per machine */
@@ -36,8 +38,10 @@ export interface Setup<I, P> {
  *   the instance's Scope owns it, so unmounting stops it and interrupts the work of its current state.
  * - `changes` is a Subscription over `actor.changes`, so the Model holds the state (kit's Schema).
  * - `Send` is a silent Command: `update` turns a message into `$.run(binding.send(events))`.
- * - `view` gives kit's `connect` a Handle built from the Model, and `spread` puts a prop bag on an
- *   effect/ui builder: values become attributes, callbacks become message handlers.
+ * - `view` gives kit's `connect` a Handle built from the Model, and `spread` puts a part's binding on an
+ *   effect/ui builder: normalized to the web's props (sigil's DOM `normalize`), values become
+ *   attributes and callbacks message handlers.
+ * - The actor runs with the browser's `HostEffects` (`domEffects`).
  */
 export const make = <S extends Tagged, E extends Tagged, R, I>(
   machine: AnyMachine<S, E, R, I>,
@@ -78,6 +82,7 @@ export const make = <S extends Tagged, E extends Tagged, R, I>(
               return actor
             }).pipe(
               Effect.provideService(Elements, makeElements(name, id)),
+              Effect.provideService(HostEffects, domEffects),
               Effect.provide(
                 (setup.provide ?? Context.empty()) as Context.Context<P>,
               ),
@@ -136,12 +141,24 @@ export const make = <S extends Tagged, E extends Tagged, R, I>(
       return events.length > 0 ? context.sent(events) : undefined
     }
 
-    const spread = <B extends object>(
-      builder: B,
-      bag: Readonly<Record<string, unknown>>,
-    ): B => {
+    const spread = <B extends object>(builder: B, binding: Binding): B => {
       let out = builder as unknown as Loose<Msg>
-      for (const [key, value] of Object.entries(bag)) {
+      const props: Record<string, unknown> = { ...normalize(binding) }
+      // effect/ui's keydown payload is already a key press: `{ key, shift, ctrl, meta }`.
+      const { onKey } = binding
+      if (onKey !== undefined)
+        props["onKeyDown"] = (payload: {
+          readonly key: string
+          readonly shift: boolean
+          readonly ctrl: boolean
+          readonly meta: boolean
+        }) =>
+          onKey({
+            key: payload.key,
+            shift: payload.shift,
+            ctrl: payload.ctrl || payload.meta,
+          })
+      for (const [key, value] of Object.entries(props)) {
         if (key.startsWith("on") && typeof value === "function") {
           out = out.on(
             key.slice(2).toLowerCase(),

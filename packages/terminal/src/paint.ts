@@ -89,6 +89,8 @@ const styleOf = (el: TreeElement, inherited: Style): Style => {
   const style: Record<string, unknown> = { ...inherited }
   for (const key of styleKeys)
     if (el.props.has(key)) style[key] = el.props.get(key)
+  // The focused element (the terminal host marks it) is underlined.
+  if (el.props.get("focused") === true) style["underline"] = true
   return style as Style
 }
 

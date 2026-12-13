@@ -131,9 +131,8 @@ const tab = css.class({
 })
 
 export const App = () => {
-  const tabs = Tabs.connect(
-    useMachine(Tabs.machine, Tabs.setup({ values: sections })),
-  )
+  const [setup] = useState(() => Tabs.setup({ values: sections }))
+  const tabs = Tabs.connect(useMachine(Tabs.machine, setup), setup)
   return (
     <main
       className={css.class({

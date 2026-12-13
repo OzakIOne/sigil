@@ -9,6 +9,8 @@ import {
   mountUnsafe,
   type ServicesOf,
 } from "../render/view.ts"
+import { HostEffects } from "../render/platform.ts"
+import { domEffects } from "./effects.ts"
 import { domHost } from "./host.ts"
 
 const n = (node: Node): HostNode => node as unknown as HostNode
@@ -404,7 +406,11 @@ export const hydrate = Effect.fnUntraced(function* <C extends Child>(
   child: C,
   container: Node,
 ): Effect.fn.Return<void, never, Scope.Scope | ServicesOf<C>> {
-  const runtime = yield* makeRuntime
+  const runtime = yield* Effect.provideService(
+    makeRuntime,
+    HostEffects,
+    domEffects,
+  )
   container.insertBefore(document.createComment("sigil"), container.firstChild)
   container.appendChild(document.createComment("/sigil"))
   const claiming = claimingHost(container)

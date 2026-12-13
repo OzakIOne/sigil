@@ -1,6 +1,15 @@
 import { Effect, Queue, type Scope, Stream } from "effect"
-import { type Child, makeRuntime, type ServicesOf } from "sigil/render"
-import { renderTreeUnsafe, type TreeFragment } from "sigil/tree"
+import {
+  type Child,
+  HostEffects,
+  type HostNode,
+  type KeyPress,
+  mount,
+  type ServiceFreeChild,
+  type ServicesOf,
+} from "sigil/render"
+import { makeRoot, type TreeFragment } from "sigil/tree"
+import { terminalHost } from "./host.ts"
 import { paint } from "./paint.ts"
 
 /** What the renderer needs from `process.stdout`; a test passes a recorder. */
@@ -22,13 +31,8 @@ export interface TerminalInput {
   pause(): unknown
 }
 
-/** A key press, named like `KeyboardEvent.key` so DOM-shaped key maps carry over. */
-export interface Key {
-  readonly key: string
-  readonly ctrl: boolean
-}
-
 const sequences: ReadonlyArray<readonly [string, string]> = [
+  ["\x1b[Z", "Shift+Tab"],
   ["\x1b[A", "ArrowUp"],
   ["\x1b[B", "ArrowDown"],
   ["\x1b[C", "ArrowRight"],
@@ -46,21 +50,29 @@ const sequences: ReadonlyArray<readonly [string, string]> = [
 ]
 
 /** Splits raw stdin bytes into key presses (several arrive at once when pasting). */
-export const parseKeys = (input: string): Array<Key> => {
-  const keys: Array<Key> = []
+export const parseKeys = (input: string): Array<KeyPress> => {
+  const keys: Array<KeyPress> = []
   let rest = input
   while (rest.length > 0) {
     const match = sequences.find(([seq]) => rest.startsWith(seq))
     if (match !== undefined) {
-      keys.push({ key: match[1], ctrl: false })
+      keys.push(
+        match[1] === "Shift+Tab"
+          ? { key: "Tab", shift: true, ctrl: false }
+          : { key: match[1], shift: false, ctrl: false },
+      )
       rest = rest.slice(match[0].length)
       continue
     }
     const code = rest.charCodeAt(0)
     keys.push(
       code >= 1 && code <= 26
-        ? { key: String.fromCharCode(code + 96), ctrl: true }
-        : { key: rest[0]!, ctrl: false },
+        ? { key: String.fromCharCode(code + 96), shift: false, ctrl: true }
+        : {
+            key: rest[0]!,
+            shift: rest[0] !== rest[0]!.toLowerCase(),
+            ctrl: false,
+          },
     )
     rest = rest.slice(1)
   }
@@ -71,8 +83,8 @@ export const parseKeys = (input: string): Array<Key> => {
  * Key presses from `stdin` while the stream runs. Each run adds its own
  * listener, so a view and the program can both follow the keys.
  */
-export const readKeys = (stdin: TerminalInput): Stream.Stream<Key> =>
-  Stream.callback<Key>((queue) =>
+export const readKeys = (stdin: TerminalInput): Stream.Stream<KeyPress> =>
+  Stream.callback<KeyPress>((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         const listener = (chunk: { toString(): string }) => {
@@ -90,6 +102,10 @@ export interface Terminal {
   /** The current frame without styles, for tests. */
   readonly frame: () => Array<string>
   readonly root: TreeFragment
+  /** Dispatches a key press as if typed (stdin's keys go through it too). */
+  readonly press: (key: KeyPress) => void
+  /** The id of the focused element. */
+  readonly focused: () => string | undefined
 }
 
 /**
@@ -99,6 +115,14 @@ export interface Terminal {
  * changed lines are rewritten. Effects started by views run with the
  * services of the calling Effect. Raw mode is on while the scope is open;
  * views and the program read keys with `readKeys(stdin)`.
+ *
+ * Bindings become terminal props (`normalize` in `./host.ts`), and machines
+ * run with the terminal's `HostEffects`: the host keeps which element has
+ * focus (painted underlined), starting at the first Tab stop. Each key from
+ * stdin (or `press`) goes to the focused element's `onKey` and up its
+ * ancestors, then to the machines' key listeners; when no `onKey` used it,
+ * Tab and Shift+Tab move focus (inside the innermost focus trap) and Enter
+ * or Space presses the focused element.
  */
 export const renderTerminal: <C extends Child>(
   child: C,
@@ -116,7 +140,6 @@ export const renderTerminal: <C extends Child>(
       readonly width?: number | undefined
     },
   ) {
-    const runtime = yield* makeRuntime
     const { stdout, stdin } = options
     const width = () => options.width ?? stdout.columns ?? 80
     const dirty = yield* Queue.sliding<void>(1)
@@ -141,11 +164,28 @@ export const renderTerminal: <C extends Child>(
           stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l")
         }),
     )
-    const { root, dispose } = renderTreeUnsafe(child, {
-      onChange: () => Queue.offerUnsafe(dirty, undefined),
-      runtime,
-    })
-    yield* Effect.addFinalizer(() => Effect.sync(dispose))
+    const root = makeRoot()
+    const terminal = terminalHost(root, () =>
+      Queue.offerUnsafe(dirty, undefined),
+    )
+    // The services `child` needs are the caller's (the signature requires them).
+    yield* mount(
+      terminal.host,
+      child as ServiceFreeChild,
+      root as unknown as HostNode,
+    ).pipe(Effect.provideService(HostEffects, terminal.effects))
+    terminal.focusStart()
+    if (stdin !== undefined)
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const listener = (chunk: { toString(): string }) => {
+            for (const key of parseKeys(chunk.toString())) terminal.press(key)
+          }
+          stdin.on("data", listener)
+          return listener
+        }),
+        (listener) => Effect.sync(() => stdin.off("data", listener)),
+      )
     const draw = () => {
       const lines = paint(root, width()).slice(
         0,
@@ -169,5 +209,7 @@ export const renderTerminal: <C extends Child>(
     return {
       frame: () => paint(root, width(), { ansi: false }),
       root,
+      press: terminal.press,
+      focused: terminal.focused,
     } satisfies Terminal
   })

@@ -1,11 +1,13 @@
 import { Context, Effect, Schema, Stream, SubscriptionRef } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { anatomy, Elements, type Handle } from "sigil/machine"
+import { type Binding, HostEffects, type KeyPress } from "sigil/render"
 
 /**
  * Tabs with automatic activation: arrow keys, Home and End move focus and
  * select. The selected value is state data, so there is no "selected but not
- * in the list" combination to guard against.
+ * in the list" combination to guard against. Follows the WAI-ARIA tabs
+ * pattern (docs/kit/tabs.md).
  */
 
 export const TabsState = State({ Ready: { value: Schema.String } })
@@ -22,6 +24,10 @@ export interface TabsInput {
   /** The tab selected first; the first value by default. To control the selection, send `Select`. */
   readonly defaultValue?: string
   readonly loop?: boolean
+  /** The tab list's accessible name, when no visible heading names it. */
+  readonly label?: string
+  /** Which arrow keys move between tabs: Left/Right (`horizontal`, the default) or Up/Down. */
+  readonly orientation?: "horizontal" | "vertical"
   readonly onValueChange?: (value: string) => void
 }
 
@@ -31,11 +37,12 @@ export class TabsOptions extends Context.Service<
   { readonly current: () => TabsInput }
 >()("@sigil/kit/TabsOptions") {}
 
-/** What every renderer's `useMachine` takes for a tabs actor. */
+/** What every renderer's `useMachine` takes for a tabs actor, and what `connect` reads. */
 export const setup = (input: TabsInput | (() => TabsInput)) => {
   const current = typeof input === "function" ? input : () => input
   return {
     name: "tabs",
+    current,
     input: { value: current().defaultValue ?? current().values[0] ?? "" },
     provide: Context.make(TabsOptions, { current }),
   }
@@ -96,65 +103,79 @@ export const machine = Machine.make({
     ),
   )
   // Keyboard navigation: when focus is on one of these tabs, it follows the selection. Read from state
-  // changes, so it works whenever the renderer delivers the event, and never steals focus from elsewhere.
+  // changes, so it works whenever the renderer delivers the key, and never steals focus from elsewhere.
   .background(({ self }) =>
-    Elements.use((elements) =>
-      Effect.callback<never>(() => {
+    Effect.gen(function* () {
+      const elements = yield* Elements
+      const host = yield* HostEffects
+      const prefix = elements.id("trigger-")
+      return yield* Effect.callback<never>(() => {
         const unsubscribe = self.client.subscribe((state) => {
-          if (typeof document === "undefined") return
-          const active = document.activeElement
-          if (active === null || !active.id.startsWith(elements.id("trigger-")))
-            return
-          elements.get(`trigger-${state.value}`)?.focus()
+          if (host.focused()?.startsWith(prefix) !== true) return
+          host.focus(elements.id(`trigger-${state.value}`))
         })
         return Effect.sync(unsubscribe)
-      }),
-    ),
+      })
+    }),
   )
 
-const keys: Record<string, "next" | "previous" | "first" | "last"> = {
-  ArrowRight: "next",
-  ArrowLeft: "previous",
-  Home: "first",
-  End: "last",
-}
+type Move = "next" | "previous" | "first" | "last"
 
-export const connect = (tabs: Handle<TabsState, TabsEvent>) => {
+const keys = {
+  horizontal: { ArrowRight: "next", ArrowLeft: "previous" },
+  vertical: { ArrowDown: "next", ArrowUp: "previous" },
+} as const satisfies Record<string, Record<string, Move>>
+
+const moveFor = (
+  orientation: "horizontal" | "vertical",
+  key: KeyPress,
+): Move | undefined =>
+  key.key === "Home"
+    ? "first"
+    : key.key === "End"
+      ? "last"
+      : (keys[orientation] as Record<string, Move>)[key.key]
+
+/** Turns running tabs into their API: the value, `select` and one binding per anatomy part. */
+export const connect = (
+  tabs: Handle<TabsState, TabsEvent>,
+  options: { readonly current: () => TabsInput },
+) => {
   const { elements } = tabs
   const value = () => tabs.state().value
+  const orientation = () => options.current().orientation ?? "horizontal"
   return {
     value,
     select: (next: string) => tabs.send.Select({ value: next }),
-    root: () => ({ ...parts.root }),
-    list: () => ({
+    root: (): Binding => ({ ...parts.root }),
+    list: (): Binding => ({
       ...parts.list,
       role: "tablist",
-      onKeyDown: (event: {
-        readonly key: string
-        readonly preventDefault: () => void
-      }) => {
-        const by = keys[event.key]
-        if (by === undefined) return
-        event.preventDefault()
+      label: options.current().label,
+      orientation: orientation(),
+      onKey: (key) => {
+        const by = moveFor(orientation(), key)
+        if (by === undefined) return false
         tabs.send.Move({ by })
+        return true
       },
     }),
-    trigger: (item: string) => () => ({
+    trigger: (item: string) => (): Binding => ({
       ...parts.trigger,
       id: elements.id(`trigger-${item}`),
       role: "tab",
-      type: "button",
-      "aria-selected": value() === item ? "true" : "false",
-      "aria-controls": elements.id(`content-${item}`),
-      tabindex: value() === item ? "0" : "-1",
-      "data-state": value() === item ? "active" : "inactive",
-      onClick: () => tabs.send.Select({ value: item }),
+      selected: value() === item,
+      controls: elements.id(`content-${item}`),
+      tabStop: value() === item,
+      state: value() === item ? "active" : "inactive",
+      onPress: () => tabs.send.Select({ value: item }),
     }),
-    content: (item: string) => () => ({
+    content: (item: string) => (): Binding => ({
       ...parts.content,
       id: elements.id(`content-${item}`),
       role: "tabpanel",
-      "aria-labelledby": elements.id(`trigger-${item}`),
+      labelledBy: elements.id(`trigger-${item}`),
+      tabStop: true,
       hidden: value() !== item,
     }),
   }
