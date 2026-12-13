@@ -21,7 +21,6 @@ import {
   type AnyRoute,
   type AnyTypedRoute,
   type FallbackChild,
-  type HrefArgs,
   type MatchHandle,
   type ParamsInOf,
   type SearchOf,
