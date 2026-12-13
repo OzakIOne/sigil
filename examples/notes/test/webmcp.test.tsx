@@ -1,5 +1,6 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
+import { HttpRouter } from "effect/http"
 import { expect } from "vitest"
 import { Port } from "sigil/port"
 import { Router, RouterView } from "sigil/router"
@@ -11,7 +12,7 @@ import {
   WebMcp,
 } from "sigil/webmcp"
 import { chat } from "../src/Chat.ts"
-import { Notes } from "../src/Notes.ts"
+import { backend } from "../src/backend.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
 
@@ -47,9 +48,9 @@ it.effect(
       const scene = yield* Scene.make(RouterView(), {
         layers: [
           agentTools,
-          Notes.layer,
           Session.layer,
           Port.app(chat).layer,
+          backend.pipe(Layer.provide(HttpRouter.layer)),
           Router.layer({ root: rootRoute, pages }),
         ],
       })

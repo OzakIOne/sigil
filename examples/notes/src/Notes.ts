@@ -1,22 +1,10 @@
-import { Context, Effect, Layer, Ref, Schema } from "effect"
+import { Context, Effect, Layer, Ref } from "effect"
 import { Reactivity } from "effect/reactivity"
+import { Note, NoteNotFound } from "./api.ts"
 import { key } from "./keys.ts"
 
-export class Note extends Schema.Class<Note>("Note")({
-  id: Schema.Number,
-  title: Schema.String,
-  body: Schema.String,
-}) {}
-
-export class NoteNotFound extends Schema.TaggedError<NoteNotFound>()(
-  "NoteNotFound",
-  {
-    id: Schema.Number,
-  },
-) {}
-
 /**
- * A fake backend with latency, so pending UI, preloading and cancellation are
+ * The server's notes: a fake database with latency, so pending UI, preloading and cancellation are
  * visible. A write invalidates the `"notes"` reactivity key, which reloads
  * every loader that lists notes.
  */

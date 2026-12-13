@@ -39,9 +39,7 @@ const answer = <S extends Schema.Top>(success: S) =>
 export interface FormProps {
   readonly method: "post"
   readonly action: string
-  readonly onSubmit: (
-    event: SubmitEvent & { readonly currentTarget: HTMLFormElement },
-  ) => void
+  readonly onSubmit: (event: SubmitEvent) => void
 }
 
 /**
@@ -153,7 +151,10 @@ const make = <
       method: "post",
       action: `${fnPath}/${name}`,
       onSubmit: (event) => {
-        const fields = new FormData(event.currentTarget, event.submitter)
+        const fields = new FormData(
+          event.currentTarget as HTMLFormElement,
+          event.submitter,
+        )
         const decoded = decodeFields(
           formFields(
             UrlParams.fromInput(

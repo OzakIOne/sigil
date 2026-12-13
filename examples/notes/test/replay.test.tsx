@@ -1,12 +1,13 @@
 import { it } from "@effect/vitest"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { HttpRouter } from "effect/http"
 import { expect } from "vitest"
 import { Replay, Session as Recorded } from "sigil/replay"
 import { Port } from "sigil/port"
 import { Router, RouterView } from "sigil/router"
 import { role, Scene } from "sigil/test"
 import { chat } from "../src/Chat.ts"
-import { Notes } from "../src/Notes.ts"
+import { backend } from "../src/backend.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
 
@@ -16,9 +17,9 @@ const notesApp = (url: string) =>
     url,
     layers: [
       Replay.layer,
-      Notes.layer,
       Session.layer,
       Port.app(chat).layer,
+      backend.pipe(Layer.provide(HttpRouter.layer)),
       Router.layer({ root: rootRoute, pages }),
     ],
   })

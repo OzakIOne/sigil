@@ -2,7 +2,7 @@ import { Cause, Effect, Option, Schema } from "effect"
 import { Replay } from "sigil/replay"
 import { Link, Outlet, Route, Router } from "sigil/router"
 import { key } from "./keys.ts"
-import { Notes } from "./Notes.ts"
+import { getNote, listNotes, Note } from "./api.ts"
 import { Session } from "./Session.ts"
 import { styles } from "./styles.ts"
 import { TimeTravel } from "./TimeTravel.tsx"
@@ -40,7 +40,8 @@ export const indexRoute = Route.make(rootRoute, {
 
 export const notesRoute = Route.make(rootRoute, {
   path: "notes",
-  loader: () => Notes.use((notes) => notes.list("")),
+  loader: () => listNotes({ query: "" }),
+  schema: Schema.Array(Note),
   reactivityKeys: () => [key("notes")],
   meta: () => ({ breadcrumb: "Notes", title: "Notes" }),
 })
@@ -53,11 +54,12 @@ export const noteRoute = Route.make(notesRoute, {
   path: ":id",
   params: { id: Schema.FiniteFromString },
   loader: ({ params }) =>
-    Notes.use((notes) => notes.get(params.id)).pipe(
+    getNote({ id: params.id }).pipe(
       Effect.catchTag("NoteNotFound", () =>
         Effect.fail(Route.notFound(`No note ${params.id}`)),
       ),
     ),
+  schema: Note,
   reactivityKeys: ({ params }) => [key("note", params.id)],
   notFoundComponent: () => <p>That note does not exist.</p>,
   meta: ({ data }) =>
@@ -71,7 +73,8 @@ export const searchRoute = Route.make(rootRoute, {
     page: Route.withDefault(Schema.Int, 1),
   },
   loaderDeps: ({ search }) => ({ q: search.q }),
-  loader: ({ deps }) => Notes.use((notes) => notes.list(deps.q)),
+  loader: ({ deps }) => listNotes({ query: deps.q }),
+  schema: Schema.Array(Note),
   reactivityKeys: () => [key("notes")],
   staleTime: 10_000,
   meta: () => ({ breadcrumb: "Search", title: "Search" }),

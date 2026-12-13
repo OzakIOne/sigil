@@ -1,11 +1,12 @@
 import { it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
+import { HttpRouter } from "effect/http"
 import { expect } from "vitest"
 import { Port } from "sigil/port"
 import { Router, RouterView } from "sigil/router"
 import { role, Scene, text } from "sigil/test"
 import { chat } from "../src/Chat.ts"
-import { Notes } from "../src/Notes.ts"
+import { backend } from "../src/backend.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
 
@@ -14,9 +15,9 @@ const notesApp = (url: string) =>
   Scene.make(RouterView(), {
     url,
     layers: [
-      Notes.layer,
       Session.layer,
       Port.app(chat).layer,
+      backend.pipe(Layer.provide(HttpRouter.layer)),
       Router.layer({ root: rootRoute, pages }),
     ],
   })

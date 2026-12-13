@@ -1,6 +1,6 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Layer, Schema } from "effect"
-import { Reactivity } from "effect/reactivity"
+import { HttpRouter } from "effect/http"
 import { expect } from "vitest"
 import { render } from "sigil/dom"
 import { EventLog } from "sigil/log"
@@ -8,7 +8,7 @@ import { Port } from "sigil/port"
 import { Replay, Session as Recorded } from "sigil/replay"
 import { History, Router, RouterView } from "sigil/router"
 import { acrossTabs, chat } from "../src/Chat.ts"
-import { Notes } from "../src/Notes.ts"
+import { backend } from "../src/backend.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
 
@@ -17,15 +17,12 @@ const app = (url: string, channel: string) => {
   const ports = Port.app(chat)
   const tabs = new BroadcastChannel(channel)
   const disconnect = acrossTabs(ports.ports.chat, tabs, "a new tab")
-  const layer = Layer.mergeAll(
-    Notes.layer,
-    Session.layer,
-    History.layerMemory(url),
-  ).pipe(
+  const layer = backend.pipe(
+    Layer.provide(HttpRouter.layer),
+    Layer.provideMerge(Layer.mergeAll(Session.layer, History.layerMemory(url))),
     Layer.provideMerge(ports.layer),
     Layer.provideMerge(Layer.fresh(Replay.layer)),
     Layer.provideMerge(EventLog.layer()),
-    Layer.provideMerge(Reactivity.layer),
     Layer.provideMerge(
       Layer.effectDiscard(
         Effect.addFinalizer(() =>
