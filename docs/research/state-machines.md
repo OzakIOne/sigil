@@ -350,6 +350,7 @@ interface DialogProps { readonly open?: boolean; readonly defaultOpen?: boolean;
 
 // 2. Machine: pure data + Effects, no DOM framework
 export const dialog = Machine.make({
+  name: "dialog",
   props: (p: Partial<DialogProps>): DialogProps => ({ modal: true, ...p }),
   events: Event,
   initial: ({ prop }) => (prop("open") ?? prop("defaultOpen") ? State.Open({ trigger: null }) : State.Closed()),

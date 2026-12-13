@@ -152,15 +152,16 @@ a user ships.
 
 | app (source)               | sigil min | sigil gzip | effect/ui min | effect/ui gzip |
 | -------------------------- | --------: | ---------: | ------------: | -------------: |
-| counter, `--app`           |  173.7 kB |    56.6 kB |      163.8 kB |        56.7 kB |
-| list + form, `--app`       |  178.3 kB |    58.2 kB |      167.1 kB |        57.8 kB |
+| counter, `--app`           |  122.5 kB |    41.4 kB |      163.8 kB |        56.7 kB |
+| list + form, `--app`       |  123.6 kB |    41.9 kB |      167.1 kB |        57.8 kB |
 | counter, library build     |  232.0 kB |    64.5 kB |      218.7 kB |        64.0 kB |
 | list + form, library build |  238.6 kB |    66.4 kB |      223.1 kB |        65.3 kB |
 
 Sources: [counter.sigil.ts](../bench/vs/counter.sigil.ts), [counter.effectui.ts](../bench/vs/counter.effectui.ts),
 [todo.sigil.ts](../bench/vs/todo.sigil.ts), [todo.effectui.ts](../bench/vs/todo.effectui.ts). Both floors
 are the Effect runtime and Schema (every Model, message, machine state and event is one), plus the renderer;
-sigil adds effect-machine. The two ship the same size within 1 kB.
+sigil adds its machines and their actor. As apps, sigil's are 15 kB smaller (the library-build rows were
+measured while sigil still carried effect-machine's actor runtime).
 
 ## 4. Startup
 

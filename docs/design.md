@@ -19,19 +19,15 @@ flowchart TB
   subgraph sigil["sigil"]
     signal["sigil/signal: computed, watch, owner tree (read-only)<br/>resource, fromStream (Effect ↔ owner)"]
     dom["sigil/dom: h builder, DOM host, regions, For, Show, bind"]
-    machine["sigil/machine: useMachine, select, project, Elements, anatomy"]
+    machine["sigil/machine: Machine, State, Event, the actor, Actor.make, useMachine, select, project"]
     router["sigil/router: Route tree, pages, Router, Link, Outlet"]
   end
   effect["effect: Fiber, Scope, Layer, Schema, AsyncResult, FindMyWay"]
-  em["effect-machine: Machine, State, Event, actors"]
   pages --> dom
   pages --> router
   pages --> kit
   routes --> router
   kit --> machine
-  kit --> em
-  machine --> em
-  em --> effect
   dom --> signal
   router --> signal
   router --> effect
@@ -41,14 +37,13 @@ flowchart TB
   services --> effect
 ```
 
-Machines are `effect-machine` machines and know nothing about rendering. An actor's `client` is a
-synchronous store (`send`, `getSnapshot`, `subscribe`), so each renderer's `useMachine` is a few lines:
-sigil reconciles it into the signal engine behind `select` and `project`, React reads it with
-`useSyncExternalStore`, effect/ui with a Model.
+Machines know nothing about rendering. sigil defines them (`Machine.make`) and runs them in one actor, which
+every renderer uses: sigil reconciles its state into the signal engine behind `select` and `project`, React
+reads the handle with `useSyncExternalStore`, effect/ui into a Model.
 
 ## State: machines are the only writers
 
-App state has one writer: a machine (an effect-machine actor started by `useMachine`). An event changes it
+App state has one writer: a machine (an actor started by `useMachine`, or by `Actor.make` for a service). An event changes it
 through a transition; a view reads it through the handle. There is no writable value in the public API.
 
 Why:
@@ -151,48 +146,56 @@ outside Effect and accept only views with no service. JSX has one element type a
 accepts only service-free components (`ServiceFreeChild`); route fallbacks and islands are the same, because
 nothing would check their services.
 
-## 3. Machines: zag's split, effect-machine's lifetimes
+## 3. Machines: zag's split, state-owned work
 
-Machines are [`effect-machine`](https://github.com/cevr/effect-machine) machines. There are two ways to write
-one. One value, with or without the work that submits it, is a `valueMachine`
+sigil defines machines and runs them ([machine/definition.ts](../packages/sigil/src/machine/definition.ts),
+[machine/actor.ts](../packages/sigil/src/machine/actor.ts)); the builder keeps
+[effect-machine](https://github.com/cevr/effect-machine)'s names and semantics, which it started from. There
+are two ways to write one. One value, with or without the work that submits it, is a `valueMachine`
 ([machine/constructors.ts](../packages/sigil/src/machine/constructors.ts)), which builds an ordinary machine:
-the same actor, event log entries and `select` / `project`, not a second way to hold state. States that carry
-different data (a dialog, a wizard, a connection that retries) get a statechart written with `Machine.make`; the kit and the dashboard show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
-[dashboard/connection.ts](../examples/dashboard/src/connection.ts)), and the
-[guide](guide/05-machines.md) shows the API. What effect-machine gives sigil:
+the same actor, event log entries and handle, not a second way to hold state. States that carry different data
+(a dialog, a wizard, a connection that retries) get a statechart written with `Machine.make`; the kit and the
+dashboard show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
+[dashboard/connection.ts](../examples/dashboard/src/connection.ts)), and the [guide](guide/05-machines.md) shows
+the API. What the definition gives:
 
+- a `name`, which the event log, the replay, element ids and WebMCP tools use for its actors;
 - states and events are Schema tagged unions, with data in the state that has it;
 - work owned by a state (`.spawn`, `.task`, `.timeout`) is interrupted when the state is left, and a task's
   result or a timeout event that belongs to an entry that already ended is dropped;
 - services flow through `R`, so machine work reads services like any Effect;
-- `simulate` checks transition paths without running work; actors are tested with `TestClock`.
+- `simulate` checks transition paths without running work or needing services; actors are tested with
+  `TestClock`.
 
-`useMachine` runs the machine in sigil's own actor ([machine/actor.ts](../packages/sigil/src/machine/actor.ts)),
-not effect-machine's: a send is a function call that runs the transition, writes the state, forks the work of
-the state it enters into that state's Scope and tells the handle, before it returns; events sent meanwhile wait
-in order. It reads the indexes effect-machine's runtime reads and keeps its semantics (guards, `reenter`,
-immediate transitions, postponed events, final states, background work, stale task events dropped, inspection);
-it leaves out replies, supervision and persistence, which a component's machine does not use. A machine that
-only transitions holds no fiber, queue or Scope, so a live machine costs a couple of KB and a send a few hundred
-nanoseconds (the density benchmark in [performance.md](performance.md#machine-density)).
+The actor runs it: a send is a function call that runs the transition, writes the state, closes the Scope of
+the state it leaves (its synchronous finalizers run before the next state's work starts), forks the work of the
+state it enters into a new Scope and tells the handle, before it returns; events sent meanwhile wait in order.
+Guards, `reenter`, immediate transitions, postponed events, final states and background work are kept; replies,
+supervision, persistence and child actors are not. A machine that only transitions holds no fiber, queue or
+Scope, so a live machine costs a couple of KB and a send a few hundred nanoseconds (the density benchmark in
+[performance.md](performance.md#machine-density)). A subscriber or an inspector that throws is reported to the
+`ErrorReporter`s; a transition or state work that dies stops the actor and is reported. `useMachine` runs an
+actor in a component's Scope; `Actor.make` in any Scope (a service's Layer), with the same handle, so a
+service's machine is in the event log, the replay and WebMCP too. The React and effect/ui adapters run the same
+actor.
 
 What sigil adds ([sigil/machine](../packages/sigil/src/machine)):
 
-| Piece                                                      | Why                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Elements` service                                         | stable ids for an actor's parts: what parts point at each other with, and how machine work names elements; each actor gets its own                                                                                                                                                                                                     |
-| `HostEffects` service                                      | the host's platform work (focus, focus trap and restore, keys, a press outside, scroll lock); `render` provides the browser's, `renderTerminal` the terminal's, and the React and effect/ui adapters the browser's, so a kit machine never touches a platform                                                                          |
-| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements`, the renderer's `HostEffects` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component                                                                                                                              |
-| `Handle` / `MachineHandle`                                 | what `connect` reads: `state()`, `send`, `matches`, `elements`; every renderer builds one. sigil's adds `select`, `project` and `computed`                                                                                                                                                                                             |
-| computed values (`computed`, `withComputed`)               | values derived from the state, declared on the machine: the handle's `computed.<name>()` accessors; the event log, the replay and the WebMCP `<name>.state` tool see them next to the state                                                                                                                                            |
-| senders (`makeSenders`)                                    | `handle.send` has one function per event of the machine's event Schema, typed by its fields (`send.Open({ by })`); events whose tag starts with `$` are the machine's own and get none                                                                                                                                                 |
-| `anatomy`                                                  | each part's `component` and `part` names (`data-component` / `data-part` on the web), as in zag                                                                                                                                                                                                                                        |
-| `valueMachine`                                             | the short form for one value: its `schema`, the `events` that change it and how (`on`, pure), and optionally one `task` that works on it (`run({ value, input })`, with an `input` read at the click: `Idle`, `Running`, `Done`, `Failed`); its handle adds `value`, and with `task` also `run`, `running`, `result`, `error`, `reset` |
+| Piece                                                | Why                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Elements` service                                   | stable ids for an actor's parts: what parts point at each other with, and how machine work names elements; each actor gets its own                                                                                                                                                                                                     |
+| `HostEffects` service                                | the host's platform work (focus, focus trap and restore, keys, a press outside, scroll lock); `render` provides the browser's, `renderTerminal` the terminal's, and the React and effect/ui adapters the browser's, so a kit machine never touches a platform                                                                          |
+| `yield* useMachine(machine, { input, provide, id })` | starts the actor with the component's services, `Elements`, the renderer's `HostEffects` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component. `Actor.make` is the same for any Scope                                                                                      |
+| `Handle` / `MachineHandle`                           | what `connect` reads: `state()`, `send`, `matches`, `elements`; every renderer builds one. sigil's adds `select`, `project` and `can`                                                                                                                                                                                                  |
+| senders (`makeSenders`)                              | `handle.send` has one function per event of the machine's event Schema, typed by its fields (`send.Open({ by })`); events whose tag starts with `$` are the machine's own and get none                                                                                                                                                 |
+| `anatomy`                                            | each part's `component` and `part` names (`data-component` / `data-part` on the web), as in zag                                                                                                                                                                                                                                        |
+| `valueMachine`                                       | the short form for one value: its `schema`, the `events` that change it and how (`on`, pure), and optionally one `task` that works on it (`run({ value, input })`, with an `input` read at the click: `Idle`, `Running`, `Done`, `Failed`); its handle adds `value`, and with `task` also `run`, `running`, `result`, `error`, `reset` |
 
 The kit's components export their `State` and `Event` schemas, an **options service** with per-instance
 configuration (`modal`, `autoCloseMs`, …) read by the machine, and `setup(input)` returning what any
 renderer's `useMachine` takes. A controlled prop is an event the renderer sends when the prop changes
-(`dialog.setOpen(open)`); there is no props reconciliation inside the machine.
+(`dialog.setOpen(open)`), and a change the parent wants to hear about is the renderer watching the API
+(`api.open()`); there is no props reconciliation and no callback inside the machine.
 
 Two costs:
 
@@ -298,7 +301,7 @@ load keeps running to warm the cache, and a navigation that needs the same entry
 It runs in the browser (proved in [effect-primitives.md §1](research/effect-primitives.md)), but it picks one
 route per URL (no layouts), returns HTTP responses, and costs 31–69 µs per navigation. Size is not the
 reason: tree-shaken by Vite, a client-side HttpRouter app is 32.8 kB gzip, less than a whole sigil routed app
-(50.3 kB, which also carries effect-machine and the renderer) ([performance.md](performance.md#httprouter-size)).
+(50.3 kB, which also carries the machines and the renderer) ([performance.md](performance.md#httprouter-size)).
 FindMyWay alone is 4.2 kB and ~1 µs per match; `beforeLoad` keeps HttpRouter's middleware shape
 (serial, can short-circuit, extends what the next step sees).
 

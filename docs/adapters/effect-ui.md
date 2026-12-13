@@ -7,20 +7,20 @@ markup, plus a sigil island. [Tests](../../packages/effect-ui/test/effect-ui.tes
 keys (`HtmlPlay` on `TestHost`); dialog work, focus return and stop on unmount, and the island's render, new args,
 values sent back and dispose (`BrowserHost` on happy-dom).
 
-## 1. Machine binding: `MachineBinding.make(machine, name)`
+## 1. Machines: `Machine.make(machine)`
 
-kit machines are `effect-machine` machines whose states and events are Schemas (`Tabs.TabsState`,
+kit machines are sigil machines whose states and events are Schemas (`Tabs.TabsState`,
 `Tabs.TabsEvent`, `Dialog.DialogState`, …). effect/ui has four extension points: Commands, Subscriptions,
-mounts and per-instance Layers. The binding uses three of them:
+mounts and per-instance Layers. `Machine.make` uses three of them:
 
-| Need                                              | effect/ui mechanism                                                                                                                                                                                                                                             |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a running actor, per instance, stopped on unmount | `Component.provide((props) => binding.layer(Tabs.setup(input), props.id))`. A props-function provide builds per instance in the instance Scope; an `acquireRelease` runs `Machine.spawn` + `start` with `Elements` and the setup's options, and stops the actor |
-| state into the Model                              | `subscriptions: () => [binding.changes((s) => Msg.Changed({ state: s }))]`, a Stream over `actor.changes` (it starts with the current state)                                                                                                                    |
-| events into the actor                             | a silent `Command.Service` (`binding.send(events)`) whose Layer captures the per-instance actor and calls `actor.client.send`; its args Schema is the machine's own `eventSchema`                                                                               |
+| Need                                              | effect/ui mechanism                                                                                                                                                                                                                                                     |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a running actor, per instance, stopped on unmount | `Component.provide((props) => TabsMachine.layer(Tabs.setup(input), props.id))`. A props-function provide builds per instance in the instance Scope; `Actor.make` runs sigil's actor in it with `Elements`, the setup's options and `domEffects`, and the Scope stops it |
+| state into the Model                              | `subscriptions: () => [TabsMachine.changes((s) => Msg.Changed({ state: s }))]`, a Stream of the actor's states (a `watch` on its handle: it starts with the current state)                                                                                              |
+| events into the actor                             | a silent `Command.Service` (`TabsMachine.send(events)`) whose Layer captures the per-instance handle and calls its senders; its args Schema is the machine's own `eventSchema`                                                                                          |
 
 ```ts
-const TabsMachine = MachineBinding.make(Tabs.machine, "tabs")
+const TabsMachine = Machine.make(Tabs.machine) // named by the machine: "tabs"
 const setup = Tabs.setup({ values })
 const Msg = UiSchema.TaggedEnum({
   ChangedTabs: { state: Tabs.TabsState }, // kit's Schemas, used as they are
@@ -46,11 +46,13 @@ Component.provide((props: { readonly id: string }) => TabsMachine.layer(setup, p
 ```
 
 A click: the host sends `SentTabs([Select])`; `update` runs `Send` (synchronously, in the listener);
-`actor.client.send` transitions; `actor.changes` offers `ChangedTabs`; the next flush renders `aria-selected`.
+the actor transitions; the states Stream offers `ChangedTabs`; the next flush renders `aria-selected`. The actor
+is the one sigil's `useMachine` runs, so with an `EventLog`, a `Replay` or `WebMcp` provided it is recorded and
+its events are tools.
 
 The Dialog's work owned by `Open` (Escape and outside-pointer listeners, focus in, focus trap, focus back to
 the trigger, scroll lock, all through the browser's host effects, `domEffects`, which the instance Layer
-provides) and its `.background` (`onOpenChange`) run as written, in the actor inside the instance Layer.
+provides) run as written, in the actor inside the instance Layer.
 effect/ui never sees them: an Escape on `document` changes the actor's state, and the Model follows. The test
 checks this: Escape closes the dialog, focus returns to the trigger, and after unmounting an open dialog an
 Escape reports nothing (its listener went away with the actor).
@@ -59,8 +61,7 @@ Escape reports nothing (its listener went away with the actor).
 
 kit's `connect` needs a `Handle`. A view only has the Model, so `view()` builds a Handle whose `state()` is the
 mirrored state, whose `elements` are `makeElements(name, id)` (the same ids the actor's `Elements` uses), and
-whose senders (`makeSenders(machine.eventSchema, record)`) only record. `handle.actor` is the live `ActorRef`,
-looked up by id when a callback reads it. `spread(builder, binding)` normalizes the binding with sigil's DOM
+whose senders (`makeSenders(machine.eventSchema, record)`) only record. `spread(builder, binding)` normalizes the binding with sigil's DOM
 `normalize` (the web's attributes) and applies the result:
 
 - A `string`, `number` or `true` value becomes `.attr(key, …)`. `false` and `undefined` remove the attribute.
@@ -99,7 +100,7 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 
 ## 3. Mismatches between state machines + callbacks and TEA messages
 
-### Handled by effect-machine
+### Handled by sigil's machines
 
 - **One Schema per state and event.** States and events are kit's Schemas (`State(...)`/`Event(...)`). Messages,
   the Model and the `Send` args use them directly; the example and the test declare none. Their types are
@@ -109,8 +110,8 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
   fit. One limit: the Encoded side is typed `unknown`, so code that encodes a Model or a message (devtools,
   SSR) gets no typed encoded payload.
 - **One id format.** The view and the actor both call sigil's `makeElements(name, id)`.
-- **The real actor in the view.** The `Handle` carries no props, subscribe or tag queries. `handle.actor`
-  is the real `ActorRef`, kept in a per-binding map from id to actor while the Layer lives.
+- **No actor in the view.** The view's `Handle` is the Model's state and recording senders, nothing live: two
+  apps on one page, or two instances with one id, share no module-level table.
 - **Event Schema.** `make` takes the event Schema from `machine.eventSchema`.
 
 ### Open
@@ -122,13 +123,12 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
    message prevents". A kit handler that reads `event.target`, or prevents without sending, would break.
    A handler that reads the actor right after sending sees the state from before: on an arrow key, kit's
    tabs focus the trigger that was selected, not the new one, because the event is only recorded.
-2. **The initial state is written by the component.** `init` is pure and runs before the Layer, and
-   `effect-machine` does not expose a machine's `initial(input)` when it takes an input (`machine.initial`
-   is `undefined`; only the internal `_initial` exists). So `init` builds it with kit's constructors
+2. **The initial state is written by the component.** `init` is pure and runs before the Layer; it can call
+   `machine.initialOf(setup.input)` (the state an actor starts in), or build it with kit's constructors
    (`Tabs.TabsState.Ready(setup.input)`, `Dialog.DialogState.Closed`). The first `Changed` replaces it with
    the actor's state, so a mismatch only shows for one flush.
-3. **Callbacks in input** (`onValueChange`, `onOpenChange`) cannot be props: props are Schemas and the Layer
-   is built once. Pass them in `setup`, or use `$.emit` on `Changed`. Controlled props (`value`, `open`) are
+3. **Changes the parent hears** are read from the Model: kit has no callbacks in its input, so `update` on
+   `Changed` (or `$.emit`) tells the parent. Controlled props (`value`, `open`) are
    not wired: calling `dialog.setOpen(open)` on a prop change would need a keyed provide or a Command.
 4. **Two sources of state.** The live state is in the actor and the Model has a copy that lags by one
    Subscription hop. `update` must not branch on the Model to predict a transition. Send the event and let
@@ -136,10 +136,7 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 5. **Timing.** sigil commits state and DOM in the same `send`. In effect/ui the DOM changes one flush later.
    The Dialog focuses its content once it is visible (`whenVisible`). This works on happy-dom (asserted),
    **not verified in a browser** here.
-6. **Unmount does not wait for the stop.** The release calls `actor.client.stop()`, which forks the stop.
-   Awaiting `actor.stop` hangs the `TestHost` teardown (observed: the tabs test never finishes): the stop
-   runs on a detached fiber, and the host's test Scheduler likely does not drive it after the test ends.
-   On `BrowserHost` both work.
+6. **Unmount closes the instance Scope**, which stops the actor and interrupts its state's work.
 7. **Machine effects assume the real DOM.** On `TestHost` (Play) `elements.get` finds nothing. Tabs still
    pass there; the Dialog test needs `BrowserHost`.
 
@@ -156,8 +153,6 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 
 ## 5. Core changes that would help (not made: outside this package)
 
-- `effect-machine`: a public `initial(input)` for machines with an input, so `init` can stay pure without
-  repeating the machine's first state (mismatch 2).
 - kit `connect`: optionally emit **event descriptors** (`onPress: { _tag: "Toggle" }` and a key table
   `{ ArrowRight: Move(next) }`) next to the callbacks. Message-based renderers could then map them without
   replaying closures.

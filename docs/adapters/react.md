@@ -1,24 +1,23 @@
 # `@sigil/react`: sigil machines inside React
 
-`@sigil/react` ([source](../../packages/react/src/index.ts), ~185 lines) runs sigil's machines (the kit's, or
-an app's `valueMachine`s) as `effect-machine` actors in React components, and lets React read
-a sigil accessor. The [example](../../examples/react-kit/src/App.tsx) uses the same `Dialog` and `Tabs` machines
+`@sigil/react` ([source](../../packages/react/src/index.ts)) runs sigil's machines (the kit's, or an app's
+`valueMachine`s) in sigil's actor (`Actor.make`) inside React components, and lets React read a sigil accessor. The [example](../../examples/react-kit/src/App.tsx) uses the same `Dialog` and `Tabs` machines
 as the sigil DOM examples, unchanged, and keeps its click count in a `valueMachine`.
 
 ## How it works
 
-| Export                          | Mechanism                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SigilProvider`                 | React context holding a `Context.Context` of Effect services; machine work runs with it (default `Context.empty()`).                                                                                                                                                                                                                                     |
-| `useMachine(machine, options)`  | `Machine.spawn` + `actor.start` once per mount (lazily in a ref) with the provider's services, `options.provide`, the actor's `Elements` and the browser's `HostEffects` (`domEffects`, unless the provider's services hold another host's); state through `useSyncExternalStore(actor.client.subscribe, actor.client.getSnapshot)`; returns a `Handle`. |
-| `useSignal(accessor)`           | Reads a sigil accessor that lives outside React (a sigil `MachineHandle`'s `select`, a `computed`) with `useSyncExternalStore`: `subscribe` opens an `owner` with a `watch` that keeps the latest value and calls `notify`.                                                                                                                              |
-| `normalizeProps(binding)`       | A binding as React DOM props: `aria-*`, `data-component`/`data-part`/`data-state`, `tabIndex`, `onClick` for `onPress` (with `type="button"`), `onKeyDown` for `onKey` (its `true` cancels the default).                                                                                                                                                 |
-| `normalizeNativeProps(binding)` | A binding as React Native props: `role`, `aria-*` (`aria-expanded`, `aria-selected`, `aria-modal`, …), `id`, `testID` (the part), `focusable`, `onPress`, and `display: "none"` when hidden. react-native-web renders them as the web's attributes.                                                                                                      |
+| Export                          | Mechanism                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SigilProvider`                 | React context holding a `Context.Context` of Effect services; machine work runs with it (default `Context.empty()`).                                                                                                                                                                                                              |
+| `useMachine(machine, options)`  | `Actor.make` in its own Scope, started by `useSyncExternalStore`'s `subscribe` (after the commit) with the provider's services, `options.provide`, the actor's `Elements` and the browser's `HostEffects` (`domEffects`, unless the provider's services hold another host's), and stopped by its unsubscribe; returns a `Handle`. |
+| `useSignal(accessor)`           | Reads a sigil accessor that lives outside React (a sigil `MachineHandle`'s `select`, a `computed`) with `useSyncExternalStore`: `subscribe` opens an `owner` with a `watch` that keeps the latest value and calls `notify`.                                                                                                       |
+| `normalizeProps(binding)`       | A binding as React DOM props: `aria-*`, `data-component`/`data-part`/`data-state`, `tabIndex`, `onClick` for `onPress` (with `type="button"`), `onKeyDown` for `onKey` (its `true` cancels the default).                                                                                                                          |
+| `normalizeNativeProps(binding)` | A binding as React Native props: `role`, `aria-*` (`aria-expanded`, `aria-selected`, `aria-modal`, …), `id`, `testID` (the part), `focusable`, `onPress`, and `display: "none"` when hidden. react-native-web renders them as the web's attributes.                                                                               |
 
-`useMachine` takes the same options as sigil's (`{ input, provide, id, name }`), so a kit's `setup(...)` result
+`useMachine` takes the same options as sigil's (`{ input, provide, id }`), so a kit's `setup(...)` result
 is passed as is. The `Handle` it returns is the renderer-neutral seam: `state()`, `send` (one sender per event,
-`makeSenders(machine.eventSchema, actor.client.send)`), `matches`, `actor` (the effect-machine `ActorRef`) and
-`elements`. React's handle has no `select` or `project`: the component
+keeping its identity), `matches` and `elements`. The actor is the same one sigil's `useMachine` runs, so with
+an `EventLog`, a `Replay` or `WebMcp` in the provider's services it is recorded and its events are tools. React's handle has no `select` or `project`: the component
 re-renders on every transition. sigil's own `useMachine` backs `state` with the signal engine; React backs it
 with the snapshot. `Dialog.connect` and `Tabs.connect` do not know which.
 
@@ -72,19 +71,18 @@ Escape through the same browser host effects.
   no time-slicing). sigil itself is synchronous and glitch-free, so nothing is lost relative to it.
 - **Snapshot identity.** `getSnapshot` must return the same reference while nothing changed. `useSignal`
   caches the value the watcher last saw instead of calling the accessor, so an accessor returning a fresh
-  object per call does not loop. Actor state is already stable: `actor.client.getSnapshot()` only changes when a transition writes a new
-  state. `client.subscribe` does not deliver the current state, which uSES does not need.
-- **StrictMode.** Dev mode mounts, unmounts and remounts effects. `useMachine` spawns the actor in render
-  (the handle must exist for the first render: ids, state), stops it with `actor.client.stop()` in the
-  layout-effect cleanup and, when the effect re-runs on a stopped actor, spawns a new one and forces a
-  re-render. Stopping finishes asynchronously, so the old actor's `Open` cleanup can run after the new actor
-  opened. The kit reports `onOpenChange` from state changes in an actor-lifetime `.background`, which a stop
-  interrupts silently, so StrictMode reports nothing extra.
+  object per call does not loop. A machine's state is already stable: it only changes when a transition
+  writes a new state.
+- **StrictMode and discarded renders.** The actor starts in `useSyncExternalStore`'s `subscribe`, which React
+  calls after the component commits, and stops in its unsubscribe. A render React throws away (StrictMode's
+  double render, a suspended or failed one) starts nothing; StrictMode's dev remount stops the first actor and
+  starts a second. Until the actor starts, the handle shows the machine's initial state and drops sends.
   Ids come from `useId()` through `makeElements`, so the new actor keeps the same DOM ids (and SSR ids
-  would match).
-- **Controlled props.** `input` is read once, only, when the actor is spawned. A
+  would match). To hear a change (the dialog opened), watch the API in an effect (`api.open()`); the kit has no
+  callbacks in its input.
+- **Controlled props.** `input` is read once, when the actor starts. A
   controlled prop is an event: call `dialog.setOpen(open)` from a `useEffect` keyed on `open` (and
-  `handle.send`, which changes when StrictMode spawns a new actor). Options a machine reads while it runs come from the
+  `handle.send`). Options a machine reads while it runs come from the
   kit's options service (`setup(() => input)` reads the latest), so keep the `setup` result stable
   (`useState`) or pass an accessor.
 - **Prop naming.** The kit emits bindings, no platform names; `normalizeProps` writes React's (`tabIndex`,

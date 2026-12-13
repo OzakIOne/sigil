@@ -46,8 +46,8 @@ Measured 2026-12-13 on one machine: AMD Ryzen 5 3600 (12 threads),
 | Types: route data read outside its route       | **caught** (a page gets its own match) | prevented (route as props)    | compiles                       | compiles                 | same                                                                             |
 
 **Where sigil loses.** Solid 2 renders and creates rows fastest, holds the least heap on the jfb table and
-ships the smallest bundles. Every sigil app carries Effect, Schema and effect-machine, because its state is
-machines: a counter is 56.6 kB, as large as effect/ui's, and the slowest cold start of the four (51 ms). sigil
+ships the smallest bundles. Every sigil app carries Effect and Schema, because its state is machines with
+Schema states: a counter is 41.4 kB, 15 kB under effect/ui's, and the slowest cold start of the four (51 ms). sigil
 holds the most heap per jfb row (7.0 MB for 1k), and a click costs ~0.15 ms against Solid's 0.04, the price of
 an actor between the event and the signal engine. sigil's list + form app is also the longest: each piece of
 state is a machine with a Schema and named events. **Where it wins:** one function re-run per change, the only
@@ -128,12 +128,11 @@ Each app built alone as an application by Vite 8 with `@sigil/vite`'s tree-shaki
 
 | app                  | sigil | effect/ui | TanStack + React 19 | Solid 2 |
 | -------------------- | ----: | --------: | ------------------: | ------: |
-| counter              |  56.6 |      56.7 |   65.9 (React only) |    11.4 |
-| list + form          |  58.2 |      57.8 |   66.1 (React only) |    21.7 |
-| two-route app, in kB |  52.7 |     109.7 |                92.7 |    22.4 |
+| counter              |  41.4 |      56.7 |   65.9 (React only) |    11.4 |
+| list + form          |  41.9 |      57.8 |   66.1 (React only) |    21.7 |
+| two-route app, in kB |  56.0 |     109.7 |                92.7 |    22.4 |
 
-sigil and effect/ui share a floor: the Effect runtime and Schema. sigil adds effect-machine, because every
-piece of state is a machine.
+sigil and effect/ui share a floor: the Effect runtime and Schema. sigil's machines and their actor add a few kB.
 
 The two-route app ([router.sigil.ts](../bench/vs/router.sigil.ts) and its siblings): `/` and `/items/:id` with
 a number param, a `tab` search param with a default, data that waits a configurable delay, and the item page in

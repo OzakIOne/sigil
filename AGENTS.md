@@ -8,7 +8,8 @@
   handle also has `value`). The signal graph is the synchronous engine behind them, not an app API.
   There are two ways to write a machine: `valueMachine` for one value (its events, and optionally the work
   that submits it, `task`), and `Machine.make` when states carry different data (a dialog, a wizard, a
-  connection that retries).
+  connection that retries); both from `sigil/machine`, each with a `name`. A component runs one with
+  `useMachine`, a service with `Actor.make` in its Layer: the same actor and handle either way.
 - Effect runs async work. Work the user causes is a machine state's `.task`; other fibers started from the UI
   are tied to a component (`resource`, `Effect.forkScoped`) or a state Scope, never left running.
 - Component behaviour goes in a machine with `connect` in `packages/kit`; markup only spreads its parts with
@@ -26,7 +27,7 @@
   (`click`, `type`, `press`, `select`, `navigate`) and `scene.expect(...)` assertions. Steps settle on their own:
   never sleep or poll in a scene test; move time with `scene.advance`. A failure the test expects goes through
   `scene.expectFailure`.
-- Lower levels: a machine with `simulate`, a handle with `useMachine` in `Effect.scoped`, a view with
+- Lower levels: a machine with `simulate`, a handle with `Actor.make` in `Effect.scoped`, a view with
   `renderTree`. Browser behaviour (focus rings, layout, real events) is checked in Chrome with Playwright
   (`bench/*.ts`).
 

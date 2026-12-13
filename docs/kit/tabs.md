@@ -12,7 +12,7 @@ const tabs = Tabs.connect(yield* useMachine(Tabs.machine, setup), setup)
 ```
 
 Options: `defaultValue`, `loop` (arrow keys wrap, the default), `orientation` (`"horizontal"`, the default, or
-`"vertical"`), `label` (the tab list's name) and `onValueChange`.
+`"vertical"`), and `label` (the tab list's name). To hear a new selection, watch `api.value()`.
 
 Each row has a test in [`packages/kit/test/apg.test.tsx`](../../packages/kit/test/apg.test.tsx) (happy-dom, named by
 the row id) and a check of the same id in `pnpm browser:kit` (headless Chrome, with axe-core on every state). T-K1 to

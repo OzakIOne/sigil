@@ -28,7 +28,7 @@ flowchart LR
   end
   subgraph bindings["Other frameworks"]
     react["@sigil/react<br/>useMachine, useSignal, normalizeProps, normalizeNativeProps"]
-    eui["@sigil/effect-ui<br/>MachineBinding, Island"]
+    eui["@sigil/effect-ui<br/>Machine, Island"]
   end
   kit --> dom & term & react & eui
   sig --> views --> dom & tree
@@ -53,7 +53,7 @@ flowchart LR
 
 Bundle sizes (all JS chunks, gzip, from `pnpm build`, 2026-12-13): dashboard 74.8 kB, todos 77.8 kB, notes
 85.1 kB, effect-ui-kit 107.2 kB (effect/ui + sigil), react-kit 123.4 kB (React + sigil + kit). Every sigil app
-carries Effect, Schema and effect-machine, since its state is machines ([performance.md](../performance.md)).
+carries Effect and Schema, since its state is machines ([performance.md](../performance.md)).
 
 ## The Host port
 
@@ -88,9 +88,9 @@ terminal without changes.
 ## The same machine everywhere
 
 `Tabs.machine` and `Tabs.connect` from `@sigil/kit` are used unchanged by the DOM examples, the React example,
-the effect/ui example and the terminal example. The machines are `effect-machine` machines; `connect` takes a
+the effect/ui example and the terminal example. Every adapter runs them in sigil's one actor (`Actor.make`); `connect` takes a
 `Handle` ([machine.ts](../../packages/sigil/src/machine/machine.ts)): `state()`, `send` (one sender per event,
-built with `makeSenders`), `matches`, `actor`, `elements`. Each adapter spawns the actor with `Kit.setup(...)` and only decides how `state()` becomes
+built with `makeSenders`), `matches`, `elements`. Each adapter starts the actor with `Kit.setup(...)` and only decides how `state()` becomes
 reactive:
 
 | Renderer  | `state()` is                                                                        |
@@ -111,7 +111,7 @@ reactive:
 - **Prop names are per host.** A binding names no platform; `normalize` writes `aria-expanded` and `tabindex`
   on the web, `tabIndex` in React, `role` and `aria-*` in React Native, `onKey` in the terminal.
 - **One Schema per state and event.** effect/ui needs Schemas for Model, messages and command args.
-  effect-machine states and events are Schemas, and the kit exports them, so they are written once.
+  machine states and events are Schemas, and the kit exports them, so they are written once.
 - **Keys are renderer-neutral.** `onKey` takes a `KeyPress` (`{ key, shift, ctrl }`, named like
   `KeyboardEvent.key`) and returns `true` when it used it; the web cancels the browser's default then, the
   terminal skips its own (moving focus, pressing).
@@ -121,6 +121,5 @@ reactive:
 ## Suggested core changes (collected from the adapters, not made yet)
 
 1. `Host.commit?()` called once per flush of the signal engine (terminal batching, effect/ui-like hosts).
-2. Kit `connect` returns event descriptors next to callbacks (the kit exports Schemas for states and events,
-   via effect-machine).
+2. Kit `connect` returns event descriptors next to callbacks (the kit exports Schemas for states and events).
 3. Export the element-id format (`makeElements` is exported; the `${base}:${part}` shape is not documented as stable).

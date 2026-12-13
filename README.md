@@ -2,7 +2,7 @@
 
 An Effect frontend framework:
 
-- **Machines are the only writers of app state** ([effect-machine](https://github.com/cevr/effect-machine)):
+- **Machines are the only writers of app state** (`sigil/machine`, from [effect-machine](https://github.com/cevr/effect-machine)'s API):
   an event changes state through a transition, and work the user causes belongs to a state and is interrupted
   when it is left. Component behaviour is split from markup like zag-js / Ark UI: a machine plus `connect` that
   returns renderer-neutral bindings, which each host (DOM, React, React Native, terminal) normalizes; the
@@ -26,6 +26,7 @@ An Effect frontend framework:
 ```ts
 // A machine holds the state; an event changes it. Clicking rewrites one text node.
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Number,
   initial: 0,
   events: { Increment: {} },
@@ -135,19 +136,19 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 
 ## Layout
 
-| Path                         | What                                                                                             |
-| ---------------------------- | ------------------------------------------------------------------------------------------------ |
-| `packages/sigil/src/signal`  | the signal engine and owners; `resource`, `fromStream` (Effects)                                 |
-| `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)                             |
-| `packages/sigil/src/machine` | `useMachine` for effect-machine actors: senders, `select`, `project`, `Elements`; `valueMachine` |
-| `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                                     |
-| `packages/sigil/src/server`  | `renderPage`, `singleFlight`, the live channel                                                   |
-| `packages/sigil/AGENTS.md`   | the whole public API on one page, with the error codes                                           |
-| `forbidden/`                 | mistakes that must not compile, checked by `scripts/proofs.ts`                                   |
-| `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`; their WAI-ARIA tables in `docs/kit/`                      |
-| `packages/style/src`         | `@sigil/style`: the design system, its web, terminal and native backends                         |
-| `packages/design/src`        | the examples' design system, built on `@sigil/style`                                             |
-| `examples/notes`             | the demo app                                                                                     |
+| Path                         | What                                                                                                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/sigil/src/signal`  | the signal engine and owners; `resource`, `fromStream` (Effects)                                                                                                  |
+| `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)                                                                                              |
+| `packages/sigil/src/machine` | machines (`Machine.make`, `State`, `Event`, `valueMachine`), their actor, `Actor.make`, `useMachine`: senders, `select`, `project`, `can`, `Elements`; `simulate` |
+| `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                                                                                                      |
+| `packages/sigil/src/server`  | `renderPage`, `singleFlight`, the live channel                                                                                                                    |
+| `packages/sigil/AGENTS.md`   | the whole public API on one page, with the error codes                                                                                                            |
+| `forbidden/`                 | mistakes that must not compile, checked by `scripts/proofs.ts`                                                                                                    |
+| `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`; their WAI-ARIA tables in `docs/kit/`                                                                                       |
+| `packages/style/src`         | `@sigil/style`: the design system, its web, terminal and native backends                                                                                          |
+| `packages/design/src`        | the examples' design system, built on `@sigil/style`                                                                                                              |
+| `examples/notes`             | the demo app                                                                                                                                                      |
 
 ## Run
 

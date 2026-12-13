@@ -5,7 +5,7 @@ A terminal renderer on top of the in-memory tree host. Views, machines, `For`, `
 model with the terminal's host effects, and a scoped `renderTerminal`. Code: [`packages/terminal/src`](../../packages/terminal/src), example:
 [`examples/terminal`](../../examples/terminal/src/app.ts).
 
-The tabs are an `effect-machine` actor spawned by sigil's own `useMachine(Tabs.machine, setup)` and read
+The tabs are an actor started by sigil's own `useMachine(Tabs.machine, setup)` and read
 through `Tabs.connect(handle, setup)`; the actor is stopped with the component's owner. The tab labels are
 `t.text({ bind: api.trigger(panel) })` inside `t.box({ bind: api.list })`: the host focuses the selected tab,
 and an arrow key reaches the list's `onKey`, which sends `Move`.
