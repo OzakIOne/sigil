@@ -59,6 +59,21 @@ interface CommonProps {
   >
   /** A part's reactive binding from `connect`; the host normalizes it to props. */
   readonly bind?: () => Binding
+  /**
+   * Raw HTML, set as the element's content (give it no children): the browser
+   * sets `innerHTML`, the server prints it unescaped, and hydration adopts the
+   * nodes as drawn. Only for HTML you trust or sanitized: it can run scripts.
+   */
+  readonly innerHTML?: Reactive<string>
+}
+
+/** The props of every element that a form submits. */
+interface FieldProps {
+  readonly name?: string
+  readonly disabled?: Reactive<boolean>
+  readonly required?: Reactive<boolean>
+  readonly form?: string
+  readonly autocomplete?: string
 }
 
 interface ElementProps {
@@ -67,34 +82,62 @@ interface ElementProps {
     readonly target?: string
     readonly rel?: string
   }
-  readonly button: {
+  readonly button: FieldProps & {
     readonly type?: "button" | "submit" | "reset"
-    readonly disabled?: Reactive<boolean>
+    /** Submitted as `name=value` when this button submits the form. */
+    readonly value?: Reactive<string | number>
+    readonly formaction?: Reactive<string>
+    readonly formmethod?: "get" | "post" | "dialog"
+    readonly formnovalidate?: boolean
   }
-  readonly input: {
+  readonly input: FieldProps & {
     readonly type?: string
     readonly value?: Reactive<string | number>
     readonly checked?: Reactive<boolean>
     readonly placeholder?: Reactive<string>
-    readonly disabled?: Reactive<boolean>
-    readonly name?: string
+    readonly readonly?: Reactive<boolean>
     readonly autofocus?: boolean
+    readonly min?: Reactive<string | number>
+    readonly max?: Reactive<string | number>
+    readonly step?: Reactive<string | number>
+    readonly minlength?: number
+    readonly maxlength?: number
+    readonly pattern?: string
+    readonly formaction?: Reactive<string>
   }
-  readonly textarea: {
+  readonly textarea: FieldProps & {
     readonly value?: Reactive<string>
     readonly placeholder?: Reactive<string>
     readonly rows?: number
+    readonly readonly?: Reactive<boolean>
+    readonly minlength?: number
+    readonly maxlength?: number
   }
-  readonly select: {
+  readonly select: FieldProps & {
     readonly value?: Reactive<string>
-    readonly disabled?: Reactive<boolean>
+    readonly multiple?: boolean
   }
   readonly option: {
     readonly value?: string
     readonly selected?: Reactive<boolean>
+    readonly disabled?: Reactive<boolean>
   }
+  readonly fieldset: {
+    readonly name?: string
+    readonly disabled?: Reactive<boolean>
+  }
+  readonly output: { readonly for?: string; readonly name?: string }
   readonly label: { readonly for?: string }
-  readonly form: { readonly novalidate?: boolean }
+  readonly form: {
+    readonly method?: "get" | "post" | "dialog"
+    readonly action?: Reactive<string>
+    readonly enctype?:
+      "application/x-www-form-urlencoded" | "multipart/form-data" | "text/plain"
+    readonly name?: string
+    readonly target?: string
+    readonly autocomplete?: "on" | "off"
+    readonly novalidate?: boolean
+  }
   readonly img: { readonly src: Reactive<string>; readonly alt: string }
   readonly td: { readonly colspan?: number }
   readonly th: { readonly colspan?: number; readonly scope?: string }

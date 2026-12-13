@@ -187,7 +187,8 @@ const voidTags = new Set(["input", "img", "br", "hr", "meta", "link"])
 
 /**
  * Serialises a tree to HTML. Event handlers and functions are left out;
- * markers become comments (`<!--[-->`), which `hydrate` adopts.
+ * markers become comments (`<!--[-->`), which `hydrate` adopts. An element's
+ * `innerHTML` is printed as it is, in place of its children.
  */
 export const toHtml = (node: TreeNode): string => {
   switch (node.kind) {
@@ -201,7 +202,9 @@ export const toHtml = (node: TreeNode): string => {
       const attrs = [...node.props]
         .filter(
           ([key, value]) =>
-            !key.startsWith("on") && typeof value !== "function",
+            key !== "innerHTML" &&
+            !key.startsWith("on") &&
+            typeof value !== "function",
         )
         .map(([key, value]) => {
           const name = key === "className" ? "class" : key
@@ -217,7 +220,10 @@ export const toHtml = (node: TreeNode): string => {
         })
         .join("")
       if (voidTags.has(node.tag)) return `<${node.tag}${attrs}>`
-      return `<${node.tag}${attrs}>${node.children.map(toHtml).join("")}</${node.tag}>`
+      const raw = node.props.get("innerHTML")
+      const content =
+        raw === undefined ? node.children.map(toHtml).join("") : String(raw)
+      return `<${node.tag}${attrs}>${content}</${node.tag}>`
     }
   }
 }

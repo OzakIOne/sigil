@@ -10,6 +10,37 @@ const Item = component((props: { readonly label: string }) =>
 )
 
 describe("h builder", () => {
+  it("types the props a form submits: method, action, a button's name, value and formaction", () => {
+    const container = document.createElement("div")
+    renderUnsafe(
+      h.form(
+        { method: "post", action: "/todos", enctype: "multipart/form-data" },
+        h.input({ name: "title", required: true, minlength: 1 }),
+        h.select(
+          { name: "tag", required: true },
+          h.option({ value: "a" }, "A"),
+        ),
+        h.textarea({ name: "body", maxlength: 10 }),
+        h.button({ name: "intent", value: "save" }, "Save"),
+        h.button(
+          { name: "intent", value: "delete", formaction: "/todos/delete" },
+          "Delete",
+        ),
+      ),
+      container,
+    )
+    const form = container.querySelector("form")!
+    expect(form.getAttribute("method")).toBe("post")
+    expect(form.getAttribute("action")).toBe("/todos")
+    expect(form.getAttribute("enctype")).toBe("multipart/form-data")
+    expect(container.querySelector("input")!.hasAttribute("required")).toBe(
+      true,
+    )
+    const [save, remove] = Array.from(container.querySelectorAll("button"))
+    expect([save!.name, save!.value]).toEqual(["intent", "save"])
+    expect(remove!.getAttribute("formaction")).toBe("/todos/delete")
+  })
+
   it("builds elements with props, events and reactive text", () => {
     const count = signal(0)
     const container = document.createElement("div")

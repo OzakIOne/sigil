@@ -94,6 +94,10 @@ const setProp = (node: HostNode, key: string, value: unknown): void => {
     )
     return
   }
+  if (key === "innerHTML") {
+    el.innerHTML = value === undefined || value === null ? "" : String(value)
+    return
+  }
   if (key === "style" && typeof value === "object" && value !== null) {
     for (const [name, v] of Object.entries(value as Record<string, unknown>)) {
       if (v === undefined || v === null) el.style.removeProperty(name)

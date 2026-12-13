@@ -502,3 +502,35 @@ it.effect(
       expect(i.textContent).toBe("5")
     }).pipe(Effect.scoped),
 )
+
+it.effect(
+  "innerHTML: the server prints it raw, hydration adopts its nodes as drawn and the browser sets it",
+  () =>
+    Effect.gen(function* () {
+      const body = signal("<p>a <i>b</i></p><!--[-->")
+      const app = () =>
+        h.div(h.article({ class: "comment", innerHTML: body }), h.span("after"))
+      const { container, html } = yield* serve(app)
+      expect(html).toBe(
+        '<div><article class="comment"><p>a <i>b</i></p><!--[--></article><span>after</span></div>',
+      )
+      const p = container.querySelector("p")!
+      const span = container.querySelector("span")!
+      const logs = yield* hydrateLogged(app(), container)
+      expect(logs).toEqual([])
+      // Its content is the server's nodes, not compared and not redrawn.
+      expect(container.querySelector("p")).toBe(p)
+      expect(container.querySelector("span")).toBe(span)
+      body.set("<b>c</b>")
+      expect(container.querySelector("article")!.innerHTML).toBe("<b>c</b>")
+      expect(container.querySelector("span")).toBe(span)
+    }).pipe(Effect.scoped),
+)
+
+it.effect("innerHTML: render sets the element's content", () =>
+  Effect.gen(function* () {
+    expect(yield* rendered(h.div({ innerHTML: "<em>x</em> &amp; y" }))).toBe(
+      "<!--sigil--><div><em>x</em> &amp; y</div><!--/sigil-->",
+    )
+  }).pipe(Effect.scoped),
+)

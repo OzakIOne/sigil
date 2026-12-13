@@ -66,6 +66,8 @@ const claimingHost = (container: Node) => {
   while (walker.nextNode()) server.add(walker.currentNode)
   const used = new Set<Node>()
   const created = new Set<Node>()
+  /** Elements whose content is raw HTML (`innerHTML`): adopted as drawn, never walked. */
+  const raw = new Set<Node>()
   const fragments = new Set<Node>()
 
   // The view's structure while claiming, as linked lists.
@@ -341,6 +343,18 @@ const claimingHost = (container: Node) => {
         detach(x)
     },
     setProp: (el, key, value) => {
+      if (claiming && key === "innerHTML" && used.has(d(el))) {
+        // The server printed the same string: keep its nodes, and move past them.
+        const node = d(el)
+        raw.add(node)
+        const inside = document.createTreeWalker(node)
+        while (inside.nextNode()) used.add(inside.currentNode)
+        if (next !== null && node.contains(next)) {
+          last = node
+          next = after(node)
+        }
+        return
+      }
       if (claiming && d(el) === pending) {
         setNames.add(key.startsWith("on") ? "" : attributeName(key))
         if (
@@ -357,8 +371,9 @@ const claimingHost = (container: Node) => {
   const sweep = (parent: Node): void => {
     for (let x = parent.firstChild; x !== null;) {
       const following = x.nextSibling
-      if (up.get(x) === parent) sweep(x)
-      else if (server.has(x) || created.has(x)) {
+      if (up.get(x) === parent) {
+        if (!raw.has(x)) sweep(x)
+      } else if (server.has(x) || created.has(x)) {
         if (server.has(x)) {
           mismatch(`${describe(x)} is not in the view`)
           removed++
