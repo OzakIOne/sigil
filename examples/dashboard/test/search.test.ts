@@ -1,10 +1,11 @@
 import { it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { expect } from "vitest"
 import { render } from "sigil/dom"
+import { Port } from "sigil/port"
 import { App } from "../src/App.ts"
-import { Market } from "../src/Market.ts"
+import { Market, quoteFeed } from "../src/Market.ts"
 
 const type = (input: HTMLInputElement, value: string) => {
   input.value = value
@@ -33,5 +34,8 @@ it.effect("typing debounces the search and interrupts a superseded one", () =>
     expect(status()).toBe("1 superseded searches interrupted")
     yield* TestClock.adjust(1000)
     expect(results()).toEqual(["SGNL", "SCHM", "STRM", "SCOP"])
-  }).pipe(Effect.scoped, Effect.provide(Market.layerSimulated())),
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(Layer.merge(Market.layer, Port.app(quoteFeed).layer)),
+  ),
 )

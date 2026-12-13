@@ -1,57 +1,52 @@
-import { Duration, Effect, Fiber, Schedule, Schema } from "effect"
-import { Sse } from "effect/encoding"
+import { NodeHttpServer } from "@effect/platform-node"
+import { Effect, Schedule, Scope, Stream } from "effect"
+import { HttpRouter } from "effect/http"
+import { Port } from "sigil/port"
 import type { Connect, Plugin } from "vite"
-import { QuoteUpdate, randomUpdate } from "./Market.ts"
+import { quoteFeed, randomUpdate } from "./Market.ts"
+
+/** One random walk, an update every `everyMs`: what one app that connects gets. */
+export const randomQuotes =
+  (everyMs = 150) =>
+  () => {
+    const prices = new Map<string, number>()
+    return Stream.fromEffectSchedule(
+      randomUpdate(prices),
+      Schedule.spaced(everyMs),
+    )
+  }
 
 /**
- * `/api/quotes`: a server-sent event stream of price updates, served by the
- * Vite dev and preview servers. One random walk per connection; event ids
- * count up and resume from `Last-Event-ID` after a reconnect.
+ * `/api/quotes`: the quote port's server side, a server-sent event stream of
+ * price updates encoded with the port's Schema, `quotes()` for each
+ * connection.
  */
-const encode = Schema.encodeEffect(Schema.fromJsonString(QuoteUpdate))
+export const quoteRoutes = (quotes = randomQuotes()) =>
+  Port.serve(quoteFeed, { path: "/api/quotes", events: () => quotes() })
 
-const quotes: Connect.NextHandleFunction = (request, response, next) => {
-  if (request.url !== "/api/quotes") return next()
-  response.writeHead(200, {
-    "content-type": "text/event-stream",
-    "cache-control": "no-cache",
-    connection: "keep-alive",
+/** The routes as a Connect middleware, for the Vite dev and preview servers; a request they do not serve goes on. */
+const middleware = Effect.gen(function* () {
+  const scope = yield* Scope.make()
+  const app = yield* HttpRouter.toHttpEffect(quoteRoutes()).pipe(
+    Scope.provide(scope),
+  )
+  const handler = yield* NodeHttpServer.makeHandler(app, { scope })
+  const use: Connect.NextHandleFunction = (request, response, next) =>
+    request.url?.startsWith("/api/quotes") ? handler(request, response) : next()
+  return use
+})
+
+/** Serves `/api/quotes` from a Connect server: the Effect handler is made once, on the first request. */
+const serveQuotes = (server: { readonly middlewares: Connect.Server }) => {
+  let handle: Promise<Connect.NextHandleFunction> | undefined
+  server.middlewares.use((request, response, next) => {
+    handle ??= Effect.runPromise(middleware)
+    void handle.then((use) => use(request, response, next))
   })
-  const lastId = Number(request.headers["last-event-id"] ?? 0)
-  response.write(
-    Sse.encoder.write(
-      new Sse.Retry({ duration: Duration.seconds(1), lastEventId: undefined }),
-    ),
-  )
-  const prices = new Map<string, number>()
-  let id = Number.isFinite(lastId) ? lastId : 0
-  const fiber = Effect.runFork(
-    randomUpdate(prices).pipe(
-      Effect.flatMap(encode),
-      Effect.tap((data) =>
-        Effect.sync(() =>
-          response.write(
-            Sse.encoder.write({
-              _tag: "Event",
-              event: "message",
-              id: String(++id),
-              data,
-            }),
-          ),
-        ),
-      ),
-      Effect.repeat(Schedule.spaced(150)),
-    ),
-  )
-  request.on("close", () => Effect.runFork(Fiber.interrupt(fiber)))
 }
 
 export const quotesServer = (): Plugin => ({
   name: "sigil-dashboard-quotes",
-  configureServer: (server) => {
-    server.middlewares.use(quotes)
-  },
-  configurePreviewServer: (server) => {
-    server.middlewares.use(quotes)
-  },
+  configureServer: serveQuotes,
+  configurePreviewServer: serveQuotes,
 })

@@ -289,6 +289,9 @@ importers:
 
   examples/dashboard:
     dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0)
       '@sigil/design':
         specifier: workspace:*
         version: link:../../packages/design

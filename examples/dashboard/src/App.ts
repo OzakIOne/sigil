@@ -10,8 +10,8 @@ import {
   valueMachine,
 } from "sigil/machine"
 import { onCleanup } from "sigil/signal"
-import { connection } from "./connection.ts"
-import { Market, type Quote, quotes } from "./Market.ts"
+import { feed as feedMachine, type FeedState } from "./feed.ts"
+import { Market, type Quote } from "./Market.ts"
 
 const cell = {
   textAlign: "left",
@@ -92,14 +92,23 @@ const styles = {
   results: css.class({ listStyle: "none", padding: 0 }),
 }
 
-/** One class per connection state, picked by a reactive `class` binding. */
+/** One class per badge, picked by a reactive `class` binding. */
 const badges = {
   Offline: css.class(badge, { backgroundColor: "edge" }),
   Connecting: css.class(badge, { backgroundColor: "info" }),
-  Retrying: css.class(badge, { backgroundColor: "error" }),
+  Reconnecting: css.class(badge, { backgroundColor: "error" }),
+  Closed: css.class(badge, { backgroundColor: "edge" }),
   Live: css.class(badge, { backgroundColor: "ok" }),
   Paused: css.class(badge, { backgroundColor: "warn" }),
 }
+
+/** The badge of a feed state: Live is its connection's status until it is open. */
+const badgeOf = (state: FeedState): keyof typeof badges =>
+  state._tag !== "Live"
+    ? state._tag
+    : state.link === "Open"
+      ? "Live"
+      : state.link
 
 /** Two text bindings per row; the row itself is built once. */
 const QuoteRow = (quote: Projected<Quote>) =>
@@ -132,23 +141,17 @@ const counter = valueMachine({
 
 const Feed = component(() =>
   Effect.gen(function* () {
-    const feed = yield* useMachine(connection)
-    const prices = yield* useMachine(quotes)
+    const feed = yield* useMachine(feedMachine)
     const writes = yield* useMachine(counter)
-    const status = () => feed.state()._tag
-    const ticks = prices.select((s) => s.ticks)
+    const status = feed.select(badgeOf)
+    const ticks = feed.select((s) => s.ticks)
     const written = writes.value
     return h.section(
       { class: styles.card },
       h.header(
         { class: styles.cardHeader },
         h.h2({ class: styles.cardTitle }, "Feed"),
-        h.span({ class: () => badges[status()] }, () => {
-          const state = feed.state()
-          return "attempt" in state
-            ? `${state._tag} (attempt ${state.attempt})`
-            : state._tag
-        }),
+        h.span({ class: () => badges[status()] }, status),
       ),
       h.div(
         { class: styles.actions },
@@ -217,7 +220,7 @@ const Feed = component(() =>
           ),
         ),
         h.tbody(
-          For({ each: prices.project((s) => s.quotes), children: QuoteRow }),
+          For({ each: feed.project((s) => s.quotes), children: QuoteRow }),
         ),
       ),
       h.p(
