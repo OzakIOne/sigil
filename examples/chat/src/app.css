@@ -1,0 +1,412 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0e14;
+  --surface: #151a23;
+  --surface-2: #1c2330;
+  --border: #2a3342;
+  --text: #e6e9ef;
+  --muted: #8b95a7;
+  --accent: #4f88ff;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    15px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  padding: 16px 12px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar a {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar a:hover,
+.sidebar .threads a[aria-current] {
+  background: var(--surface-2);
+}
+
+.sidebar .new-chat {
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.sidebar .threads {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sidebar .writing::after {
+  content: " ●";
+  color: var(--accent);
+}
+
+.main {
+  min-width: 0;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  max-width: 760px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px 20px 0;
+}
+
+.thread-head h1 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: #f87168;
+}
+
+.messages,
+.outbox {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.messages {
+  margin-top: 20px;
+}
+
+.outbox:not(:empty) {
+  margin: 16px 0 0;
+}
+
+.message {
+  max-width: 100%;
+}
+
+.message.user {
+  align-self: flex-end;
+  max-width: 80%;
+  padding: 8px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.message.user p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Sent, and not yet in the server's render. */
+.message.pending {
+  opacity: 0.6;
+}
+
+.reasoning {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.reasoning summary {
+  cursor: pointer;
+}
+
+.message-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.message-foot button {
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Only the last message in the thread can be written again. */
+.messages > li:not(:last-child) form.again {
+  display: none;
+}
+
+/* The router marks a form while its submission is in flight. */
+form[aria-busy] button {
+  opacity: 0.5;
+}
+
+.typing::before {
+  content: "▍";
+  color: var(--muted);
+  animation: blink 1s steps(2) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md + .md {
+  margin-top: 12px;
+}
+
+.md pre {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-x: auto;
+  font-size: 13px;
+}
+
+/* Code blocks are server-rendered with a Copy button the server places in
+   each (components/copy-code.tsx) — the wrapper anchors it over the pre. */
+.md .code-block {
+  position: relative;
+  margin: 0 0 12px;
+}
+
+.md .code-block pre {
+  margin: 0;
+}
+
+.md .copy-code {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-family: inherit;
+  color: var(--text-dim, #889);
+  background: var(--surface-1, transparent);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+}
+
+.md .code-block:hover .copy-code,
+.md .copy-code:focus-visible {
+  opacity: 1;
+}
+
+.md code {
+  background: var(--surface-2);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 13px;
+}
+
+.md pre code {
+  background: none;
+  padding: 0;
+}
+
+/* Syntax highlighting palette — the only client-side half of the
+   highlighter. The tokens are produced by highlight.js on the server;
+   these classes are all that ships. */
+.md .hljs-keyword,
+.md .hljs-literal {
+  color: #c792ea;
+}
+
+.md .hljs-string,
+.md .hljs-regexp {
+  color: #a5d6a7;
+}
+
+.md .hljs-title,
+.md .hljs-title.function_ {
+  color: #82aaff;
+}
+
+.md .hljs-number {
+  color: #f78c6c;
+}
+
+.md .hljs-comment {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.md .hljs-attr,
+.md .hljs-property {
+  color: #ffcb6b;
+}
+
+.md .hljs-name,
+.md .hljs-tag {
+  color: #f07178;
+}
+
+.md .hljs-built_in,
+.md .hljs-variable.language_ {
+  color: #89ddff;
+}
+
+.md a {
+  color: var(--accent);
+}
+
+.composer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 12px 0 20px;
+  background: linear-gradient(transparent, var(--bg) 24px);
+}
+
+.composer form {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  resize: none;
+}
+
+.composer textarea:focus {
+  outline: none;
+}
+
+.composer form:focus-within {
+  border-color: var(--accent);
+}
+
+.composer button {
+  align-self: flex-end;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.composer button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.composer .error {
+  margin: 12px 0 0;
+}
+
+.app-error {
+  margin: 24px;
+}
+
+/* The thread's title is a field; it looks like a heading until you use it. */
+.thread-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.thread-title h1 {
+  flex: 1;
+  min-width: 0;
+}
+
+.thread-title input {
+  width: 100%;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+
+.thread-title input:hover,
+.thread-title input:focus {
+  border-color: var(--border);
+  outline: none;
+}
+
+.thread-title button {
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* Where the connection is, while it is not open. */
+.sidebar .link {
+  margin: 8px 0;
+  font-size: 13px;
+  color: #b08800;
+}

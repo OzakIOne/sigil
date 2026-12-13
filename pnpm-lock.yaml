@@ -287,6 +287,44 @@ importers:
         specifier: 5.33.5
         version: 5.33.5
 
+  examples/board:
+    dependencies:
+      '@effect/platform-browser':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      sigil:
+        specifier: workspace:*
+        version: link:../../packages/sigil
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0)
+      '@sigil/vite':
+        specifier: workspace:*
+        version: link:../../packages/vite
+
+  examples/chat:
+    dependencies:
+      '@effect/platform-browser':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      sigil:
+        specifier: workspace:*
+        version: link:../../packages/sigil
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0)
+      '@sigil/vite':
+        specifier: workspace:*
+        version: link:../../packages/vite
+
   examples/dashboard:
     dependencies:
       '@effect/platform-browser':
