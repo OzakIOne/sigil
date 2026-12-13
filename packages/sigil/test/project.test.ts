@@ -161,4 +161,44 @@ describe("project", () => {
     expect(selected).toEqual([1, 2])
     expect(keyed).toBe(0)
   })
+
+  it("renaming one row of a long list reconciles it in place: no Map, no new keys", () => {
+    const rows = Array.from({ length: 1000 }, (_, id) => ({
+      id,
+      label: `${id}`,
+    }))
+    const p = project(rows)
+    const label = runs(() => p.value()[500]!.label)
+    const length = runs(() => p.value().length)
+    const RealMap = globalThis.Map
+    let maps = 0
+    globalThis.Map = class extends RealMap<unknown, unknown> {
+      constructor(entries?: Iterable<readonly [unknown, unknown]>) {
+        super(entries)
+        maps++
+      }
+    } as MapConstructor
+    try {
+      p.show(
+        rows.map((row) =>
+          row.id === 500 ? { ...row, label: "renamed" } : row,
+        ),
+      )
+    } finally {
+      globalThis.Map = RealMap
+    }
+    expect(maps).toBe(0)
+    expect(label).toEqual(["500", "renamed"])
+    expect(length).toEqual([1000])
+  })
+
+  it("in place, an item that changes kind under the same key reshapes", () => {
+    const p = project<ReadonlyArray<unknown>>([{ t: "a" }, "b"])
+    const first = runs(() => JSON.stringify(p.value()[0]))
+    const all = runs(() => JSON.stringify([...p.value()]))
+    p.show(["a", "b"])
+    p.show([{ t: "x" }, "c"])
+    expect(first).toEqual(['{"t":"a"}', '"a"', '{"t":"x"}'])
+    expect(all).toEqual(['[{"t":"a"},"b"]', '["a","b"]', '[{"t":"x"},"c"]'])
+  })
 })

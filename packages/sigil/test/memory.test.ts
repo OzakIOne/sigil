@@ -6,6 +6,7 @@ import { Effect } from "effect"
 import { describe, expect } from "vitest"
 import { h } from "sigil/dom"
 import { renderTreeUnsafe } from "sigil/tree"
+import { project } from "../src/machine/project.ts"
 import { owner, signal, watch } from "../src/signal/core.ts"
 
 /**
@@ -59,6 +60,23 @@ describe("memory per item", () => {
     // 1,117 bytes in Node (8-byte pointers). Edge arrays grown by `push`
     // reserve 17 slots each, and a watcher wrapped in closures: 1,559 bytes.
     expect(per).toBeLessThan(1250)
+  })
+
+  it("a projected row read by a binding: one signal node per property read", () => {
+    const per = bytesPer(10_000, (count) => {
+      const rows = Array.from({ length: count }, (_, id) => ({
+        id,
+        label: "row",
+      }))
+      const p = project(rows)
+      owner(() => {
+        for (const row of p.value()) watch(() => row.label)
+      })
+      return p
+    })
+    // The row, its node, Proxy and label cell, the watcher and its edges: 773
+    // bytes in Node. A cell made with `signal()` adds four closures: 1,080.
+    expect(per).toBeLessThan(880)
   })
 
   it.live(

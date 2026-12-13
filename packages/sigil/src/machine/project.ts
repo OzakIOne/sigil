@@ -1,4 +1,4 @@
-import { batch, isTracking, type Signal, signal } from "../signal/core.ts"
+import { batch, isTracking, SignalNode } from "../signal/core.ts"
 
 /**
  * A projection: a read-only reactive view of a value that only `show`
@@ -11,7 +11,7 @@ import { batch, isTracking, type Signal, signal } from "../signal/core.ts"
  * throws: machines are the only writers.
  *
  * Memory: a node costs one object and one Proxy (the handler is shared); its
- * per-property signals, children and shape signal are made when first needed,
+ * per-property signals (one `SignalNode` each, no accessor closures), children and shape signal are made when first needed,
  * and a read that subscribes nothing (a `For` key, a value read once while a
  * view is built) makes none.
  */
@@ -55,12 +55,12 @@ class Node {
   readonly array: boolean
   readonly key: KeyOf
   /** Keys, length and order: what iteration, `length` and `in` read. */
-  shape: Signal<number> | undefined = undefined
+  shape: SignalNode<number> | undefined = undefined
   /**
    * A signal per property (objects) or index (arrays) a computation read: a
    * leaf's value, or a child's projection.
    */
-  props: Map<PropertyKey, Signal<unknown>> | undefined = undefined
+  props: Map<PropertyKey, SignalNode<unknown>> | undefined = undefined
   /** Children by property (objects) or by key (arrays). */
   children: Map<unknown, Node> | undefined = undefined
   /** For arrays: the key of each index; objects have none. */
@@ -86,7 +86,7 @@ const nodeOf = (target: object): Node =>
 
 const trackShape = (node: Node) => {
   if (!isTracking()) return
-  ;(node.shape ??= signal(0))()
+  ;(node.shape ??= new SignalNode(0)).read()
 }
 
 const childAt = (node: Node, prop: PropertyKey): Node | undefined =>
@@ -156,10 +156,10 @@ const handler: ProxyHandler<object> = {
     const props = (node.props ??= new Map())
     let cell = props.get(prop)
     if (cell === undefined) {
-      cell = signal<unknown>(valueAt(node, prop))
+      cell = new SignalNode<unknown>(valueAt(node, prop))
       props.set(prop, cell)
     }
-    return cell()
+    return cell.read()
   },
   has: (target, prop) => {
     const node = nodeOf(target)
@@ -185,6 +185,46 @@ const handler: ProxyHandler<object> = {
   defineProperty: refuse,
 }
 
+/** Whether `list` has the keys `node` shows, in the same order. */
+const sameKeys = (node: Node, list: ReadonlyArray<unknown>): boolean => {
+  if (list.length !== node.keys.length) return false
+  for (let i = 0; i < list.length; i++)
+    if (!Object.is(node.key(list[i], i), node.keys[i])) return false
+  return true
+}
+
+/**
+ * The fast path of an array whose keys did not move (a row renamed, every
+ * tenth row updated): each item is reconciled into its own child, and the
+ * keys and children Map are kept, not rebuilt. Returns whether it reshaped.
+ */
+const reconcileInPlace = (
+  node: Node,
+  list: ReadonlyArray<unknown>,
+  before: ReadonlyArray<unknown>,
+): boolean => {
+  let reshaped = false
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]
+    const key = node.keys[i]
+    const old = node.children?.get(key)
+    if (isTree(item)) {
+      if (old !== undefined && old.array === Array.isArray(item))
+        reconcile(old, item)
+      else {
+        ;(node.children ??= new Map()).set(key, new Node(item, node.key))
+        reshaped = true
+      }
+    } else if (old !== undefined) {
+      node.children!.delete(key)
+      reshaped = true
+    } else if (!Object.is(item, before[i])) reshaped = true
+  }
+  if (node.props !== undefined)
+    for (const [index, cell] of node.props) cell.write(valueAt(node, index))
+  return reshaped
+}
+
 /** Makes `node` show `next`, writing only the signals of what changed. */
 const reconcile = (node: Node, next: object, first = false): void => {
   // The same value as before (a transition kept this part): nothing below it changed.
@@ -192,7 +232,13 @@ const reconcile = (node: Node, next: object, first = false): void => {
   const previous = node.raw
   node.raw = next
   let reshaped = false
-  if (node.array) {
+  if (node.array && !first && sameKeys(node, next as ReadonlyArray<unknown>)) {
+    reshaped = reconcileInPlace(
+      node,
+      next as ReadonlyArray<unknown>,
+      previous as ReadonlyArray<unknown>,
+    )
+  } else if (node.array) {
     const list = next as ReadonlyArray<unknown>
     const keys = list.map((item, i) => node.key(item, i))
     let children: Map<unknown, Node> | undefined
@@ -217,7 +263,7 @@ const reconcile = (node: Node, next: object, first = false): void => {
     node.keys = keys
     node.children = children
     if (node.props !== undefined)
-      for (const [index, cell] of node.props) cell.set(valueAt(node, index))
+      for (const [index, cell] of node.props) cell.write(valueAt(node, index))
   } else {
     const record = next as Record<PropertyKey, unknown>
     const before = previous as Record<PropertyKey, unknown>
@@ -240,14 +286,14 @@ const reconcile = (node: Node, next: object, first = false): void => {
         ;(children ??= new Map()).set(prop, child)
         shown = child.proxy
       }
-      node.props?.get(prop)?.set(shown)
+      node.props?.get(prop)?.write(shown)
     }
     if (node.props !== undefined)
       for (const [prop, cell] of node.props)
-        if (!has(record, prop)) cell.set(undefined)
+        if (!has(record, prop)) cell.write(undefined)
     node.children = children
   }
-  if (reshaped && !first) node.shape?.update((n) => n + 1)
+  if (reshaped && !first) node.shape?.write(node.shape.value + 1)
 }
 
 export interface Projection<A> {
@@ -264,19 +310,21 @@ export const project = <A>(
   key: KeyOf = defaultKey,
 ): Projection<A> => {
   let root = isTree(initial) ? new Node(initial, key) : undefined
-  const cell = signal<unknown>(root === undefined ? initial : root.proxy)
+  const cell = new SignalNode<unknown>(
+    root === undefined ? initial : root.proxy,
+  )
   return {
-    value: () => cell() as Projected<A>,
+    value: () => cell.read() as Projected<A>,
     show: (next) =>
       batch(() => {
         if (!isTree(next)) {
           root = undefined
-          cell.set(next)
+          cell.write(next)
         } else if (root !== undefined && root.array === Array.isArray(next))
           reconcile(root, next)
         else {
           root = new Node(next, key)
-          cell.set(root.proxy)
+          cell.write(root.proxy)
         }
       }),
   }
