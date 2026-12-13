@@ -417,8 +417,10 @@ it.live(
 /** Server pieces: a loader that waits until interrupted, run by `renderPage` and `singleFlight`. */
 const serverLog: Array<string> = []
 const serverRoot = Route.root()
+const waitingKey = Route.keys<{ readonly waiting: void }>()
 const waitingRoute = Route.make(serverRoot, {
   path: "waiting",
+  reactivityKeys: () => [waitingKey("waiting")],
   loader: () =>
     Effect.never.pipe(
       Effect.onInterrupt(() =>
@@ -458,7 +460,10 @@ const serverRoutes = Layer.mergeAll(
                 Effect.sync(() => serverLog.push("write interrupted")),
               ),
             )
-          : Effect.void,
+          : // Invalidates the page's loader, which then runs for the answer.
+            Effect.flatMap(Reactivity.Reactivity, (reactivity) =>
+              reactivity.invalidate([waitingKey("waiting")]),
+            ),
         { root: serverRoot, pages: serverPages, href: "/waiting" },
       )
       return yield* HttpServerResponse.json(result.state)

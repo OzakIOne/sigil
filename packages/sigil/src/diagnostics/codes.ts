@@ -96,7 +96,23 @@ export const SIGIL_HYDRATION_MISMATCH: Diagnostic = {
   kind: "warning",
   shows: "[SIGIL_HYDRATION_MISMATCH]",
   what: "The browser built another view than the server drew; the differing nodes were drawn again.",
-  fix: "Render both from the same state: give routes a `schema` and pass `Router.readState()`.",
+  fix: "Render both from the same state: start the browser with `start(container)`, which hydrates `RouterView()` once the router took the server's state, and give routes a `schema`.",
+}
+
+export const SIGIL_DATA_NOT_SENT: Diagnostic = {
+  code: "SIGIL_DATA_NOT_SENT",
+  kind: "warning",
+  shows: "[SIGIL_DATA_NOT_SENT]",
+  what: "A route's loader ran on the server, but the route has no `schema`, so its data was not put in the page: the browser runs the loader again.",
+  fix: "Give the route a `schema` for its data (`schema: Schema.Array(Note)`).",
+}
+
+export const SIGIL_NO_APP_MARKER: Diagnostic = {
+  code: "SIGIL_NO_APP_MARKER",
+  kind: "run",
+  shows: "[SIGIL_NO_APP_MARKER]",
+  what: "The template given to `renderDocument` has no `<!--app-->` marker, so the page has nowhere to go.",
+  fix: 'Put `<!--app-->` inside the app\'s container in `index.html`: `<div id="app"><!--app--></div>`.',
 }
 
 export const SIGIL_LOADER_WATERFALL: Diagnostic = {

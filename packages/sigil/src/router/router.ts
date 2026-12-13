@@ -376,16 +376,31 @@ export type RouterState = typeof RouterState.Type
 /** The id of the script element that carries a server render's state. */
 export const stateId = "sigil-state"
 
+/**
+ * Set by a server render (`renderPage`, `singleFlight`): a navigation waits
+ * for its loaders and commits once, with no pending UI (`pendingMs`,
+ * `pendingMinMs`): nobody sees the page until it is done.
+ */
+export const ServerRender = Context.Reference<boolean>(
+  "sigil/router/ServerRender",
+  { defaultValue: () => false },
+)
+
 const decodeState = Schema.decodeUnknownOption(
   Schema.fromJsonString(RouterState),
 )
 
-/** The state a server render embedded in `document`, if any and valid. */
-const readState = (
-  document: Pick<Document, "getElementById"> = globalThis.document,
-): RouterState | undefined => {
-  const text = document.getElementById(stateId)?.textContent
-  return text == null ? undefined : Option.getOrUndefined(decodeState(text))
+/**
+ * The state a server render embedded in the page (`stateScript`), if any and
+ * valid, once: the first router of the page takes it, so a router made later
+ * (a server render in the same process, a test) does not start from old data.
+ */
+export const readState = (): RouterState | undefined => {
+  if (typeof document === "undefined") return undefined
+  const script = document.getElementById(stateId)
+  if (script === null || script.hasAttribute("data-taken")) return undefined
+  script.setAttribute("data-taken", "")
+  return Option.getOrUndefined(decodeState(script.textContent ?? ""))
 }
 
 export interface RouterOptions<Pages> {
@@ -394,8 +409,6 @@ export interface RouterOptions<Pages> {
   readonly pages: Pages
   readonly context?: Record<string, unknown>
   readonly defaults?: Partial<Defaults>
-  /** Loader results from the server render: those matches do not load again. */
-  readonly state?: RouterState
 }
 
 /** The services the pages and their routes' loaders need. */
@@ -453,6 +466,8 @@ interface Watched {
  * missing one is a type error where the app is assembled, a `History`, and
  * the `Reactivity` that loaders' keys are invalidated through.
  * Its fibers belong to the Scope: closing it interrupts and awaits them.
+ * In a page a server rendered, it starts from the loader results the server
+ * put in it (`stateScript`): those matches do not load again.
  */
 const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
   options: RouterOptions<Pages>,
@@ -473,6 +488,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     checkPages(options.root, pages)
     type R = never
     const config: Defaults = { ...defaults, ...options.defaults }
+    const serverRender = yield* ServerRender
     const scope = yield* Scope.Scope
     const runtime = yield* makeRuntime
     const runNavigation = yield* FiberHandle.makeRuntime<R, unknown, void>()
@@ -1013,21 +1029,29 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       const outcomes =
         contexts._tag === "Failed"
           ? next.map((): Outcome => ({ _tag: "Failed", cause: contexts.cause }))
-          : yield* Effect.gen(function* () {
-              const loading = yield* Effect.forkChild(loadAll)
-              const early = yield* Fiber.join(loading).pipe(
-                Effect.timeoutOption(optionOf(resolved.route, "pendingMs")),
-              )
-              if (Option.isSome(early)) return early.value
-              // Too slow: show the new branch with its pending components, then finish.
-              commit(loc, next, contexts.contexts, undefined, resolved.notFound)
-              const shownAt = yield* Clock.currentTimeMillis
-              const outcomes = yield* Fiber.join(loading)
-              const elapsed = (yield* Clock.currentTimeMillis) - shownAt
-              const minimum = optionOf(resolved.route, "pendingMinMs")
-              if (elapsed < minimum) yield* Effect.sleep(minimum - elapsed)
-              return outcomes
-            })
+          : serverRender
+            ? yield* loadAll
+            : yield* Effect.gen(function* () {
+                const loading = yield* Effect.forkChild(loadAll)
+                const early = yield* Fiber.join(loading).pipe(
+                  Effect.timeoutOption(optionOf(resolved.route, "pendingMs")),
+                )
+                if (Option.isSome(early)) return early.value
+                // Too slow: show the new branch with its pending components, then finish.
+                commit(
+                  loc,
+                  next,
+                  contexts.contexts,
+                  undefined,
+                  resolved.notFound,
+                )
+                const shownAt = yield* Clock.currentTimeMillis
+                const outcomes = yield* Fiber.join(loading)
+                const elapsed = (yield* Clock.currentTimeMillis) - shownAt
+                const minimum = optionOf(resolved.route, "pendingMinMs")
+                if (elapsed < minimum) yield* Effect.sleep(minimum - elapsed)
+                return outcomes
+              })
 
       commit(
         loc,
@@ -1203,8 +1227,10 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
           })
       }
     })
-    if (options.state !== undefined) {
-      yield* seed(options.state)
+    // The loader results of a server render: those matches do not load again.
+    const served = readState()
+    if (served !== undefined) {
+      yield* seed(served)
       skip.clear()
     }
 
@@ -1452,7 +1478,6 @@ export class Router extends Context.Service<Router, RouterShape>()(
   static readonly layer = <const Pages extends ReadonlyArray<Page<unknown>>>(
     options: RouterOptions<Pages>,
   ) => Layer.effect(Router, make(options))
-  static readonly readState = readState
   /**
    * Keeps the user on the page while the Scope is open (a component's, when
    * yielded in its body): before each navigation, links, `navigate`,

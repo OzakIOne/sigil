@@ -5,7 +5,7 @@ import { AsyncResult, Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { h } from "sigil/dom"
 import { Route, Router, RouterView } from "sigil/router"
-import { renderPage } from "sigil/server"
+import { renderPage, stateScript } from "sigil/server"
 import { Scene, text } from "sigil/test"
 
 const calls = { loader: 0, comments: 0, interrupted: 0 }
@@ -111,9 +111,13 @@ it.effect(
         },
       ])
       reset()
+      // The page the server sent carries its state: the router starts from it.
+      const holder = document.createElement("div")
+      holder.innerHTML = stateScript(page.state)
+      document.head.append(holder.firstElementChild!)
       const scene = yield* Scene.make(RouterView(), {
         url: "/posts/3",
-        layers: [Router.layer({ root, pages, state: page.state })],
+        layers: [Router.layer({ root, pages })],
       })
       yield* scene
         .expect(text(/^comments/))

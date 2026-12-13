@@ -10,16 +10,9 @@ import {
 } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
-import { hydrate, provideService, render } from "sigil/dom"
+import { start } from "sigil/dom"
 import { follow, origin, originHeader } from "sigil/live"
-import {
-  History,
-  Outlet,
-  Route,
-  Router,
-  RouterState,
-  RouterView,
-} from "sigil/router"
+import { History, Outlet, Route, Router, RouterState } from "sigil/router"
 import { Live, renderPage, singleFlight, stateScript } from "sigil/server"
 
 /** The router's default `reloadDelay`: invalidations within it reload a match once. */
@@ -287,21 +280,26 @@ const browser = Effect.fnUntraced(function* (
     ),
   ).pipe(Scope.provide(scope))
   const container = args.container ?? document.createElement("div")
+  // The page the server sent carries its state, as `renderDocument` writes it.
+  if (args.state !== undefined) {
+    const holder = document.createElement("div")
+    holder.innerHTML = stateScript(args.state)
+    const script = holder.firstElementChild!
+    document.body.append(script)
+    yield* Effect.addFinalizer(() => Effect.sync(() => script.remove()))
+  }
   const router = yield* Layer.build(
     Router.layer({
       ...options,
-      ...(args.state === undefined ? {} : { state: args.state }),
-      defaults: {
-        reloadDelay: args.reloadDelay ?? reloadDelay,
-      },
+      defaults: { reloadDelay: args.reloadDelay ?? reloadDelay },
     }),
   ).pipe(Effect.map(Context.get(Router)), Effect.provide(services))
-  yield* router.settled
   // A server-rendered container is adopted; an empty one is rendered.
-  yield* (args.state === undefined ? render : hydrate)(
-    provideService(RouterView(), Router, router),
-    container,
-  ).pipe(Effect.provide(services))
+  yield* start(container).pipe(
+    Effect.provideService(Router, router),
+    Effect.provide(services),
+  )
+  yield* router.settled
   const live = (lastEventId?: string) =>
     follow("/live", { reconnect: Schedule.spaced(20), lastEventId }).pipe(
       Effect.provideService(Router, router),
@@ -482,19 +480,11 @@ it.live(
         const { client } = clientOf(server)
         const container = document.createElement("div")
         container.innerHTML = rendered.html
-        const state = Router.readState({
-          getElementById: () => {
-            const holder = document.createElement("div")
-            holder.innerHTML = stateScript(rendered.state)
-            return holder.firstElementChild as HTMLElement
-          },
-        })
-        expect(state).toEqual(rendered.state)
         const heading = container.querySelector("h1")!
         const item = container.querySelector("ul")!.firstChild
         const page = yield* browser("/notes/1", {
           client,
-          state: state!,
+          state: rendered.state,
           container,
         })
         // The server's nodes are the page's nodes now.
