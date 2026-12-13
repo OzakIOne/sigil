@@ -8,7 +8,7 @@ import {
   Option,
   Tracer,
 } from "effect"
-import { type Accessor, signal } from "../signal/core.ts"
+import { type Accessor, SignalNode } from "../signal/core.ts"
 import type { Travel } from "./entry.ts"
 
 /**
@@ -85,11 +85,22 @@ export const EventLog = Context.Reference<EventLogShape>("sigil/log/EventLog", {
   defaultValue: () => disabled,
 })
 
-/** A log keeping the last `capacity` entries. */
+/**
+ * A log keeping the last `capacity` entries, in a ring: recording one is
+ * O(1), and `entries` builds the array only when it is read after a change.
+ */
 export const makeLog = (capacity = 1000): EventLogShape => {
   let seq = 0
-  let kept: ReadonlyArray<Entry> = []
-  const entries = signal(kept)
+  const ring: Array<Entry> = []
+  /** Where the oldest entry is, once the ring is full. */
+  let oldest = 0
+  /** Counts records, so readers of `entries` rerun once per change. */
+  const version = new SignalNode(0)
+  let shown: ReadonlyArray<Entry> | undefined = []
+  const entries = (): ReadonlyArray<Entry> => {
+    version.read()
+    return (shown ??= [...ring.slice(oldest), ...ring.slice(0, oldest)])
+  }
   const listeners = new Set<(entry: Entry) => void>()
   const travellers = new Set<(request: Travel) => void>()
   let paused = false
@@ -98,11 +109,13 @@ export const makeLog = (capacity = 1000): EventLogShape => {
     record: (fields) => {
       if (paused) return
       const entry: Entry = { ...fields, seq: ++seq }
-      kept =
-        kept.length >= capacity
-          ? [...kept.slice(kept.length - capacity + 1), entry]
-          : [...kept, entry]
-      entries.set(kept)
+      if (ring.length < capacity) ring.push(entry)
+      else {
+        ring[oldest] = entry
+        oldest = (oldest + 1) % capacity
+      }
+      shown = undefined
+      version.write(seq)
       for (const listener of listeners) listener(entry)
     },
     entries,

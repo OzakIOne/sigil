@@ -6,6 +6,9 @@ import { provideService, render } from "sigil/dom"
 import { EventLog } from "sigil/log"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
+import { makeLog } from "../src/log/log.ts"
+// test driver: a watcher reading the log, as a devtools view does
+import { owner, watch } from "../src/signal/core.ts"
 
 const LampState = State({ Off: {}, On: {} })
 const LampEvent = Event({ Switch: {} })
@@ -233,3 +236,27 @@ it.live("without EventLog.layer nothing is recorded and the app works", () =>
     expect(log.entries()).toEqual([])
   }).pipe(Effect.scoped, provide()),
 )
+
+it("recording is O(1): entries stay in order across the ring, and a reader reruns once per entry", () => {
+  const log = makeLog(50_000)
+  const entry = { at: 0, kind: "diagnostic", name: "n", detail: null } as const
+  const lengths: Array<number> = []
+  const dispose = owner((dispose) => {
+    watch(() => void lengths.push(log.entries().length))
+    return dispose
+  })
+  log.record(entry)
+  log.record(entry)
+  expect(lengths).toEqual([0, 1, 2])
+  // Records nobody reads build no array.
+  dispose()
+  const started = performance.now()
+  for (let i = 0; i < 200_000; i++) log.record(entry)
+  // A copy of the kept entries per record is 10^10 element copies here.
+  expect(performance.now() - started).toBeLessThan(2000)
+  const seqs = log.entries().map((e) => e.seq)
+  expect([seqs.length, seqs[0], seqs.at(-1)]).toEqual([
+    50_000, 150_003, 200_002,
+  ])
+  expect(seqs.every((seq, i) => i === 0 || seq === seqs[i - 1]! + 1)).toBe(true)
+})
