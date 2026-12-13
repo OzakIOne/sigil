@@ -1,9 +1,9 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event } from "effect-machine"
 import { expect } from "vitest"
 import { component, h, hydrate } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { useMachine, valueMachine } from "sigil/machine"
 import { renderToString, renderTree, textOf } from "sigil/tree"
 
 const Card = (title: string) =>
@@ -17,20 +17,18 @@ it.effect("one view renders to a string", () =>
   }),
 )
 
-const TitleState = State({ Shown: { text: Schema.String } })
 const TitleEvent = Event({ Rename: { text: Schema.String } })
-const titled = Machine.make({
-  state: TitleState,
+const titled = valueMachine({
+  value: Schema.String,
+  initial: "first",
   event: TitleEvent,
-  initial: TitleState.Shown({ text: "first" }),
-}).on(TitleState.Shown, TitleEvent.Rename, ({ event }) =>
-  TitleState.Shown({ text: event.text }),
-)
+  update: (_, event) => event.text,
+})
 
 it.effect("and stays reactive in an in-memory tree", () =>
   Effect.gen(function* () {
     const title = yield* useMachine(titled)
-    const root = yield* renderTree(h.h1(title.select((state) => state.text)))
+    const root = yield* renderTree(h.h1(title.select((state) => state.value)))
 
     title.send(TitleEvent.Rename({ text: "second" }))
 
@@ -38,15 +36,13 @@ it.effect("and stays reactive in an in-memory tree", () =>
   }).pipe(Effect.scoped),
 )
 
-const CounterState = State({ Counting: { count: Schema.Number } })
 const CounterEvent = Event({ Increment: {} })
-const counter = Machine.make({
-  state: CounterState,
+const counter = valueMachine({
+  value: Schema.Number,
+  initial: 0,
   event: CounterEvent,
-  initial: CounterState.Counting({ count: 0 }),
-}).on(CounterState.Counting, CounterEvent.Increment, ({ state }) =>
-  CounterState.Counting({ count: state.count + 1 }),
-)
+  update: (count) => count + 1,
+})
 
 it.effect("the browser adopts the server's HTML", () =>
   Effect.gen(function* () {
@@ -56,7 +52,7 @@ it.effect("the browser adopts the server's HTML", () =>
         return h.button(
           { onClick: () => handle.send(CounterEvent.Increment) },
           "Clicked ",
-          handle.select((state) => state.count),
+          handle.select((state) => state.value),
         )
       }),
     )

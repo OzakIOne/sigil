@@ -4,11 +4,12 @@ Short pages, one concept each. Every code block is copied from a test in [`snipp
 `pnpm test` runs and `pnpm check` compares with the page, so the examples cannot drift from the code. Words
 follow the [glossary](../glossary.md).
 
-1. [State](01-state.md): machines hold app state; `select`, `project`, and the read-only inputs
+1. [State](01-state.md): machines hold app state; `valueMachine`, `taskMachine`, `select`, `project`, and the
+   read-only inputs
 2. [Effects](02-effects.md): component bodies as Effects, services, resource, work in a state's `.task`
 3. [Views](03-views.md): the `h` builder, typed children, component, Show, For
 4. [Hosts](04-hosts.md): one view, any host
-5. [Machines](05-machines.md): states, state effects, actors, handles, connect, bind
+5. [Machines](05-machines.md): hand-written statecharts, state work, actors, handles, connect, bind
 6. [Router](06-router.md): route tree, pages, params and search, beforeLoad, loader, Outlet
 7. [Adapters](07-adapters.md): JSX, React, effect/ui, terminal
 8. [Styling](08-styling.md): typed styles with yumcss, reactive classes, the same tokens in a terminal

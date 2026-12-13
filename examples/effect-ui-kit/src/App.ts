@@ -1,12 +1,12 @@
 import { css } from "@sigil/design"
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event } from "effect-machine"
 import { Dialog, Tabs } from "@sigil/kit"
 import { Island, MachineBinding } from "@sigil/effect-ui"
 import { Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { component, For, h as sigil } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { useMachine, valueMachine } from "sigil/machine"
 
 const sections = ["Profile", "Billing", "Danger"]
 const TabsMachine = MachineBinding.make(Tabs.machine, "tabs")
@@ -203,21 +203,15 @@ export const DeleteDialog = Html.component({
     ),
   )
 
-const TallyState = State({
-  Counting: {
-    items: Schema.Array(Schema.Struct({ id: Schema.Number, n: Schema.Number })),
-  },
-})
 const TallyEvent = Event({ Add: { n: Schema.Number } })
-const tally = Machine.make({
-  state: TallyState,
+
+/** The added items, in order. */
+const tally = valueMachine({
+  value: Schema.Array(Schema.Struct({ id: Schema.Number, n: Schema.Number })),
+  initial: [],
   event: TallyEvent,
-  initial: TallyState.Counting({ items: [] }),
-}).on(TallyState.Counting, TallyEvent.Add, ({ state, event }) =>
-  TallyState.Counting({
-    items: [...state.items, { id: state.items.length, n: event.n }],
-  }),
-)
+  update: (items, event) => [...items, { id: items.length, n: event.n }],
+})
 
 /**
  * A sigil island: a fine-grained list. Adding an item inserts one row; the total is one text node
@@ -231,9 +225,9 @@ const Tally = Island.make(
     component(() =>
       Effect.gen(function* () {
         const list = yield* useMachine(tally, { name: "tally" })
-        const items = list.project((s) => s.items)
+        const items = list.project((s) => s.value)
         const total = list.select((s) =>
-          s.items.reduce((sum, item) => sum + item.n, 0),
+          s.value.reduce((sum, item) => sum + item.n, 0),
         )
         return sigil.div(
           { class: styles.island },

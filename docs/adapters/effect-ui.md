@@ -83,16 +83,16 @@ const Tally = Island.make(
 h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 ```
 
-- **Body**: `renderUnsafe(component(() => render(current, emit))({}), node, services)`. The view is built
-  under a fresh sigil owner, with the component's Effect services, so `fork`/`resource` inside the island
-  can use them. It must run inside `component`: building it before `renderUnsafe` leaves `onCleanup` without
-  an owner. The first test caught this.
-- **Props in**: the mount's `changes` Stream goes to `signal.set`. effect/ui compares args with the Schema
-  equivalence, so only a real change reaches sigil, and only the regions that read `args()` update. The
-  `<button>` node stays the same (tested).
+- **Body**: `render(component(() => …)(), node)` from `sigil/dom`, run in the mount's Scope. The view is
+  built under a fresh sigil owner, with the component's Effect services, so `Effect.forkScoped` or `resource`
+  inside the island can use them. It must run inside `component`: building the view outside it leaves
+  `onCleanup` without an owner. The first test caught this.
+- **Props in**: the mount's `changes` Stream is read with `fromStream(changes, initial)`, an inbound value, not
+  app state. effect/ui compares args with the Schema equivalence, so only a real change reaches sigil, and only
+  the regions that read `args()` update. The `<button>` node stays the same (tested).
 - **Events out**: `emit` goes to `Queue.offerUnsafe`, then the Stream, `Mount.map`, a message.
-- **Dispose**: the mount Scope closes when the element leaves the view. A finalizer disposes the owner and
-  removes the nodes (tested with `onCleanup`).
+- **Dispose**: the mount Scope closes when the element leaves the view, which closes `render`'s Scope: the
+  owner is disposed and the nodes removed (tested with `onCleanup`).
 
 ## 3. Mismatches between state machines + callbacks and TEA messages
 

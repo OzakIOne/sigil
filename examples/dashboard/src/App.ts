@@ -2,7 +2,7 @@ import { css } from "@sigil/design"
 import { Effect, Schema } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { component, For, h, Show } from "sigil/dom"
-import { type Projected, useMachine } from "sigil/machine"
+import { type Projected, useMachine, valueMachine } from "sigil/machine"
 import { onCleanup } from "sigil/signal"
 import { ConnectionEvent, connection } from "./connection.ts"
 import { Market, type Quote, quotes } from "./Market.ts"
@@ -115,17 +115,15 @@ const QuoteRow = (quote: Projected<Quote>) =>
     ),
   )
 
-const CountState = State({ Counted: { n: Schema.Number } })
 const CountEvent = Event({ Add: { n: Schema.Number } })
 
 /** A number that only goes up, for the page's own measurements. */
-const counter = Machine.make({
-  state: CountState,
+const counter = valueMachine({
+  value: Schema.Number,
+  initial: 0,
   event: CountEvent,
-  initial: CountState.Counted({ n: 0 }),
-}).on(CountState.Counted, CountEvent.Add, ({ state, event }) =>
-  CountState.Counted({ n: state.n + event.n }),
-)
+  update: (n, event) => n + event.n,
+})
 
 const Feed = component(() =>
   Effect.gen(function* () {
@@ -134,7 +132,7 @@ const Feed = component(() =>
     const writes = yield* useMachine(counter, { name: "writes" })
     const status = () => feed.state()._tag
     const ticks = prices.select((s) => s.ticks)
-    const written = writes.select((s) => s.n)
+    const written = writes.select((s) => s.value)
     return h.section(
       { class: styles.card },
       h.header(

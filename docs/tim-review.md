@@ -1,5 +1,7 @@
 # sigil through an Effect maintainer's eyes
 
+> A dated review: it describes the code as of 2026-12-11 (signals were still an app API then). The current design is in [design.md](design.md).
+
 Result first. The signal graph, the synchronous Effect bodies and `View<Tag, R>` are right, and I would keep
 them. Where Effect stops at the edge of sigil's own machinery, it leaks. Findings 1 to 5 and the Tabs bug are
 now fixed (see [Fixed](#fixed)); the sections below describe the code as it was reviewed. The biggest problems:

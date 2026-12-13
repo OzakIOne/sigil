@@ -392,7 +392,11 @@ const facts = {
     },
   },
   devtools: {
-    sigil: { measured: false, value: "none" },
+    sigil: {
+      measured: false,
+      value:
+        "sigil/devtools: event log with trace ids (navigations, loaders, transitions, diagnostics) served over MCP; no in-page inspector; coded runtime reports with a fix",
+    },
     "effect-ui": {
       measured: false,
       value:
@@ -413,7 +417,7 @@ const facts = {
     sigil: {
       measured: false,
       value:
-        "signals, simulate() for machines and router with History.memory run without a DOM host (tree host); loaders are Effects, so TestClock works",
+        "useMachine + select run without a DOM, simulate() for transitions, router with History.layerMemory and the tree host run without a DOM; loaders and tasks are Effects, so TestClock works",
     },
     "effect-ui": {
       measured: false,

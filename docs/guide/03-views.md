@@ -4,7 +4,7 @@ The default syntax is the `h` builder: one typed function per HTML element. A fu
 child is reactive and updates one attribute or one text node.
 
 ```ts snippets/views.test.ts
-    const count = handle.select((state) => state.count)
+    const count = handle.select((state) => state.value)
     return h.button(
       {
         class: () => (count() > 2 ? "hot" : "cold"),
@@ -16,7 +16,7 @@ child is reactive and updates one attribute or one text node.
     )
 ```
 
-`count` is an accessor of the machine's state (see [State](01-state.md)). Write `count` or
+`count` is an accessor of a value machine's state (see [State](01-state.md)). Write `count` or
 `() => count() * 2`. `count()` reads once.
 
 ## Typed children
@@ -38,9 +38,10 @@ A **component** runs when its view is built, under the owner that inserts it, wi
 the tag of what it returns, so `Item` fits in a `ul`. A component without props is called with no argument:
 `Outlet()`.
 
-A view's type is `View<Tag, E, R>`, in `Effect<A, E, R>` order: `E` is the typed errors its components can fail with, `R` the Effect services they need. A component whose body is an
-Effect (see [Effects](02-effects.md)) adds the services it yields; `h` and `For` collect those of their
-children, and `render` requires them all. JSX has one element type, so JSX children must need no service:
+A view's type is `View<Tag, E, R>`, in `Effect<A, E, R>` order: `E` is the typed errors its components can
+fail with, `R` the Effect services they need. A component whose body is an Effect (see
+[Effects](02-effects.md)) adds the services it yields and its errors; `h`, `For` and `Show` collect those of
+their children, and `render` requires the services and takes only `E = never`. JSX has one element type, so JSX children must need no service:
 build a component that needs one with `h`, or give it the service as a prop.
 
 ## Show and For
@@ -59,5 +60,5 @@ build a component that needs one with `h`, or give it the service as a prop.
     }),
 ```
 
-`todos` is a projection of a machine's list (`list.project((state) => state.todos)`). `For` keeps each row's nodes and owner while its key stays in the list, and moves only the rows that changed
-position.
+`todos` is a projection of a value machine's list (`list.project((state) => state.value)`). `For` keeps each
+row's nodes and owner while its key stays in the list, and moves only the rows that changed position.

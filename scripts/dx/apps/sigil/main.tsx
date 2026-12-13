@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect"
+import { Reactivity } from "effect/reactivity"
 import { render } from "sigil/dom"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 import { NotePage } from "./NotePage.tsx"
@@ -24,7 +25,7 @@ const App = Layer.effectDiscard(
       ],
     }),
   ),
-  Layer.provide(History.layerBrowser),
+  Layer.provide([History.layerBrowser, Reactivity.layer]),
 )
 
 Layer.launch(App).pipe(Effect.runFork)

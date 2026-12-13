@@ -7,7 +7,12 @@
 import { Effect, Schema, Scope } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { component, For, h, render, type View } from "sigil/dom"
-import { type MachineHandle, useMachine } from "sigil/machine"
+import {
+  type MachineHandle,
+  useMachine,
+  valueMachine,
+  type ValueState,
+} from "sigil/machine"
 
 export const runs: Record<string, number> = {}
 const tick = (name: string) => {
@@ -16,16 +21,14 @@ const tick = (name: string) => {
 
 const items = Array.from({ length: 1000 }, (_, i) => `item ${i}`)
 
-const CounterState = State({ Counting: { count: Schema.Number } })
 const CounterEvent = Event({ Increment: {} })
-type Counter = MachineHandle<typeof CounterState.Type, typeof CounterEvent.Type>
-const counter = Machine.make({
-  state: CounterState,
+const counter = valueMachine({
+  value: Schema.Number,
+  initial: 0,
   event: CounterEvent,
-  initial: CounterState.Counting({ count: 0 }),
-}).on(CounterState.Counting, CounterEvent.Increment, ({ state }) =>
-  CounterState.Counting({ count: state.count + 1 }),
-)
+  update: (count) => count + 1,
+})
+type Counter = MachineHandle<ValueState<number>, typeof CounterEvent.Type>
 
 /** A list of labels; `Rename` changes one. */
 const LabelsState = State({ Shown: { labels: Schema.Array(Schema.String) } })
@@ -50,7 +53,7 @@ const StaticList = component((list: ReadonlyArray<string>) => {
 })
 
 const CounterView = (handle: Counter) => {
-  const count = handle.select((s) => s.count)
+  const count = handle.select((s) => s.value)
   return h.div(
     h.span({ id: "count" }, () => (tick("count text"), String(count()))),
     h.button(

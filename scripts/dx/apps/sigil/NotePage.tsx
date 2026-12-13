@@ -1,13 +1,23 @@
 import { Dialog } from "@sigil/kit"
 import { Effect } from "effect"
 import type { Route } from "sigil/router"
-import { useMachine } from "sigil/machine"
-import { signal } from "sigil/signal"
+import { Event } from "effect-machine"
+import { Schema } from "effect"
+import { useMachine, valueMachine } from "sigil/machine"
 import type { noteRoute } from "./routes.tsx"
+
+const Clicks = Event({ Click: {} })
+const clicks = valueMachine({
+  value: Schema.Number,
+  initial: 0,
+  event: Clicks,
+  update: (count) => count + 1,
+})
 
 export const NotePage = (note: Route.MatchHandle<typeof noteRoute>) =>
   Effect.gen(function* () {
-    const count = signal(0)
+    const counter = yield* useMachine(clicks)
+    const count = counter.select((s) => s.value)
     const setup = Dialog.setup({ modal: true })
     const dialog = Dialog.connect(
       yield* useMachine(Dialog.machine, setup),
@@ -16,7 +26,7 @@ export const NotePage = (note: Route.MatchHandle<typeof noteRoute>) =>
     return (
       <section>
         <h1 id="title">{() => note.data().title}</h1>
-        <button id="inc" onClick={() => count.update((n) => n + 1)}>
+        <button id="inc" onClick={() => counter.send(Clicks.Click)}>
           clicked {count}
         </button>
         <p id="marker">version 1</p>

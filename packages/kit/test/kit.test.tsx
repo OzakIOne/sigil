@@ -1,10 +1,10 @@
 import { it } from "@effect/vitest"
 import { Effect, Exit, Schema, Scope } from "effect"
-import { Event, Machine, simulate, State } from "effect-machine"
+import { Event, simulate } from "effect-machine"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { component, render, type ServiceFreeChild } from "sigil/dom"
-import { Elements, makeElements, useMachine } from "sigil/machine"
+import { Elements, makeElements, useMachine, valueMachine } from "sigil/machine"
 import { watch } from "sigil/signal"
 
 const disposers: Array<() => void> = []
@@ -113,15 +113,13 @@ it.live(
 )
 
 /** The owner of a controlled dialog: its `open` is this machine's state. */
-const ToggleState = State({ Shown: { open: Schema.Boolean } })
 const ToggleEvent = Event({ Set: { open: Schema.Boolean } })
-const toggle = Machine.make({
-  state: ToggleState,
+const toggle = valueMachine({
+  value: Schema.Boolean,
+  initial: false,
   event: ToggleEvent,
-  initial: ToggleState.Shown({ open: false }),
-}).on(ToggleState.Shown, ToggleEvent.Set, ({ event }) =>
-  ToggleState.Shown({ open: event.open }),
-)
+  update: (_, event) => event.open,
+})
 
 it.live("a controlled dialog follows its prop", () =>
   Effect.sync(() => {
@@ -131,7 +129,7 @@ it.live("a controlled dialog follows its prop", () =>
         const owner = yield* useMachine(toggle)
         setOpen = (open) => owner.send(ToggleEvent.Set({ open }))
         return (
-          <DialogDemo input={() => ({})} open={owner.select((s) => s.open)} />
+          <DialogDemo input={() => ({})} open={owner.select((s) => s.value)} />
         )
       }),
     )

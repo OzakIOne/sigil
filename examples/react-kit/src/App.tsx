@@ -2,7 +2,9 @@
 import { Dialog, Tabs } from "@sigil/kit"
 import { normalizeProps, useMachine } from "@sigil/react"
 import { css } from "@sigil/design"
-import { Event, Machine, State } from "effect-machine"
+import { Schema } from "effect"
+import { Event } from "effect-machine"
+import { valueMachine } from "sigil/machine"
 import { useEffect, useState } from "react"
 import { ClicksEvent, clicksMachine } from "./clicks.ts"
 
@@ -23,7 +25,7 @@ const button = css.class({
 
 const Counter = () => {
   const counter = useMachine(clicksMachine, { name: "clicks" })
-  const count = counter.state().clicks
+  const count = counter.state().value
   useEffect(() => {
     document.title = `${count} clicks · sigil kit in React`
   }, [count])
@@ -47,17 +49,19 @@ const Counter = () => {
   )
 }
 
-const AccountState = State({ Active: {}, Deleted: {} })
 const AccountEvent = Event({ Delete: {} })
-const accountMachine = Machine.make({
-  state: AccountState,
+
+/** Whether the account is deleted. */
+const accountDeleted = valueMachine({
+  value: Schema.Boolean,
+  initial: false,
   event: AccountEvent,
-  initial: AccountState.Active,
-}).on(AccountState.Active, AccountEvent.Delete, () => AccountState.Deleted)
+  update: () => true,
+})
 
 const DeleteDialog = () => {
-  const account = useMachine(accountMachine, { name: "account" })
-  const deleted = account.matches("Deleted")
+  const account = useMachine(accountDeleted, { name: "account" })
+  const deleted = account.state().value
   const [setup] = useState(() => Dialog.setup({ autoCloseMs: 10_000 }))
   const dialog = Dialog.connect(useMachine(Dialog.machine, setup), setup)
   return (

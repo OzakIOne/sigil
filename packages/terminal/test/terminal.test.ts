@@ -1,6 +1,6 @@
 import { Effect, Schema, Stream } from "effect"
 import { it } from "@effect/vitest"
-import { Event, Machine, State } from "effect-machine"
+import { Event } from "effect-machine"
 import { describe, expect } from "vitest"
 import { Tabs } from "@sigil/kit"
 import {
@@ -11,7 +11,7 @@ import {
   t,
   type TerminalInput,
 } from "@sigil/terminal"
-import { useMachine } from "sigil/machine"
+import { useMachine, valueMachine } from "sigil/machine"
 import { component, type View } from "sigil/render"
 import { renderTree, renderTreeUnsafe } from "sigil/tree"
 
@@ -85,15 +85,13 @@ describe("paint", () => {
   })
 })
 
-const CountState = State({ Counted: { n: Schema.Number } })
 const CountEvent = Event({ Set: { n: Schema.Number } })
-const counter = Machine.make({
-  state: CountState,
+const counter = valueMachine({
+  value: Schema.Number,
+  initial: (n: number) => n,
   event: CountEvent,
-  initial: (n: number) => CountState.Counted({ n }),
-}).on(CountState.Counted, CountEvent.Set, ({ event }) =>
-  CountState.Counted({ n: event.n }),
-)
+  update: (_, event) => event.n,
+})
 
 /** A view of a counter machine's state; `set` sends it events. */
 const counted = (initial: number, view: (n: () => number) => View<"box">) => {
@@ -102,7 +100,7 @@ const counted = (initial: number, view: (n: () => number) => View<"box">) => {
     Effect.gen(function* () {
       const count = yield* useMachine(counter, { input: initial })
       send = (n) => count.send(CountEvent.Set({ n }))
-      return view(count.select((s) => s.n))
+      return view(count.select((s) => s.value))
     }),
   )
   return { view: Counter(), set: (n: number) => send(n) }

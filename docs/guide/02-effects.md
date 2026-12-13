@@ -1,17 +1,19 @@
 # Effects
 
 Views read state synchronously. Everything async is an Effect, owned by a machine state or by the component
-that started it, and interrupted when that state is left or the component is removed. A component's body may itself be an Effect: it reads services with `yield*`,
-and those services become part of the view's type, `View<Tag, E, R>`. `render` requires them, so a missing
-service is a type error, not a runtime one. Its typed errors become the view's `E`, and `render` takes only
-views whose `E` is `never`: a failure nothing handles is a type error too (see `recover` below).
+that started it. It is interrupted when that state is left or the component is removed. A component's body
+may itself be an Effect: it reads services with `yield*`, and those services become part of the view's type,
+`View<Tag, E, R>`. `render` requires them, so a missing service is a type error, not a runtime one. The body's
+typed errors become the view's `E`, and `render` takes only views whose `E` is `never`: a failure nothing
+handles is a type error too (see `recover` below).
 
 ```ts snippets/effects.test.ts
 const Greeting = component(() =>
   Effect.gen(function* () {
     const greeter = yield* Greeter
-    const form = yield* useMachine(greeting)
-    const name = form.select((state) => state.name)
+    const form = yield* useMachine(nameField)
+    const saving = yield* useMachine(greet)
+    const name = form.select((state) => state.value)
     const reply = yield* resource(name, greeter.greet)
     yield* Effect.forkScoped(Effect.logInfo("Greeting mounted"))
 ```
@@ -34,35 +36,35 @@ Values are `AsyncResult`s from `effect/reactivity`:
 
 ## Work the user causes
 
-A click sends an event; the machine enters a state whose `.task` does the work and sends the result as
-another event. The task's services join the machine's, and so the component's:
+A click sends an event. The machine enters a state whose `.task` does the work and sends the result as another
+event. `taskMachine` is that machine for one piece of work; the services of `run` join the machine's, and so
+the component's:
 
 ```ts snippets/effects.test.ts
-const greeting = Machine.make({
-  state: GreetingState,
-  event: GreetingEvent,
-  initial: GreetingState.Editing({ name: "ada", saved: "save" }),
+// Leaving Running interrupts the run; Running has no Run: a second click is ignored.
+const greet = taskMachine({
+  input: Schema.String,
+  success: Schema.String,
+  run: (name: string) => Greeter.use((greeter) => greeter.greet(`${name}!`)),
 })
-  .on(GreetingState.Editing, GreetingEvent.Rename, ({ state, event }) =>
-    GreetingState.Editing.with(state, { name: event.name }),
-  )
-  .on(GreetingState.Editing, GreetingEvent.Save, ({ state }) =>
-    GreetingState.Saving({ name: state.name, saved: state.saved }),
-  )
-  // Interrupted if Saving is left; Saving has no Save: a second click is ignored.
-  .task(
-    GreetingState.Saving,
-    ({ state }) => Greeter.use((greeter) => greeter.greet(`${state.name}!`)),
-    { onSuccess: (saved) => GreetingEvent.Saved({ saved }) },
-  )
-  .on(GreetingState.Saving, GreetingEvent.Saved, ({ state, event }) =>
-    GreetingState.Editing({ name: state.name, saved: event.saved }),
-  )
 ```
 
-What would be flags elsewhere are states: "pending" is `form.matches("Saving")`, and a double click does
-nothing because `Saving` has no `Save` transition. A failure is an event too (`onFailure`), and an item shown
-before its write finishes is machine state that the failure event's transition drops.
+```ts snippets/effects.test.ts
+      h.button({ onClick: () => saving.send(greet.run(name())) }, () => {
+        const state = saving.state()
+        return state._tag === "Running"
+          ? "saving…"
+          : state._tag === "Done"
+            ? state.value
+            : "save"
+      })
+```
+
+What would be flags elsewhere are states: "pending" is `saving.matches("Running")`, and a double click does
+nothing because `Running` has no `Run` transition. A failure is a state too (`Failed`, with `error`). When the
+work has more steps, write the statechart by hand: a state's `.task` with `onSuccess` and `onFailure` events
+([Machines](05-machines.md)). An item shown before its write finishes is state of that machine, which the
+failure event's transition drops.
 
 Rendering is an Effect too. `render` requires the services of every component below, provides them to their
 bodies, and disposes the view when the Scope closes. Each component's Scope is a child of its parent
@@ -102,7 +104,7 @@ const Clicks = component(() =>
           Effect.andThen(Effect.sync(() => clicks.send(CounterEvent.Increment))),
         ),
       },
-      () => `saved ${clicks.state().count}`,
+      () => `saved ${clicks.state().value}`,
     )
   }),
 )

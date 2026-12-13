@@ -1,9 +1,9 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event } from "effect-machine"
 import { expect } from "vitest"
 import { component, For, h, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { taskMachine, useMachine, valueMachine } from "sigil/machine"
 import {
   computed,
   onCleanup,
@@ -13,30 +13,25 @@ import {
   watch,
 } from "sigil/signal"
 
-const CounterState = State({
-  Counting: { count: Schema.Number, step: Schema.Number },
-})
 const CounterEvent = Event({
   Increment: {},
   SetStep: { step: Schema.Number },
 })
 
-const counter = Machine.make({
-  state: CounterState,
+const counter = valueMachine({
+  value: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
+  initial: { count: 0, step: 1 },
   event: CounterEvent,
-  initial: CounterState.Counting({ count: 0, step: 1 }),
+  update: (value, event) =>
+    event._tag === "Increment"
+      ? { ...value, count: value.count + value.step }
+      : { ...value, step: event.step },
 })
-  .on(CounterState.Counting, CounterEvent.Increment, ({ state }) =>
-    CounterState.Counting.with(state, { count: state.count + state.step }),
-  )
-  .on(CounterState.Counting, CounterEvent.SetStep, ({ state, event }) =>
-    CounterState.Counting.with(state, { step: event.step }),
-  )
 
 const Counter = component(() =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const count = handle.select((state) => state.count)
+    const count = handle.select((state) => state.value.count)
     return h.button(
       { onClick: () => handle.send(CounterEvent.Increment) },
       "clicked ",
@@ -58,10 +53,45 @@ it.effect("a machine holds the state, an event changes it", () =>
   }).pipe(Effect.scoped),
 )
 
+const save = taskMachine({
+  input: Schema.String,
+  success: Schema.Number,
+  run: (title: string) => Effect.succeed(title.length).pipe(Effect.delay(10)),
+})
+
+const SaveButton = component(() =>
+  Effect.gen(function* () {
+    const saving = yield* useMachine(save)
+    return h.button(
+      {
+        disabled: saving.select((state) => state._tag === "Running"),
+        onClick: () => saving.send(save.run("groceries")),
+      },
+      saving.select((state) =>
+        state._tag === "Done" ? `saved ${state.value} letters` : state._tag,
+      ),
+    )
+  }),
+)
+
+it.live("a task machine runs once per click and keeps the result", () =>
+  Effect.gen(function* () {
+    const container = document.createElement("div")
+    yield* render(SaveButton(), container)
+    const button = container.querySelector("button")!
+    button.click()
+    button.click() // ignored: Running has no Run transition
+
+    expect(button.textContent).toBe("Running")
+    yield* Effect.sleep(20)
+    expect(button.textContent).toBe("saved 9 letters")
+  }).pipe(Effect.scoped),
+)
+
 it.effect("select notifies only when its value changes", () =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const count = handle.select((state) => state.count)
+    const count = handle.select((state) => state.value.count)
     const seen: Array<number> = []
     owner(() => watch(() => seen.push(count())))
 
@@ -77,39 +107,32 @@ const Todo = Schema.Struct({
   title: Schema.String,
   done: Schema.Boolean,
 })
-const TodosState = State({ Shown: { todos: Schema.Array(Todo) } })
 const TodosEvent = Event({
   Toggle: { id: Schema.Number },
   Add: { todo: Todo },
 })
 
-const todos = Machine.make({
-  state: TodosState,
+const todos = valueMachine({
+  value: Schema.Array(Todo),
+  initial: [
+    { id: 1, title: "write", done: false },
+    { id: 2, title: "ship", done: false },
+  ],
   event: TodosEvent,
-  initial: TodosState.Shown({
-    todos: [
-      { id: 1, title: "write", done: false },
-      { id: 2, title: "ship", done: false },
-    ],
-  }),
+  update: (list, event) =>
+    event._tag === "Toggle"
+      ? list.map((todo) =>
+          todo.id === event.id ? { ...todo, done: !todo.done } : todo,
+        )
+      : [event.todo, ...list],
 })
-  .on(TodosState.Shown, TodosEvent.Toggle, ({ state, event }) =>
-    TodosState.Shown({
-      todos: state.todos.map((todo) =>
-        todo.id === event.id ? { ...todo, done: !todo.done } : todo,
-      ),
-    }),
-  )
-  .on(TodosState.Shown, TodosEvent.Add, ({ state, event }) =>
-    TodosState.Shown({ todos: [event.todo, ...state.todos] }),
-  )
 
 let classRuns = 0
 
 const TodoList = component(() =>
   Effect.gen(function* () {
     const list = yield* useMachine(todos)
-    const items = list.project((state) => state.todos)
+    const items = list.project((state) => state.value)
     return h.ul(
       For({
         each: items,
@@ -145,7 +168,7 @@ it.effect("a projection updates the property that changed", () =>
 it.effect("a projection is read-only", () =>
   Effect.gen(function* () {
     const list = yield* useMachine(todos)
-    const items = list.project((state) => state.todos)
+    const items = list.project((state) => state.value)
 
     expect(() => {
       ;(items()[0] as { done: boolean }).done = true
@@ -160,7 +183,7 @@ it.effect("computed derives, watch reacts, owners clean up", () =>
     const log: Array<string> = []
     const handle = yield* useMachine(counter)
 
-    const count = handle.select((state) => state.count)
+    const count = handle.select((state) => state.value.count)
     const double = computed(() => count() * 2)
     const dispose = owner((dispose) => {
       watch(() => {
@@ -182,8 +205,8 @@ it.effect("computed derives, watch reacts, owners clean up", () =>
 it.effect("untrack reads without subscribing", () =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const count = handle.select((state) => state.count)
-    const step = handle.select((state) => state.step)
+    const count = handle.select((state) => state.value.count)
+    const step = handle.select((state) => state.value.step)
     let runs = 0
     owner(() =>
       watch(() => {
@@ -202,7 +225,7 @@ it.effect("untrack reads without subscribing", () =>
 it.effect("selector notifies only the keys whose answer changed", () =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const isSelected = selector(handle.select((state) => state.count))
+    const isSelected = selector(handle.select((state) => state.value.count))
     const runs = [0, 0, 0]
     owner(() => {
       for (const id of [0, 1, 2])

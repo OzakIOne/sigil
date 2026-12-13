@@ -1,6 +1,6 @@
 # @sigil/terminal
 
-A terminal renderer on top of the in-memory tree host. Views, signals, `For`, `useMachine` and
+A terminal renderer on top of the in-memory tree host. Views, machines, `For`, `useMachine` and
 `@sigil/kit`'s `Tabs` are reused unchanged; the package adds a vocabulary, a painter and a scoped
 `renderTerminal`. Code: [`packages/terminal/src`](../../packages/terminal/src), example:
 [`examples/terminal`](../../examples/terminal/src/app.ts).
@@ -94,7 +94,7 @@ Ink and OpenTUI details are from [research/renderers-and-bindings.md](../researc
 2. **`connect` key handling is DOM-shaped.** `list().onKeyDown` wants a `KeyboardEvent`; the app repeats
    the four-entry key map. Core/kit change: export the kit's `keys` map, or add a host-neutral
    `api.key(name: string)` that `onKeyDown` delegates to.
-3. **A host `commit()` hook** (called when the outermost signal flush ends) would replace the queue fiber
+3. **A host `commit()` hook** (called when the outermost flush of the signal engine ends) would replace the queue fiber
    and give exactly one paint per flush. `treeHost` calls `onChange` once per mutation, so the adapter
    must coalesce; that is fine but each host re-implements it.
 4. **`Elements.element` is typed `HTMLElement | null`**: a terminal (or native) focus model needs a

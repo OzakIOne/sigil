@@ -1,10 +1,14 @@
 # Machines
 
-Component behaviour lives in a **machine**, separate from markup, as in zag-js. Machines are
+Machines are the only writers of app state. They are
 [`effect-machine`](https://github.com/cevr/effect-machine) machines: states and events are Schema tagged
 unions, and work that belongs to a state (`.spawn`, `.task`, `.timeout`) is interrupted when the state is
-left. Machines are the only writers of app state. sigil adds what a UI needs around them: element ids, an anatomy,
-and a handle every renderer can read.
+left. sigil adds what a UI needs around them: element ids, an anatomy, and a handle every renderer can read.
+
+A value and its events is a `valueMachine`; one piece of work the user starts is a `taskMachine` (see
+[State](01-state.md)). Write the statechart by hand when the component has real states, such as a timer that
+runs and stops, or a dialog that is open or closed. Component behaviour lives in such a machine, separate from
+markup, as in zag-js.
 
 ```ts snippets/machines.test.ts
 const TimerState = State({

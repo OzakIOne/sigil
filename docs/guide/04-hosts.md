@@ -16,7 +16,7 @@ expect(yield* renderToString(Card("Hosts"))).toBe(
 
 ```ts snippets/hosts.test.ts
 const title = yield* useMachine(titled)
-const root = yield* renderTree(h.h1(title.select((state) => state.text)))
+const root = yield* renderTree(h.h1(title.select((state) => state.value)))
 
 title.send(TitleEvent.Rename({ text: "second" }))
 
@@ -48,7 +48,7 @@ const Counter = component(() =>
     return h.button(
       { onClick: () => handle.send(CounterEvent.Increment) },
       "Clicked ",
-      handle.select((state) => state.count),
+      handle.select((state) => state.value),
     )
   }),
 )

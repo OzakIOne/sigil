@@ -1,5 +1,7 @@
 # Findings log
 
+> A dated log: each entry describes the code as of its date, not the code today. The current design is in [design.md](design.md).
+
 A running log of what building sigil taught us, about other products and about sigil itself. Newest first.
 Evidence lives in the linked code, tests and research files.
 

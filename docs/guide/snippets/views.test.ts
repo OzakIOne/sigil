@@ -1,6 +1,6 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event } from "effect-machine"
 import { expect } from "vitest"
 import {
   component,
@@ -11,22 +11,20 @@ import {
   Show,
   type View,
 } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { useMachine, valueMachine } from "sigil/machine"
 
-const CounterState = State({ Counting: { count: Schema.Number } })
 const CounterEvent = Event({ Increment: {} })
-const counter = Machine.make({
-  state: CounterState,
+const counter = valueMachine({
+  value: Schema.Number,
+  initial: 0,
   event: CounterEvent,
-  initial: CounterState.Counting({ count: 0 }),
-}).on(CounterState.Counting, CounterEvent.Increment, ({ state }) =>
-  CounterState.Counting({ count: state.count + 1 }),
-)
+  update: (count) => count + 1,
+})
 
 const Counter = component(() =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const count = handle.select((state) => state.count)
+    const count = handle.select((state) => state.value)
     return h.button(
       {
         class: () => (count() > 2 ? "hot" : "cold"),
@@ -72,27 +70,22 @@ it("children are typed by the HTML content model", () => {
 })
 
 const Todo = Schema.Struct({ id: Schema.Number, title: Schema.String })
-const TodosState = State({ Shown: { todos: Schema.Array(Todo) } })
 const TodosEvent = Event({ Reverse: {}, Clear: {} })
-const todoList = Machine.make({
-  state: TodosState,
+const todoList = valueMachine({
+  value: Schema.Array(Todo),
+  initial: [
+    { id: 1, title: "write" },
+    { id: 2, title: "ship" },
+  ],
   event: TodosEvent,
-  initial: TodosState.Shown({
-    todos: [
-      { id: 1, title: "write" },
-      { id: 2, title: "ship" },
-    ],
-  }),
+  update: (todos, event) =>
+    event._tag === "Reverse" ? [...todos].reverse() : [],
 })
-  .on(TodosState.Shown, TodosEvent.Reverse, ({ state }) =>
-    TodosState.Shown({ todos: [...state.todos].reverse() }),
-  )
-  .on(TodosState.Shown, TodosEvent.Clear, () => TodosState.Shown({ todos: [] }))
 
 it.effect("Show switches branches, For keeps rows by key", () =>
   Effect.gen(function* () {
     const list = yield* useMachine(todoList)
-    const todos = list.project((state) => state.todos)
+    const todos = list.project((state) => state.value)
     const container = document.createElement("div")
 
     yield* render(

@@ -8,8 +8,8 @@ sigil splits a UI into three parts that do not depend on each other:
 | **State**: machines (the only writers); the signal engine, owners, Effect fibers | `sigil/machine`, `sigil/signal`                   | nothing about rendering                             |
 | **Views**: host-independent `View`s                                              | `sigil/render` (+ the `h` builder in `sigil/dom`) | a `Host`, given at build time                       |
 
-A renderer is either a **Host** for sigil's views, or a **binding** that lets another framework drive
-sigil machines and signals.
+A renderer is either a **Host** for sigil's views, or a **binding** that lets another framework run sigil
+machines and read sigil accessors.
 
 ```mermaid
 flowchart LR
@@ -46,8 +46,9 @@ flowchart LR
 | Example                   | [todos](../../examples/todos), [dashboard](../../examples/dashboard) | [notes](../../examples/notes) | `builder.test.ts`             | [terminal](../../examples/terminal)            | [react-kit](../../examples/react-kit) | [effect-ui-kit](../../examples/effect-ui-kit)              |
 | Write-up                  | [design.md](../design.md)                                            | [design.md](../design.md)     | [findings.md](../findings.md) | [terminal.md](terminal.md)                     | [react.md](react.md)                  | [effect-ui.md](effect-ui.md)                               |
 
-Bundle sizes (all chunks, gzip, from `pnpm build`): dashboard 22 kB, todos 48 kB (router + Schema +
-KeyValueStore), notes 54 kB, react-kit 85 kB (React + sigil + kit), effect-ui-kit 85 kB (effect/ui + sigil).
+Bundle sizes (all JS chunks, gzip, from `pnpm build`, 2026-12-13): dashboard 74.8 kB, todos 77.8 kB, notes
+85.1 kB, effect-ui-kit 107.2 kB (effect/ui + sigil), react-kit 123.4 kB (React + sigil + kit). Every sigil app
+carries Effect, Schema and effect-machine, since its state is machines ([performance.md](../performance.md)).
 
 ## The Host port
 
@@ -109,7 +110,7 @@ reactive:
 
 ## Suggested core changes (collected from the adapters, not made yet)
 
-1. `Host.commit?()` called once per signal flush (terminal batching, effect/ui-like hosts).
+1. `Host.commit?()` called once per flush of the signal engine (terminal batching, effect/ui-like hosts).
 2. Kit `connect` returns event descriptors next to callbacks (the kit now exports Schemas for states and
    events, via effect-machine).
 3. `Elements.get` abstracted, so focus/dismiss effects can target non-DOM hosts.

@@ -1,5 +1,7 @@
 # sigil through an Effect maintainer's eyes
 
+> A dated review: it describes the code as of 2026-12-11 (signals were still an app API then). The current design is in [design.md](design.md).
+
 Result first: sigil's synchronous signal core is the right call and should stay. The trouble is the seam between
 that core and Effect. sigil runs Effects with `runFork` / `runForkWith` / `runSyncWith` at about fifteen call
 sites. It interrupts fibers by hand from `onCleanup`, and it gives every component a flat `Scope.makeUnsafe()`

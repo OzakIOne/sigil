@@ -4,10 +4,10 @@ import { Effect, Schema } from "effect"
 import { StrictMode, act, useEffect, useState } from "react"
 import { type Root, createRoot } from "react-dom/client"
 import { afterEach, expect } from "vitest"
-import { type ActorRef, Event, Machine, State } from "effect-machine"
+import { type ActorRef, Event } from "effect-machine"
 import { Dialog } from "@sigil/kit"
 import { normalizeProps, useMachine, useSignal } from "@sigil/react"
-import { useMachine as useSigilMachine } from "sigil/machine"
+import { useMachine as useSigilMachine, valueMachine } from "sigil/machine"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -26,15 +26,13 @@ const mount = (node: React.ReactNode) => {
   return { container, root }
 }
 
-const CountState = State({ Counting: { n: Schema.Number } })
 const CountEvent = Event({ Increment: {} })
-const countMachine = Machine.make({
-  state: CountState,
+const countMachine = valueMachine({
+  value: Schema.Number,
+  initial: 0,
   event: CountEvent,
-  initial: CountState.Counting({ n: 0 }),
-}).on(CountState.Counting, CountEvent.Increment, ({ state }) =>
-  CountState.Counting({ n: state.n + 1 }),
-)
+  update: (n) => n + 1,
+})
 
 const DialogDemo = (props: {
   readonly input: Dialog.DialogInput
@@ -69,7 +67,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const counter = yield* useSigilMachine(countMachine)
-      const count = counter.select((s) => s.n)
+      const count = counter.select((s) => s.value)
       const Counter = () => <output>{useSignal(count)}</output>
       const { container } = mount(<Counter />)
       expect(container.textContent).toBe("0")

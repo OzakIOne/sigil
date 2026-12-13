@@ -124,7 +124,9 @@ Since the adapters work, the code below lives in `render/view.ts` behind a `Host
 among several. See [adapters/README.md](adapters/README.md). The default syntax is the typed `h` builder;
 JSX is the optional `@sigil/jsx` package.
 
-[`dom/render.ts`](../packages/sigil/src/dom/render.ts). JSX builds `View`s lazily under the inserting owner.
+[`render/view.ts`](../packages/sigil/src/render/view.ts), with the DOM host in
+[`dom/host.ts`](../packages/sigil/src/dom/host.ts). The builder (or JSX) builds `View`s lazily under the
+inserting owner.
 
 - A function prop (`class={() => …}`) is one watcher that sets one attribute.
 - A function child (`{() => …}`) is a region between two comment markers. A string updates the text node in
@@ -150,8 +152,11 @@ nothing would check their services.
 
 ## 3. Machines: zag's split, effect-machine's lifetimes
 
-Machines are [`effect-machine`](https://github.com/cevr/effect-machine) machines; the kit and the dashboard
-show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
+Machines are [`effect-machine`](https://github.com/cevr/effect-machine) machines. Most components need one of
+two short forms, `valueMachine` and `taskMachine`
+([machine/constructors.ts](../packages/sigil/src/machine/constructors.ts)), which build ordinary machines: the
+same actor, event log entries and `select` / `project`, not a second way to hold state. Components with real
+states get a hand-written statechart; the kit and the dashboard show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
 [dashboard/connection.ts](../examples/dashboard/src/connection.ts)), and the
 [guide](guide/05-machines.md) shows the API. What effect-machine gives sigil:
 
@@ -165,12 +170,13 @@ show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
 
 What sigil adds ([sigil/machine](../packages/sigil/src/machine)):
 
-| Piece                                                      | Why                                                                                                                                                                         |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                |
-| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component |
-| `Handle` / `MachineHandle`                                 | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one. sigil's adds `select` and `project`                                     |
-| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                            |
+| Piece                                                      | Why                                                                                                                                                                          |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                 |
+| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component  |
+| `Handle` / `MachineHandle`                                 | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one. sigil's adds `select` and `project`                                      |
+| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                             |
+| `valueMachine`, `taskMachine`                              | the two short forms most components need: a value and the events that change it (pure `update`), and one piece of work the user starts (`Idle`, `Running`, `Done`, `Failed`) |
 
 The kit's components export their `State` and `Event` schemas, an **options service** with per-instance
 configuration (`modal`, `autoCloseMs`, …) read by the machine, and `setup(input)` returning what any
@@ -280,10 +286,9 @@ load keeps running to warm the cache, and a navigation that needs the same entry
 
 It runs in the browser (proved in [effect-primitives.md §1](research/effect-primitives.md)), but it picks one
 route per URL (no layouts), returns HTTP responses, and costs 31–69 µs per navigation. Size is not the
-reason: tree-shaken by Vite, a client-side HttpRouter app is 37.5 kB gzip, about the same as a whole sigil
-routed app (37.2 kB); the 169 KB first reported was an esbuild build that did not tree-shake Effect
-([performance.md](performance.md#httprouter-size-re-measured)).
-FindMyWay alone is 4.8 kB and ~1 µs per match; `beforeLoad` keeps HttpRouter's middleware shape
+reason: tree-shaken by Vite, a client-side HttpRouter app is 32.8 kB gzip, less than a whole sigil routed app
+(50.3 kB, which also carries effect-machine and the renderer) ([performance.md](performance.md#httprouter-size)).
+FindMyWay alone is 4.2 kB and ~1 µs per match; `beforeLoad` keeps HttpRouter's middleware shape
 (serial, can short-circuit, extends what the next step sees).
 
 ## 5. App wiring
@@ -306,13 +311,19 @@ Layer's Scope closes.
 
 ## 6. Verification
 
-- `pnpm test`: 27 tests: signal graph (laziness, diamond, batching, cleanup), DOM (in-place text, keyed
-  moves, nested region removal), machines (pure transition, effects interrupted on exit, `after` with
-  `TestClock`), router (nested layouts, kept layout data, redirect, context, search defaults, preload once,
-  interruption of superseded navigations even after a preload, pending UI timing, not found, active links),
-  kit (dialog ARIA, focus in/out, Escape, outside pointer, controlled; tabs keyboard), fine-grained machine
-  state (one DOM mutation per changed `select` value or projected property, read-only projections).
-- `pnpm check`: Vite build, `tsc` with the Effect language-service diagnostics, oxlint, Prettier.
+- `pnpm test`: vitest + happy-dom: the signal engine (laziness, diamonds, cleanup), DOM (in-place text, keyed
+  moves, nested region removal, hydration repair), machines (`select`, `project`, `valueMachine`, `taskMachine`,
+  work interrupted on exit, `TestClock`), router (nested layouts, kept layout data, redirect, context, search
+  defaults, preload once, superseded navigations, pending UI timing, not found, reactivity keys), queries,
+  server rendering, the live channel, cross-tab, outbox, event log and devtools, typed failures, and the kit
+  (dialog ARIA, focus, Escape, outside pointer, controlled; tabs keyboard). `pnpm coverage` holds line, branch,
+  function and statement thresholds.
+- `pnpm check`: Vite build, `tsc` with the Effect language-service diagnostics, oxlint, Prettier,
+  `scripts/check-docs.mjs` (guide snippets, retired words, the errors table) and `scripts/proofs.ts` (the
+  mistakes in `forbidden/` must not compile, with their exact errors).
+- Browser gates in headless Chrome: `pnpm bench:leaks` (mount and unmount a list, an open dialog and a routed
+  app 50 times; DOM nodes, listeners and heap must not grow), `pnpm bench:memory` (heap after 10,000 rows
+  against Solid's) and `pnpm browser:kit` (kit keyboard, focus and axe-core).
 - The example was driven in headless Chrome: preload-then-click renders in ~50 ms, note 3 keeps the old page
   then shows "Loading…", a superseded click wins, `Add note` shows pending then invalidates, typed search
   round-trips, `/admin` redirects and comes back after sign-in, tabs and dialog work by keyboard,

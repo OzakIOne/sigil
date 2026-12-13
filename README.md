@@ -12,7 +12,11 @@ A proof-of-concept Effect frontend framework:
   `beforeLoad` as middleware, loaders in parallel, Schema-typed params and search, intent preloading,
   stale-while-revalidate caching and pending UI, every navigation one interruptible fiber.
 - **Effect for everything async**: loaders, guards and machine work are Effects with typed errors,
-  services from one Layer, and cancellation by fiber interruption.
+  services from one Layer, and cancellation by fiber interruption. A missing service or an unhandled typed
+  failure is a compile error.
+- **Server and live data**: server rendering with hydration (`sigil/server`), queries shared by loaders and
+  components, live reloads over server-sent events and across tabs, an outbox for offline writes, and one event
+  log that agents read over MCP (`sigil/devtools`).
 
 - **Rendering is a port.** Views are host-independent; hosts exist for the DOM, strings/trees (SSR) and the
   terminal, and bindings let React and effect/ui drive the same machines. The default syntax is a typed builder
@@ -20,17 +24,20 @@ A proof-of-concept Effect frontend framework:
 
 ```ts
 // A machine holds the state; an event changes it. Clicking rewrites one text node.
-const counter = Machine.make({ state: CounterState, event: CounterEvent, initial })
-  .on(CounterState.Counting, CounterEvent.Increment, ({ state }) =>
-    CounterState.Counting({ count: state.count + 1 }),
-  )
+const CounterEvent = Event({ Increment: {} })
+const counter = valueMachine({
+  value: Schema.Number,
+  initial: 0,
+  event: CounterEvent,
+  update: (count) => count + 1,
+})
 const Counter = component(() =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
     return h.button(
       { onClick: () => handle.send(CounterEvent.Increment) },
       "clicked ",
-      handle.select((state) => state.count),
+      handle.select((state) => state.value),
       " times",
     )
   }),
@@ -83,15 +90,18 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 
 ## Layout
 
-| Path                         | What                                                                         |
-| ---------------------------- | ---------------------------------------------------------------------------- |
-| `packages/sigil/src/signal`  | the signal engine and owners; `resource`, `fromStream` (Effects)             |
-| `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)         |
-| `packages/sigil/src/machine` | `useMachine` for effect-machine actors: `select`, `project`, `Elements`      |
-| `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                 |
-| `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                        |
-| `packages/design/src`        | the examples' yumcss preset, `css`, the Vite plugin and the terminal backend |
-| `examples/notes`             | the demo app                                                                 |
+| Path                         | What                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `packages/sigil/src/signal`  | the signal engine and owners; `resource`, `fromStream` (Effects)                                       |
+| `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)                                   |
+| `packages/sigil/src/machine` | `useMachine` for effect-machine actors: `select`, `project`, `Elements`; `valueMachine`, `taskMachine` |
+| `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                                           |
+| `packages/sigil/src/server`  | `renderPage`, `singleFlight`, the live channel                                                         |
+| `packages/sigil/AGENTS.md`   | the whole public API on one page, with the error codes                                                 |
+| `forbidden/`                 | mistakes that must not compile, checked by `scripts/proofs.ts`                                         |
+| `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                                                  |
+| `packages/design/src`        | the examples' yumcss preset, `css`, the Vite plugin and the terminal backend                           |
+| `examples/notes`             | the demo app                                                                                           |
 
 ## Run
 
@@ -99,7 +109,7 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 nix develop -c pnpm install
 nix develop -c pnpm dev      # the notes example
 nix develop -c pnpm test     # vitest + happy-dom
-nix develop -c pnpm check    # build, tsc (Effect diagnostics), oxlint, prettier
-nix develop -c pnpm bench    # sigil signals vs effect Atom
-# DOM bench vs vanilla and React: see docs/performance.md
+nix develop -c pnpm check    # build, tsc (Effect diagnostics), oxlint, prettier, docs, proofs
+nix develop -c pnpm size     # bundle sizes; pnpm bench:memory, bench:leaks, browser:kit in Chrome
+# DOM bench against vanilla, Solid, effect/ui and React: see docs/performance.md
 ```

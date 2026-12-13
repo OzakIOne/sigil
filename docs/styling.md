@@ -104,7 +104,9 @@ stay plain props because CSS has no equivalent.
 
 ## Size
 
-`pnpm build`, raw / gzip kB, before (hand-written `styles.css`) → after:
+`pnpm build`, raw / gzip kB, before (hand-written `styles.css`) → after, measured 2026-12-10 when the design
+system replaced the hand-written CSS. The JS columns are of that date, before app state moved to machines; the
+current bundle sizes are in [performance.md](performance.md#bundle-size-gzip-all-chunks).
 
 | Example       | CSS                       | JS (entry)                      |
 | ------------- | ------------------------- | ------------------------------- |

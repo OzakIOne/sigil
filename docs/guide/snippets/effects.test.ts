@@ -1,6 +1,6 @@
 import { it } from "@effect/vitest"
 import { Cause, Context, Data, Effect, Layer, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event } from "effect-machine"
 import { AsyncResult } from "effect/reactivity"
 import { expect } from "vitest"
 import {
@@ -11,7 +11,7 @@ import {
   recover,
   render,
 } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { taskMachine, useMachine, valueMachine } from "sigil/machine"
 import { resource } from "sigil/signal"
 
 class Greeter extends Context.Service<
@@ -23,53 +23,43 @@ class Greeter extends Context.Service<
   })
 }
 
-const GreetingState = State({
-  Editing: { name: Schema.String, saved: Schema.String },
-  Saving: { name: Schema.String, saved: Schema.String },
-})
-const GreetingEvent = Event({
-  Rename: { name: Schema.String },
-  Save: {},
-  Saved: { saved: Schema.String },
+const NameEvent = Event({ Rename: { name: Schema.String } })
+const nameField = valueMachine({
+  value: Schema.String,
+  initial: "ada",
+  event: NameEvent,
+  update: (_, event) => event.name,
 })
 
-const greeting = Machine.make({
-  state: GreetingState,
-  event: GreetingEvent,
-  initial: GreetingState.Editing({ name: "ada", saved: "save" }),
+// Leaving Running interrupts the run; Running has no Run: a second click is ignored.
+const greet = taskMachine({
+  input: Schema.String,
+  success: Schema.String,
+  run: (name: string) => Greeter.use((greeter) => greeter.greet(`${name}!`)),
 })
-  .on(GreetingState.Editing, GreetingEvent.Rename, ({ state, event }) =>
-    GreetingState.Editing.with(state, { name: event.name }),
-  )
-  .on(GreetingState.Editing, GreetingEvent.Save, ({ state }) =>
-    GreetingState.Saving({ name: state.name, saved: state.saved }),
-  )
-  // Interrupted if Saving is left; Saving has no Save: a second click is ignored.
-  .task(
-    GreetingState.Saving,
-    ({ state }) => Greeter.use((greeter) => greeter.greet(`${state.name}!`)),
-    { onSuccess: (saved) => GreetingEvent.Saved({ saved }) },
-  )
-  .on(GreetingState.Saving, GreetingEvent.Saved, ({ state, event }) =>
-    GreetingState.Editing({ name: state.name, saved: event.saved }),
-  )
 
 const Greeting = component(() =>
   Effect.gen(function* () {
     const greeter = yield* Greeter
-    const form = yield* useMachine(greeting)
-    const name = form.select((state) => state.name)
+    const form = yield* useMachine(nameField)
+    const saving = yield* useMachine(greet)
+    const name = form.select((state) => state.value)
     const reply = yield* resource(name, greeter.greet)
     yield* Effect.forkScoped(Effect.logInfo("Greeting mounted"))
     return h.div(
       h.p(() => AsyncResult.getOrElse(reply(), () => "loading…")),
       h.input({
         onInput: (event) =>
-          form.send(GreetingEvent.Rename({ name: event.currentTarget.value })),
+          form.send(NameEvent.Rename({ name: event.currentTarget.value })),
       }),
-      h.button({ onClick: () => form.send(GreetingEvent.Save) }, () =>
-        form.matches("Saving") ? "saving…" : form.state().saved,
-      ),
+      h.button({ onClick: () => saving.send(greet.run(name())) }, () => {
+        const state = saving.state()
+        return state._tag === "Running"
+          ? "saving…"
+          : state._tag === "Done"
+            ? state.value
+            : "save"
+      }),
     )
   }),
 )
@@ -87,7 +77,7 @@ it.live(
 
       const button = container.querySelector("button")!
       button.click()
-      button.click() // ignored: Saving has no Save transition
+      button.click() // ignored: Running has no Run transition
       expect(container.textContent).toBe("hello adasaving…")
       yield* Effect.sleep(20)
       expect(container.textContent).toBe("hello adahello ada!")
@@ -165,15 +155,13 @@ it.live("recover renders a fallback for a typed failure", () =>
   }).pipe(Effect.scoped),
 )
 
-const CounterState = State({ Counting: { count: Schema.Number } })
 const CounterEvent = Event({ Increment: {} })
-const counter = Machine.make({
-  state: CounterState,
+const counter = valueMachine({
+  value: Schema.Number,
+  initial: 0,
   event: CounterEvent,
-  initial: CounterState.Counting({ count: 0 }),
-}).on(CounterState.Counting, CounterEvent.Increment, ({ state }) =>
-  CounterState.Counting({ count: state.count + 1 }),
-)
+  update: (count) => count + 1,
+})
 
 const Clicks = component(() =>
   Effect.gen(function* () {
@@ -186,7 +174,7 @@ const Clicks = component(() =>
           ),
         ),
       },
-      () => `saved ${clicks.state().count}`,
+      () => `saved ${clicks.state().value}`,
     )
   }),
 )

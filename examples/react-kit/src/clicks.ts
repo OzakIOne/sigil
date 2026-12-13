@@ -1,18 +1,13 @@
 import { Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event } from "effect-machine"
+import { valueMachine } from "sigil/machine"
 
-export const ClicksState = State({ Counting: { clicks: Schema.Number } })
 export const ClicksEvent = Event({ Click: {}, Reset: {} })
 
 /** The counter: React runs it with useMachine, and only its events change it. */
-export const clicksMachine = Machine.make({
-  state: ClicksState,
+export const clicksMachine = valueMachine({
+  value: Schema.Number,
+  initial: 0,
   event: ClicksEvent,
-  initial: ClicksState.Counting({ clicks: 0 }),
+  update: (clicks, event) => (event._tag === "Click" ? clicks + 1 : 0),
 })
-  .on(ClicksState.Counting, ClicksEvent.Click, ({ state }) =>
-    ClicksState.Counting({ clicks: state.clicks + 1 }),
-  )
-  .on(ClicksState.Counting, ClicksEvent.Reset, () =>
-    ClicksState.Counting({ clicks: 0 }),
-  )

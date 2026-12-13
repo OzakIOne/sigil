@@ -40,7 +40,7 @@ process.stdout.write(
   [
     `| framework | render to HTML (ms, median of ${runs}) | HTML bytes | hydration |`,
     "|---|---:|---:|---|",
-    `| sigil | ${median(sigilTimes).toFixed(2)} | ${sigilHtml.length} | none |`,
+    `| sigil | ${median(sigilTimes).toFixed(2)} | ${sigilHtml.length} | \`hydrate\` |`,
     `| effect/ui | ${median(effectTimes).toFixed(2)} | ${effectHtml.length} | \`HtmlHydrate.hydrate\` |`,
   ].join("\n") + "\n",
 )
