@@ -12,11 +12,11 @@ export {
 } from "./signal.ts"
 export type { KeyOf, Projected } from "./project.ts"
 export {
-  type TaskEvent,
-  type TaskMachine,
-  taskMachine,
-  type TaskState,
+  type ValueEvents,
+  type ValueIdle,
   type ValueMachine,
   valueMachine,
   type ValueState,
+  type WorkEvent,
+  type WorkingValueMachine,
 } from "./constructors.ts"

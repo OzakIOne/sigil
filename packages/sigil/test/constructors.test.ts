@@ -1,18 +1,22 @@
 import { it } from "@effect/vitest"
 import { Data, Deferred, Effect, Schema } from "effect"
-import { Event } from "effect-machine"
+import { simulate } from "effect-machine"
 import { expect } from "vitest"
 import { component, h, render } from "sigil/dom"
-import { taskMachine, useMachine, valueMachine } from "sigil/machine"
+import { useMachine, valueMachine } from "sigil/machine"
 
 const click = (el: Element | null) =>
   el!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
 
-const Flag = Event({ Toggle: {}, Set: { to: Schema.Boolean } })
+const input = (el: Element | null, value: string) => {
+  ;(el as HTMLInputElement).value = value
+  el!.dispatchEvent(new InputEvent("input", { bubbles: true }))
+}
+
 const open = valueMachine({
   value: Schema.Boolean,
   initial: false,
-  event: Flag,
+  events: { Toggle: {}, Set: { to: Schema.Boolean } },
   update: (value, event) => (event._tag === "Toggle" ? !value : event.to),
 })
 
@@ -22,9 +26,12 @@ it.effect("a value machine applies each event with update", () =>
       Effect.gen(function* () {
         const flag = yield* useMachine(open)
         return h.div(
-          h.button({ onClick: () => flag.send(Flag.Toggle) }, "toggle"),
+          h.button({ onClick: () => flag.send(open.events.Toggle) }, "toggle"),
           h.button(
-            { id: "on", onClick: () => flag.send(Flag.Set({ to: true })) },
+            {
+              id: "on",
+              onClick: () => flag.send(open.events.Set({ to: true })),
+            },
             "on",
           ),
           h.p(flag.select((s) => (s.value ? "open" : "closed"))),
@@ -45,21 +52,20 @@ it.effect("a value machine applies each event with update", () =>
   }).pipe(Effect.scoped),
 )
 
-const Step = Event({ Add: { by: Schema.Number } })
 const counter = valueMachine({
   value: Schema.Number,
   initial: (start: number) => start,
-  event: Step,
+  events: { Add: { by: Schema.Number } },
   update: (value, event) => value + event.by,
 })
 
-it.effect("a value machine's initial value can come from the input", () =>
+it.effect("the initial value can come from the input", () =>
   Effect.gen(function* () {
     const Counter = component(() =>
       Effect.gen(function* () {
         const count = yield* useMachine(counter, { input: 10 })
         return h.button(
-          { onClick: () => count.send(Step.Add({ by: 2 })) },
+          { onClick: () => count.send(counter.events.Add({ by: 2 })) },
           count.select((s) => s.value),
         )
       }),
@@ -75,16 +81,20 @@ class Rejected extends Data.TaggedError("Rejected")<{
   readonly title: string
 }> {}
 
-/** A task whose every run waits for the test to settle it. */
+/** A form: a title edited by the user, saved by `run`; every save waits for the test to settle it. */
 const setup = () => {
   const runs: Array<{
     readonly title: string
     readonly done: Deferred.Deferred<number, Rejected>
   }> = []
   let interrupted = 0
-  const save = taskMachine({
-    input: Schema.String,
+  const form = valueMachine({
+    value: Schema.String,
+    initial: "",
+    events: { Typed: { title: Schema.String } },
+    update: (_, event) => event.title,
     success: Schema.Number,
+    failure: Schema.Any as Schema.Codec<Rejected, unknown>,
     run: Effect.fnUntraced(
       function* (title: string) {
         const done = yield* Deferred.make<number, Rejected>()
@@ -94,98 +104,105 @@ const setup = () => {
       Effect.onInterrupt(() => Effect.sync(() => void interrupted++)),
     ),
   })
-  const Saver = component(() =>
+  const Form = component(() =>
     Effect.gen(function* () {
-      const saving = yield* useMachine(save)
+      const saving = yield* useMachine(form)
       return h.div(
+        h.input({
+          value: saving.select((s) => s.value),
+          onInput: (event) =>
+            saving.send(
+              form.events.Typed({
+                title: (event.target as HTMLInputElement).value,
+              }),
+            ),
+        }),
         h.button(
           {
             disabled: saving.select((s) => s._tag === "Running"),
-            onClick: () => saving.send(save.run("note")),
+            onClick: () => saving.send(form.run),
           },
           "save",
         ),
-        h.button({ id: "reset", onClick: () => saving.send(save.reset) }, "x"),
+        h.button({ id: "reset", onClick: () => saving.send(form.reset) }, "x"),
         h.p(
           saving.select((s) =>
             s._tag === "Done"
-              ? `saved ${s.input} as ${s.value}`
+              ? `saved ${s.value} as ${s.result}`
               : s._tag === "Failed"
-                ? `failed: ${(s.error as Rejected).title}`
-                : s._tag,
+                ? `failed: ${s.error.title}`
+                : `${s._tag} ${s.value}`,
           ),
         ),
       )
     }),
   )
-  return { runs, Saver, interrupted: () => interrupted }
+  return { runs, form, Form, interrupted: () => interrupted }
 }
 
 it.live(
-  "a task machine runs once per click, ignores a click while running, and shows the result",
+  "with run: the work runs on the current value once per click and shows its outcome",
   () =>
     Effect.gen(function* () {
-      const { runs, Saver } = setup()
+      const { runs, Form } = setup()
       const container = document.createElement("div")
-      yield* render(Saver(), container)
+      yield* render(Form(), container)
       const status = container.querySelector("p")!
-      expect(status.textContent).toBe("Idle")
+      input(container.querySelector("input"), "note")
+      expect(status.textContent).toBe("Idle note")
       click(container.querySelector("button"))
       click(container.querySelector("button"))
       yield* Effect.sleep(1)
-      expect(runs).toHaveLength(1)
-      expect(status.textContent).toBe("Running")
-      expect(container.querySelector("button")!.disabled).toBe(true)
+      expect(runs.map((run) => run.title)).toEqual(["note"])
+      expect(status.textContent).toBe("Running note")
       yield* Deferred.succeed(runs[0]!.done, 4)
       yield* Effect.sleep(1)
       expect(status.textContent).toBe("saved note as 4")
-      // From Done, a new click runs again.
       click(container.querySelector("button"))
       yield* Effect.sleep(1)
-      expect(runs).toHaveLength(2)
       yield* Deferred.fail(runs[1]!.done, new Rejected({ title: "note" }))
       yield* Effect.sleep(1)
       expect(status.textContent).toBe("failed: note")
       click(container.querySelector("#reset"))
-      expect(status.textContent).toBe("Idle")
+      expect(status.textContent).toBe("Idle note")
     }).pipe(Effect.scoped),
 )
 
-it.live("the machine itself ignores Run while Running, button or not", () =>
-  Effect.gen(function* () {
-    const save = taskMachine({
-      input: Schema.String,
-      run: (title: string) => Effect.as(Effect.sleep(20), title),
-    })
-    const titles: Array<string> = []
-    const Saver = component(() =>
-      Effect.gen(function* () {
-        const saving = yield* useMachine(save)
-        saving.send(save.run("first"))
-        saving.send(save.run("second"))
-        return h.p(
-          saving.select((s) => {
-            if (s._tag === "Done") titles.push(s.input)
-            return s._tag
-          }),
-        )
-      }),
+it("with run: edits and run are ignored while Running; an edit after Done goes back to Idle", () => {
+  const { form } = setup()
+  const states = (events: ReadonlyArray<unknown>) =>
+    Effect.runSync(
+      Effect.map(simulate(form as never, events as never), (result) =>
+        (result.states as ReadonlyArray<{ _tag: string; value: string }>).map(
+          (s) => `${s._tag} ${s.value}`,
+        ),
+      ),
     )
-    const container = document.createElement("div")
-    yield* render(Saver(), container)
-    yield* Effect.sleep(40)
-    expect(container.textContent).toBe("Done")
-    expect(titles).toEqual(["first"])
-  }).pipe(Effect.scoped),
-)
+  expect(
+    states([
+      form.events.Typed({ title: "a" }),
+      form.run,
+      form.events.Typed({ title: "b" }),
+      form.run,
+    ]),
+  ).toEqual(["Idle ", "Idle a", "Running a"])
+  expect(
+    states([
+      form.events.Typed({ title: "a" }),
+      form.run,
+      { _tag: "Succeeded", result: 1 },
+      form.events.Typed({ title: "b" }),
+    ]),
+  ).toEqual(["Idle ", "Idle a", "Running a", "Done a", "Idle b"])
+})
 
-it.live("removing the component interrupts a running task", () =>
+it.live("removing the component interrupts the work", () =>
   Effect.gen(function* () {
-    const { runs, Saver, interrupted } = setup()
+    const { runs, Form, interrupted } = setup()
     const container = document.createElement("div")
     yield* Effect.scoped(
       Effect.gen(function* () {
-        yield* render(Saver(), container)
+        yield* render(Form(), container)
         click(container.querySelector("button"))
         yield* Effect.sleep(1)
         expect(runs).toHaveLength(1)
@@ -195,15 +212,21 @@ it.live("removing the component interrupts a running task", () =>
   }),
 )
 
-it("a task's input is typed, and a task with no input runs with no argument", () => {
-  const ping = taskMachine({ run: () => Effect.succeed("pong") })
-  expect(ping.run()).toMatchObject({ _tag: "Run" })
-  const save = taskMachine({
-    input: Schema.String,
-    run: (title: string) => Effect.succeed(title.length),
+it("types: events are declared, reserved names are refused, a machine without run has no run", () => {
+  const signOut = valueMachine({
+    value: Schema.Void,
+    initial: undefined,
+    run: () => Effect.succeed("bye"),
   })
-  // @ts-expect-error: save takes a string
-  save.run(1)
-  // @ts-expect-error: save needs its input
-  save.run()
+  expect(signOut.run).toMatchObject({ _tag: "Run" })
+  // @ts-expect-error: Typed takes a title string
+  setup().form.events.Typed({ title: 1 })
+  // @ts-expect-error: a value machine without run has no run event
+  void open.run
+  valueMachine({
+    value: Schema.Number,
+    initial: 0,
+    // @ts-expect-error: Run is the machine's own event
+    events: { Run: {} },
+  })
 })
