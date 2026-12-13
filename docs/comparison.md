@@ -42,7 +42,7 @@ Measured 2026-12-13 on one machine: AMD Ryzen 5 3600 (12 threads),
 | Types: `div` inside `ul`                       | **caught**                             | compiles                      | compiles                       | compiles                 | [types.ts](../bench/vs/types.ts), [types.solid.tsx](../bench/vs/types.solid.tsx) |
 | Types: missing route param                     | caught                                 | caught                        | caught                         | caught (`paths.items()`) | same                                                                             |
 | Types: wrong param / search type               | caught                                 | caught                        | caught                         | caught                   | same                                                                             |
-| Types: dependency never provided               | **caught** (`render`, `Router.make`)   | **caught** (mount Layer)      | **caught** (router context)    | compiles                 | same                                                                             |
+| Types: dependency never provided               | **caught** (`render`, `Router.layer`)  | **caught** (mount Layer)      | **caught** (router context)    | compiles                 | same                                                                             |
 | Types: route data read outside its route       | **caught** (a page gets its own match) | prevented (route as props)    | compiles                       | compiles                 | same                                                                             |
 
 **Where sigil loses.** Solid 2 renders and creates rows fastest, holds the least heap on the jfb table and
@@ -183,7 +183,7 @@ A caught mistake carries `@ts-expect-error` in [types.ts](../bench/vs/types.ts) 
 | missing route param       | caught                             | caught               | caught                                          | `paths.items()`: caught; `href={paths.items}`: compiles |
 | wrong param / search type | caught                             | caught               | caught                                          | caught                                                  |
 | route that doesn't exist  | n/a (routes are values)            | caught               | caught                                          | caught                                                  |
-| dependency never provided | caught (`render`, `Router.make`)   | caught (mount Layer) | router context: caught; React context: compiles | compiles, throws when built                             |
+| dependency never provided | caught (`render`, `Router.layer`)  | caught (mount Layer) | router context: caught; React context: compiles | compiles, throws when built                             |
 | route data outside route  | caught (a page gets its own match) | n/a (route as props) | compiles, throws at runtime                     | compiles, reads `undefined`                             |
 
 ## 7. Code size

@@ -1,4 +1,4 @@
-import { Cause, Context, Effect, Option, type Scope } from "effect"
+import { Cause, Context, Option, type Scope } from "effect"
 import { SigilError, SIGIL_NO_ROUTER } from "../diagnostics/codes.ts"
 import { computed, untrack, watch } from "../signal/core.ts"
 import { HostEffects } from "../render/platform.ts"
@@ -22,10 +22,10 @@ import {
   type HrefArgs,
   type MatchHandle,
   type ParamsOf,
-  printHref,
   type SearchOf,
 } from "./route.ts"
-import { type Match, Router, type RouterShape } from "./router.ts"
+import { internalsOf, type Match, Router, type RouterShape } from "./router.ts"
+import { printHref } from "./url.ts"
 
 /** How many Outlets are above: which match an Outlet renders. */
 const OutletDepth = Context.Reference<number>("sigil/router/OutletDepth", {
@@ -62,7 +62,7 @@ const renderMatch =
   () => {
     const status = match.status()
     const ErrorComponent = nearest(match.route, "errorComponent")
-    const reset = () => Effect.runSync(router.invalidate)
+    const reset = internalsOf(router).reset
     const showError = (cause: Cause.Cause<unknown>): Child =>
       ErrorComponent === undefined
         ? `Error: ${String(Cause.squash(cause))}`
@@ -144,7 +144,7 @@ export const Outlet: () => View<string, never, Scope.Scope> = component(
 
 /**
  * The root of a routed app: renders the matches of the `Router` service,
- * runs pages with the services `Router.make` was given (and the renderer's
+ * runs pages with the services `Router.layer` was given (and the renderer's
  * `HostEffects`), and keeps the
  * document title in sync. It needs `Router`, so a missing one is a type error
  * at `render`.
@@ -157,7 +157,7 @@ export const RouterView = (): View<string, never, Router> =>
     const host = Context.getOption(outer, HostEffects)
     return withRuntime(
       () =>
-        router.runtime.provide((context) => {
+        internalsOf(router).runtime.provide((context) => {
           const routed = Context.add(context, Router, router)
           return host._tag === "Some"
             ? Context.add(routed, HostEffects, host.value)
@@ -190,11 +190,9 @@ const handleOf = (
   refreshError: () => match.refreshError(),
   setSearch: (update, options) => {
     const search = { ...match.search.peek(), ...update(match.search.peek()) }
-    Effect.runSync(
-      router.navigate(
-        printHref(match.route, { params: match.params, search }),
-        options,
-      ),
+    internalsOf(router).go(
+      printHref(match.route, { params: match.params, search }),
+      options?.replace === true,
     )
   },
 })
@@ -241,7 +239,11 @@ export const Link: <T extends AnyTypedRoute>(
       readonly hash?: string
     }
   const href = printHref(to, { params, search, hash })
-  const intent = preload ?? router.defaults.preload
+  const internal = internalsOf(router)
+  // `false` turns preloading off for this link; otherwise the router's `preload` default decides.
+  const intent = () => {
+    if (preload !== false) internal.preload(href)
+  }
   return element("a", {
     ...rest,
     href,
@@ -260,12 +262,12 @@ export const Link: <T extends AnyTypedRoute>(
       )
         return
       event.preventDefault()
-      Effect.runSync(router.navigate(href))
+      internal.go(href, false)
     },
-    onMouseEnter: () => intent === "intent" && router.preload(href),
-    onFocus: () => intent === "intent" && router.preload(href),
-    onTouchStart: () => intent === "intent" && router.preload(href),
-    onMouseLeave: () => router.cancelPreload(href),
+    onMouseEnter: intent,
+    onFocus: intent,
+    onTouchStart: intent,
+    onMouseLeave: () => internal.cancelPreload(href),
     children,
   })
 })

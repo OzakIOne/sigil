@@ -1,4 +1,4 @@
-import { Deferred, Effect, Option, Scope } from "effect"
+import { Context, Deferred, Effect, Layer, Option, Scope } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { provideService } from "../render/scoped.ts"
 import { RouterView } from "../router/components.ts"
@@ -18,7 +18,7 @@ import { CapturedKeys, Live } from "./live.ts"
 /**
  * Server rendering of a routed app: the router runs the navigation of the
  * request's URL as it would in the browser, then the page is rendered to
- * HTML with the state the browser starts from (`Router.make({ state })`), so
+ * HTML with the state the browser starts from (`Router.layer({ state })`), so
  * the first load runs no loader twice; later navigations stay in the browser.
  */
 
@@ -73,8 +73,11 @@ const settle = <const Pages extends ReadonlyArray<Page<unknown>>>(
       back: () => {},
       listen: () => () => {},
     })
-    const router = yield* Router.make(options).pipe(
-      Effect.provideService(History, history),
+    const router = Context.get(
+      yield* Layer.build(Router.layer(options)).pipe(
+        Effect.provideService(History, history),
+      ),
+      Router,
     )
     const redirect = yield* Effect.raceFirst(
       Effect.as(router.settled, undefined),

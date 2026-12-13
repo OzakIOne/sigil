@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Context, Effect, Layer } from "effect"
 import { KeyValueStore } from "effect/persistence"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
@@ -18,10 +18,12 @@ const mountApp = Effect.gen(function* () {
   const container = document.createElement("div")
   document.body.append(container)
   yield* Effect.addFinalizer(() => Effect.sync(() => container.remove()))
-  const router = yield* Router.make({
-    root: rootRoute,
-    pages: [Route.page(todosRoute, TodoPage)],
-  })
+  const router = yield* Layer.build(
+    Router.layer({
+      root: rootRoute,
+      pages: [Route.page(todosRoute, TodoPage)],
+    }),
+  ).pipe(Effect.map(Context.get(Router)))
   yield* render(RouterView(), container).pipe(
     Effect.provideService(Router, router),
   )

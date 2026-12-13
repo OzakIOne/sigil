@@ -9,6 +9,7 @@ import {
   Fiber,
   FiberHandle,
   FiberMap,
+  FiberSet,
   Hash,
   Latch,
   Layer,
@@ -36,13 +37,18 @@ import { batch, type Accessor, type Signal, signal } from "../signal/core.ts"
 import { History, type HistoryAction, type Location } from "./history.ts"
 import {
   type AnyRoute,
+  type AnyTypedRoute,
+  type HrefArgs,
   type Lazy,
   type Page,
   type AnyPageComponent,
-  parseSearchValue,
+  type ParamsOf,
+  type Parsed,
   type Redirect,
   type RouteMeta,
+  type SearchOf,
 } from "./route.ts"
+import { type HrefOptions, printHref, rawSearch } from "./url.ts"
 
 /**
  * The client router. Matching is FindMyWay, the radix tree under Effect's
@@ -50,7 +56,7 @@ import {
  * branch (middleware), then every `loader` in parallel (handlers). A newer
  * navigation interrupts the older fiber, which interrupts its loaders. Every
  * fiber (navigations, loaders, preloads, revalidations) belongs to the Scope
- * `Router.make` runs in, with its services, so closing that Scope stops them
+ * `Router.layer` runs in, with its services, so closing that Scope stops them
  * all, and `TestClock`, loggers and tracers apply. A navigation is traced as
  * `sigil.navigate`, with a `sigil.beforeLoad` and a `sigil.loader` span per
  * route. A loader with `reactivityKeys` reloads when one of its keys is
@@ -78,7 +84,7 @@ export interface Defaults {
   readonly slowBeforeLoadMs: number
 }
 
-export const defaults: Defaults = {
+const defaults: Defaults = {
   preload: "intent",
   preloadDelay: 50,
   staleTime: 0,
@@ -149,13 +155,35 @@ export interface RouterShape {
   readonly notFound: Accessor<boolean>
   /** True while a navigation is loading (the old page is still shown). */
   readonly pending: Accessor<boolean>
-  readonly navigate: (
-    href: string,
-    options?: { readonly replace?: boolean },
+  /**
+   * Goes to `route`, with its params and search typed by the route:
+   * `router.navigate(noteRoute, { params: { id: 2 } })`. A URL from outside
+   * the app goes through `parse` first.
+   */
+  readonly navigate: <T extends AnyTypedRoute>(
+    route: T,
+    ...options: HrefArgs<
+      ParamsOf<T>,
+      SearchOf<T>,
+      { readonly replace?: boolean | undefined }
+    >
   ) => Effect.Effect<void>
-  /** Schedules an intent preload after `preloadDelay`; `cancelPreload` drops it. */
-  readonly preload: (href: string) => void
-  readonly cancelPreload: (href: string) => void
+  /**
+   * Reads a URL from outside the app (a `redirect` search param, an agent's
+   * input): the route it matches with its decoded params and search, or
+   * `None` when no route matches, a param does not decode, or it points to
+   * another origin.
+   */
+  readonly parse: (href: string) => Option.Option<Parsed>
+  /** Preloads `route` after `preloadDelay` (unless `preload` is off); `cancelPreload` drops a preload still waiting. */
+  readonly preload: <T extends AnyTypedRoute>(
+    route: T,
+    ...options: HrefArgs<ParamsOf<T>, SearchOf<T>>
+  ) => Effect.Effect<void>
+  readonly cancelPreload: <T extends AnyTypedRoute>(
+    route: T,
+    ...options: HrefArgs<ParamsOf<T>, SearchOf<T>>
+  ) => Effect.Effect<void>
   /**
    * Reloads every loader that has reactivity keys, as if all its keys were
    * invalidated: shown matches in place, cached ones on their next visit.
@@ -170,7 +198,6 @@ export interface RouterShape {
   readonly invalidate: Effect.Effect<void>
   readonly back: Effect.Effect<void>
   readonly meta: Accessor<ReadonlyArray<RouteMeta>>
-  readonly defaults: Defaults
   /** Succeeds once the current navigation has committed. */
   readonly settled: Effect.Effect<void>
   /**
@@ -186,8 +213,32 @@ export interface RouterShape {
    * without reloading the matches the state already carries.
    */
   readonly apply: (state: RouterState) => Effect.Effect<void>
-  /** Runs page bodies with the services `Router.make` was given, in its Scope. */
+}
+
+/**
+ * What the router's own components (`RouterView`, `Outlet`, `Link`) use and
+ * apps do not: the runtime pages run with, and synchronous forms of
+ * navigating and preloading for event handlers. Each runs its Effect in the
+ * router's Scope.
+ */
+interface Internals {
+  /** Runs page bodies with the services the router was given, in its Scope. */
   readonly runtime: Runtime
+  readonly go: (href: string, replace: boolean) => void
+  readonly preload: (href: string) => void
+  readonly cancelPreload: (href: string) => void
+  /** `invalidate`, for a route's error component's `reset`. */
+  readonly reset: () => void
+}
+
+const internals = new WeakMap<RouterShape, Internals>()
+
+/** @internal The internals of a router made by `Router.layer`. */
+export const internalsOf = (router: RouterShape): Internals => {
+  const found = internals.get(router)
+  if (found === undefined)
+    throw new Error("sigil: this Router was not made by Router.layer")
+  return found
 }
 
 interface Resolved {
@@ -197,6 +248,9 @@ interface Resolved {
   readonly search: Record<string, unknown>
   readonly notFound: boolean
 }
+
+/** The base parsed URLs resolve against: a URL with another origin is not the app's. */
+const origin = "http://sigil.local"
 
 const branchOf = (route: AnyRoute): Array<AnyRoute> => {
   const out: Array<AnyRoute> = []
@@ -211,13 +265,6 @@ const leaves = (
 ): Array<AnyRoute> => {
   if (route.children.length === 0) out.push(route)
   for (const child of route.children) leaves(child, out)
-  return out
-}
-
-const rawSearch = (search: string): Record<string, unknown> => {
-  const out: Record<string, unknown> = {}
-  for (const [key, value] of new URLSearchParams(search))
-    out[key] = parseSearchValue(value)
   return out
 }
 
@@ -304,7 +351,7 @@ const checkPages = (
   if (loads && !covered(route, pages))
     throw new SigilError(
       SIGIL_UNCHECKED_LOADER,
-      `Router.make, route "${route.fullPath}"`,
+      `Router.layer, route "${route.fullPath}"`,
     )
   for (const child of route.children) checkPages(child, pages)
 }
@@ -949,7 +996,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     }
 
     const preloadNow = Effect.fnUntraced(function* (href: string) {
-      const url = new URL(href, "http://sigil.local")
+      const url = new URL(href, origin)
       const resolved = resolve({
         pathname: url.pathname,
         search: url.search,
@@ -1041,34 +1088,57 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     })
     yield* Effect.addFinalizer(() => Effect.sync(unplace))
 
-    const shape = {
+    const go = (href: string, replace: boolean) => {
+      if (replay.travelling()) return
+      if (replace) history.replace(href)
+      else history.push(href)
+    }
+    const schedulePreload = (href: string) => {
+      if (config.preload === false) return
+      runPreload(
+        href,
+        Effect.sleep(config.preloadDelay).pipe(
+          Effect.andThen(Effect.forkIn(Effect.ignore(preloadNow(href)), scope)),
+        ),
+        { onlyIfMissing: true },
+      )
+    }
+    const cancelPreload = (href: string) => {
+      const timer = FiberMap.getUnsafe(preloads, href)
+      if (Option.isSome(timer)) timer.value.interruptUnsafe()
+    }
+    const hrefOf = (route: AnyRoute, to: HrefOptions | undefined) =>
+      printHref(route, to)
+
+    const shape: RouterShape = {
       location,
       matches,
       pending,
       notFound: notFoundSignal,
-      defaults: config,
-      navigate: (href, navigateOptions) =>
-        Effect.sync(() => {
-          if (replay.travelling()) return
-          if (navigateOptions?.replace === true) history.replace(href)
-          else history.push(href)
-        }),
-      preload: (href) => {
-        if (config.preload === false) return
-        runPreload(
+      navigate: (route, ...[to]) =>
+        Effect.sync(() => go(hrefOf(route, to), to?.replace === true)),
+      parse: (href) => {
+        const url = new URL(href, origin)
+        if (url.origin !== origin) return Option.none()
+        const resolved = resolve({
+          pathname: url.pathname,
+          search: url.search,
+          hash: url.hash,
           href,
-          Effect.sleep(config.preloadDelay).pipe(
-            Effect.andThen(
-              Effect.forkIn(Effect.ignore(preloadNow(href)), scope),
-            ),
-          ),
-          { onlyIfMissing: true },
-        )
+          key: "parse",
+        })
+        if (resolved.notFound) return Option.none()
+        return Option.some({
+          route: resolved.route as AnyTypedRoute,
+          params: resolved.params,
+          search: resolved.search,
+          hash: url.hash === "" ? undefined : url.hash.slice(1),
+        })
       },
-      cancelPreload: (href) => {
-        const timer = FiberMap.getUnsafe(preloads, href)
-        if (Option.isSome(timer)) timer.value.interruptUnsafe()
-      },
+      preload: (route, ...[to]) =>
+        Effect.sync(() => schedulePreload(hrefOf(route, to))),
+      cancelPreload: (route, ...[to]) =>
+        Effect.sync(() => cancelPreload(hrefOf(route, to))),
       invalidate: Effect.andThen(
         Cache.invalidateAll(cache),
         Effect.sync(() => start(location.peek(), "replace", true)),
@@ -1115,9 +1185,18 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
           })
           return meta === undefined ? [] : [meta]
         }),
-      runtime,
       settled: idle.await,
-    } satisfies RouterShape
+    }
+    const runTask = yield* FiberSet.makeRuntime<R, void, never>()
+    internals.set(shape, {
+      runtime,
+      go,
+      preload: schedulePreload,
+      cancelPreload,
+      reset: () => {
+        runTask(shape.invalidate)
+      },
+    })
     yield* (yield* WebMcp).router(
       leaves(options.root).filter((route) => pages.has(route)),
       shape,
@@ -1140,10 +1219,8 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
 export class Router extends Context.Service<Router, RouterShape>()(
   "sigil/router/Router",
 ) {
-  static readonly make = make
   static readonly layer = <const Pages extends ReadonlyArray<Page<unknown>>>(
     options: RouterOptions<Pages>,
   ) => Layer.effect(Router, make(options))
-  static readonly defaults = defaults
   static readonly readState = readState
 }

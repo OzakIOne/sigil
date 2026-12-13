@@ -1,5 +1,5 @@
-// A loader returns `query.get`, and no `QueryClient` is given to `Router.make` (SIGIL_MISSING_SERVICE).
-import { Effect, Schema } from "effect"
+// A loader returns `query.get`, and no `QueryClient` is given to `Router.layer` (SIGIL_MISSING_SERVICE).
+import { Effect, Layer, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { h } from "sigil/dom"
 import { Query } from "sigil/query"
@@ -17,15 +17,14 @@ const titleRoute = Route.make(rootRoute, {
   loader: () => titles.get(1),
 })
 
-const router = Router.make({
+const router = Router.layer({
   root: rootRoute,
   pages: [Route.page(titleRoute, (match) => h.h1(match.data))],
 })
 
 export const main = () =>
   Effect.runFork(
-    router.pipe(
-      Effect.scoped,
+    Layer.launch(router).pipe(
       Effect.provide([History.layerMemory("/title"), Reactivity.layer]),
     ),
   )

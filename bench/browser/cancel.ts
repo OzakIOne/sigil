@@ -5,7 +5,7 @@
  * `resource`, a component whose machine runs a task, and a route branch whose
  * loaders read a query and the API (left by navigating home).
  */
-import { Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { component, h, provideService, render, Show } from "sigil/dom"
@@ -84,15 +84,17 @@ const shown = valueMachine({
 const App = component(() =>
   Effect.gen(function* () {
     const visible = yield* useMachine(shown)
-    const router = yield* Router.make({
-      root: rootRoute,
-      pages: [
-        Route.page(rootRoute, () => h.div(Outlet())),
-        Route.page(homeRoute, () => h.p({ id: "home" }, "home")),
-        Route.page(layoutRoute, () => h.div(Outlet())),
-        Route.page(leafRoute, (match) => h.p(() => match.data())),
-      ],
-    })
+    const router = yield* Layer.build(
+      Router.layer({
+        root: rootRoute,
+        pages: [
+          Route.page(rootRoute, () => h.div(Outlet())),
+          Route.page(homeRoute, () => h.p({ id: "home" }, "home")),
+          Route.page(layoutRoute, () => h.div(Outlet())),
+          Route.page(leafRoute, (match) => h.p(() => match.data())),
+        ],
+      }),
+    ).pipe(Effect.map(Context.get(Router)))
     return h.main(
       ...parts.map((part) =>
         h.button(
@@ -100,7 +102,7 @@ const App = component(() =>
           `hide ${part}`,
         ),
       ),
-      h.button({ id: "go-home", onClick: router.navigate("/home") }, "home"),
+      h.button({ id: "go-home", onClick: router.navigate(homeRoute) }, "home"),
       Show({
         when: () => visible.value().query,
         children: () => QueryReader(),

@@ -7,6 +7,9 @@ import { layerCrossTab } from "sigil/live"
 import { EventLog } from "sigil/log"
 import { History, Route, Router, RouterView } from "sigil/router"
 
+/** The router's default `reloadDelay`: invalidations within it reload a match once. */
+const reloadDelay = 32
+
 const key = Route.keys<{ readonly note: number }>()
 const db = new Map<number, string>()
 
@@ -26,10 +29,12 @@ const tab = Effect.fnUntraced(function* (channel: string) {
     Layer.merge(History.layerMemory("/notes/1"), layerCrossTab(channel)),
   ).pipe(Scope.provide(scope))
   const container = document.createElement("div")
-  const router = yield* Router.make({
-    root: rootRoute,
-    pages: [Route.page(noteRoute, (note) => <h1>{() => note.data()}</h1>)],
-  }).pipe(Effect.provide(services))
+  const router = yield* Layer.build(
+    Router.layer({
+      root: rootRoute,
+      pages: [Route.page(noteRoute, (note) => <h1>{() => note.data()}</h1>)],
+    }),
+  ).pipe(Effect.map(Context.get(Router)), Effect.provide(services))
   yield* render(provideService(RouterView(), Router, router), container)
   yield* router.settled
   return {
@@ -46,7 +51,7 @@ const tab = Effect.fnUntraced(function* (channel: string) {
   }
 })
 
-const wait = Effect.sleep(Router.defaults.reloadDelay + 30)
+const wait = Effect.sleep(reloadDelay + 30)
 
 it.live("a write in one tab reloads what another tab shows", () =>
   Effect.gen(function* () {

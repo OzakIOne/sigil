@@ -108,7 +108,7 @@ Where sigil is better:
 
 - The content model catches `div` in `ul` at compile time; no other stack does.
 - A missing service and route data read outside its route are compile errors: a page only receives its own
-  route's match, and `render` and `Router.make` require every service the views, pages and loaders yield.
+  route's match, and `render` and `Router.layer` require every service the views, pages and loaders yield.
 - [forbidden/](../forbidden) holds 28 mistakes that must not compile, each with its expected error;
   `node scripts/proofs.ts` (part of `pnpm check`) fails when one compiles. They include an app creating its own
   writable state, writing to a projection, a link with a wrong param, a typed component failure no `recover`

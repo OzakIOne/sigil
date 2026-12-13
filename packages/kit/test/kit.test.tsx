@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Effect, Exit, Schema, Scope } from "effect"
+import { Context, Effect, Exit, Layer, Schema, Scope } from "effect"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { Reactivity } from "effect/reactivity"
@@ -257,14 +257,16 @@ it.live(
       const container = document.createElement("div")
       document.body.append(container)
       yield* Effect.gen(function* () {
-        const router = yield* Router.make({
-          root,
-          pages: [
-            Route.page(page, () =>
-              DialogDemo({ input: () => ({ defaultOpen: true }) }),
-            ),
-          ],
-        })
+        const router = yield* Layer.build(
+          Router.layer({
+            root,
+            pages: [
+              Route.page(page, () =>
+                DialogDemo({ input: () => ({ defaultOpen: true }) }),
+              ),
+            ],
+          }),
+        ).pipe(Effect.map(Context.get(Router)))
         yield* router.settled
         yield* render(provideService(RouterView(), Router, router), container)
       }).pipe(Effect.provide([History.layerMemory("/"), Reactivity.layer]))

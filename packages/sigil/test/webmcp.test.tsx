@@ -1,5 +1,14 @@
 import { it } from "@effect/vitest"
-import { Effect, Exit, Fiber, Layer, Logger, Schema, Scope } from "effect"
+import {
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Logger,
+  Schema,
+  Scope,
+} from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { component, provideService, render, Show } from "sigil/dom"
@@ -438,7 +447,9 @@ it.effect(
   () => {
     const fake = fakeModelContext()
     return Effect.gen(function* () {
-      const router = yield* Router.make({ root: rootRoute, pages })
+      const router = yield* Layer.build(
+        Router.layer({ root: rootRoute, pages }),
+      ).pipe(Effect.map(Context.get(Router)))
       const container = yield* mount(
         provideService(RouterView(), Router, router),
       )

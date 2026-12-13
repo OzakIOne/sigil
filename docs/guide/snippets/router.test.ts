@@ -1,9 +1,9 @@
 import { it } from "@effect/vitest"
-import { Effect, Schema } from "effect"
-import { Reactivity } from "effect/reactivity"
+import { Effect, Option, Schema } from "effect"
 import { expect } from "vitest"
-import { h, render } from "sigil/dom"
-import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
+import { h } from "sigil/dom"
+import { Link, Outlet, Route, Router, RouterView } from "sigil/router"
+import { role, Scene, text } from "sigil/test"
 
 const rootRoute = Route.root<{ readonly user: string | undefined }>({
   notFoundComponent: () => h.p("Not found"),
@@ -24,7 +24,7 @@ const postRoute = Route.make(postsRoute, {
   params: { id: Schema.FiniteFromString },
   beforeLoad: ({ context }) =>
     context.user === undefined
-      ? Effect.fail(Route.redirect(loginRoute.href()))
+      ? Effect.fail(Route.redirect(loginRoute))
       : Effect.succeed({ reader: context.user }),
   loader: ({ params }) => Effect.succeed({ title: `Post ${params.id}` }),
 })
@@ -48,36 +48,42 @@ const pages = [
 ]
 
 const app = (url: string, user?: string) =>
-  Effect.gen(function* () {
-    const router = yield* Router.make({
-      root: rootRoute,
-      pages,
-      context: { user },
-    })
-    const container = document.createElement("div")
-    yield* render(RouterView(), container).pipe(
-      Effect.provideService(Router, router),
-    )
-    yield* router.settled
-    return { container, history: yield* History, router }
-  }).pipe(Effect.provide([History.layerMemory(url), Reactivity.layer]))
+  Scene.make(RouterView(), {
+    url,
+    layers: [Router.layer({ root: rootRoute, pages, context: { user } })],
+  })
 
-it.live("nested routes render inside their layout's Outlet", () =>
+it.effect("nested routes render inside their layout's Outlet", () =>
   Effect.gen(function* () {
-    const { container } = yield* app("/posts/7?page=2", "ada")
-    expect(container.textContent).toBe(
-      "Postspost 2a, post 2bPost 7, read by ada",
-    )
+    const scene = yield* app("/posts/7?page=2", "ada")
+    yield* scene.expect(role("heading")).toHaveText("Post 7, read by ada")
+    yield* scene.expect(text(/^post 2a/)).toBeVisible
     expect(postRoute.href({ params: { id: 7 }, search: { page: 1 } })).toBe(
       "/posts/7",
     )
   }).pipe(Effect.scoped),
 )
 
-it.live("beforeLoad redirects", () =>
+it.effect("beforeLoad redirects", () =>
   Effect.gen(function* () {
-    const { history, router } = yield* app("/posts/7")
-    yield* router.settled
-    expect(history.location().pathname).toBe("/login")
+    const scene = yield* app("/posts/7")
+    yield* scene.expectUrl("/login")
+  }).pipe(Effect.scoped),
+)
+
+it.effect("navigate takes a route; a URL from outside is parsed first", () =>
+  Effect.gen(function* () {
+    const scene = yield* app("/login", "ada")
+    yield* scene.run(
+      Effect.gen(function* () {
+        const router = yield* Router
+        yield* router.navigate(postRoute, { params: { id: 3 } })
+        // A URL from a search param or an agent: a route of the app, or None.
+        const back = router.parse("/posts/7?page=2")
+        if (Option.isSome(back))
+          yield* router.navigate(back.value.route, back.value)
+      }),
+    )
+    yield* scene.expectUrl("/posts/7?page=2")
   }).pipe(Effect.scoped),
 )

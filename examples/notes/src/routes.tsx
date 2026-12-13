@@ -101,9 +101,9 @@ export const adminRoute = Route.make(rootRoute, {
     const user = session.user()
     if (Option.isNone(user)) {
       if (preload) return yield* Route.notFound()
-      return yield* Route.redirect(
-        loginRoute.href({ search: { redirect: "/admin" } }),
-      )
+      return yield* Route.redirect(loginRoute, {
+        search: { redirect: "/admin" },
+      })
     }
     return { user: user.value }
   }),

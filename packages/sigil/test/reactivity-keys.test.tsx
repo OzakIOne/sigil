@@ -1,11 +1,14 @@
 import { it } from "@effect/vitest"
-import { Effect, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { provideService, render } from "sigil/dom"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 import { events } from "sigil/sse"
+
+/** The router's default `reloadDelay`: invalidations within it reload a match once. */
+const reloadDelay = 32
 
 /** A store the loaders read; tests write it, then invalidate keys as a backend would. */
 const key = Route.keys<{ readonly notes: void; readonly note: number }>()
@@ -81,7 +84,9 @@ const mounted = Effect.gen(function* () {
   db.set(1, "one")
   db.set(2, "two")
   const container = document.createElement("div")
-  const router = yield* Router.make({ root: rootRoute, pages })
+  const router = yield* Layer.build(
+    Router.layer({ root: rootRoute, pages }),
+  ).pipe(Effect.map(Context.get(Router)))
   yield* render(provideService(RouterView(), Router, router), container)
   yield* router.settled
   loads.length = 0
@@ -92,7 +97,7 @@ const provide = (url: string) =>
   Effect.provide([History.layerMemory(url), Reactivity.layer])
 
 /** Lets the reload fibers that an invalidation forked run. */
-const flush = Effect.sleep(Router.defaults.reloadDelay + 20)
+const flush = Effect.sleep(reloadDelay + 20)
 
 it.live("invalidating a shown loader's key reloads it in place", () =>
   Effect.gen(function* () {
@@ -304,7 +309,7 @@ it.live("a reload shows refreshing while the old data stays", () =>
     backend.delay = 60
     db.set(1, "uno")
     yield* Reactivity.invalidate([key("note", 1)])
-    yield* Effect.sleep(Router.defaults.reloadDelay + 20)
+    yield* Effect.sleep(reloadDelay + 20)
     expect(status(container)).toBe("refreshing")
     expect(container.querySelector("h1")!.textContent).toBe("one")
     yield* Effect.sleep(80)

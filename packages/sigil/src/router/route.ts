@@ -6,8 +6,8 @@ import {
   Schema,
   type Scope,
 } from "effect"
-import { SigilError, SIGIL_MISSING_PARAM } from "../diagnostics/codes.ts"
 import type { Accessor } from "../signal/core.ts"
+import { type HrefOptions, printHref } from "./url.ts"
 import type {
   Child,
   ServiceFreeChild,
@@ -24,21 +24,50 @@ import type {
  * HttpRouter uses on the server.
  */
 
-/** The failure of a `beforeLoad` or `loader` that sends the user elsewhere; found by its tag. */
+/**
+ * The failure of a `beforeLoad` or `loader` that sends the user elsewhere;
+ * found by its tag. Made by `Route.redirect(route, ...)`, so it always names
+ * a route of the app.
+ */
 export class Redirect extends Data.TaggedError("Redirect")<{
-  readonly href: string
+  readonly route: AnyRoute
+  readonly to: HrefOptions
   readonly replace: boolean
-}> {}
+}> {
+  /** The URL it sends the user to. */
+  get href(): string {
+    return printHref(this.route, this.to)
+  }
+}
 
 /** The failure of a `beforeLoad` or `loader` that renders the nearest `notFound`; found by its tag. */
 export class NotFound extends Data.TaggedError("NotFound")<{
   readonly message: string
 }> {}
 
-export const redirect = (
-  href: string,
-  options?: { readonly replace?: boolean },
-): Redirect => new Redirect({ href, replace: options?.replace ?? true })
+/**
+ * Sends the user to `route` instead: `return yield* Route.redirect(loginRoute,
+ * { search: { redirect: "/admin" } })`. Its params and search are typed by
+ * the route, as in `href`. It replaces the history entry unless `replace` is
+ * `false`.
+ */
+export const redirect = <T extends AnyTypedRoute>(
+  route: T,
+  ...[options]: HrefArgs<
+    ParamsOf<T>,
+    SearchOf<T>,
+    { readonly replace?: boolean }
+  >
+): Redirect =>
+  new Redirect({
+    route,
+    to: {
+      params: options?.params,
+      search: options?.search,
+      hash: options?.hash,
+    },
+    replace: options?.replace ?? true,
+  })
 
 export const notFound = (message = "Not found"): NotFound =>
   new NotFound({ message })
@@ -121,7 +150,7 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
   ) => Effect.Effect<Data, E | Redirect | NotFound, R>
   /**
    * The Schema of the loader's data. A route with one can send its data from
-   * the server to the browser (`router.dehydrate`, `Router.make({ state })`),
+   * the server to the browser (`router.dehydrate`, `Router.layer({ state })`),
    * so the first load and single-flight writes do not run the loader again.
    */
   readonly schema?: Schema.Codec<Data, unknown>
@@ -245,7 +274,7 @@ export type PageServices<F> = F extends (match: any) => infer Out
   : never
 
 /**
- * A route paired with what it renders. `Router.make({ pages })` takes one per
+ * A route paired with what it renders. `Router.layer({ pages })` takes one per
  * route and requires the services of every page and every loader, so a
  * missing service is a type error.
  */
@@ -273,16 +302,38 @@ export const page = <T extends AnyTypedRoute, F extends PageComponent<T>>(
 
 type IsEmpty<A> = [keyof A] extends [never] ? true : false
 
-export type HrefArgs<Params, Search> =
+/**
+ * Where a URL of a route goes: its params (required when it has any), search
+ * and hash, plus `Extra` (`replace` for a navigation).
+ */
+export type HrefArgs<Params, Search, Extra = {}> =
   IsEmpty<Params> extends true
-    ? [options?: { readonly search?: Partial<Search>; readonly hash?: string }]
+    ? [
+        options?: {
+          readonly params?: undefined
+          readonly search?: Partial<Search> | undefined
+          readonly hash?: string | undefined
+        } & Extra,
+      ]
     : [
         options: {
           readonly params: Params
-          readonly search?: Partial<Search>
-          readonly hash?: string
-        },
+          readonly search?: Partial<Search> | undefined
+          readonly hash?: string | undefined
+        } & Extra,
       ]
+
+/**
+ * A URL read by `router.parse(href)`: the route it matches, its decoded params
+ * and search, and its hash. Navigate to it with `router.navigate(parsed.route,
+ * parsed)`.
+ */
+export interface Parsed<T extends AnyTypedRoute = AnyTypedRoute> {
+  readonly route: T
+  readonly params: ParamsOf<T>
+  readonly search: SearchOf<T>
+  readonly hash: string | undefined
+}
 
 export type AnyTypedRoute = Route<any, any, any, any, any, any>
 export type ParamsOf<T> =
@@ -303,25 +354,6 @@ const joinPath = (parent: string, segment: string | undefined): string => {
     return parent === "" ? "/" : parent
   const base = parent === "/" ? "" : parent
   return `${base}/${segment.replace(/^\/+/, "")}`.replace(/\/+$/, "") || "/"
-}
-
-/**
- * URL search values are JSON when they parse as JSON, strings otherwise, so
- * `?page=2` is the number 2 and `?q=abc` the string "abc" (TanStack's default).
- */
-export const parseSearchValue = (raw: string): unknown => {
-  try {
-    return JSON.parse(raw)
-  } catch {
-    return raw
-  }
-}
-
-export const stringifySearchValue = (value: unknown): string => {
-  if (typeof value === "string") {
-    return parseSearchValue(value) === value ? value : JSON.stringify(value)
-  }
-  return JSON.stringify(value)
 }
 
 const makeSearchCodec = (fields: StructFields | undefined) => {
@@ -436,43 +468,9 @@ const build = (
   return route
 }
 
-interface HrefOptions {
-  readonly params?: Record<string, unknown> | undefined
-  readonly search?: Record<string, unknown> | undefined
-  readonly hash?: string | undefined
-}
-
-/** Fills `:param` and `*` segments with the params encoded by their Schemas, and appends the encoded search. */
-export const printHref = (
-  route: AnyRoute,
-  options: HrefOptions = {},
-): string => {
-  const params = route.encodeParams(options.params ?? {})
-  const pathname = route.fullPath.replace(
-    /:([A-Za-z0-9_]+)|\*/g,
-    (match, name: string | undefined) => {
-      const value = name === undefined ? params["*"] : params[name]
-      if (value === undefined)
-        throw new SigilError(
-          SIGIL_MISSING_PARAM,
-          `${match} of ${route.fullPath}`,
-        )
-      return name === undefined
-        ? String(value)
-        : encodeURIComponent(String(value))
-    },
-  )
-  const encoded = route.encodeSearch(options.search ?? {})
-  const query = new URLSearchParams()
-  for (const [key, value] of Object.entries(encoded))
-    query.set(key, stringifySearchValue(value))
-  const search = query.toString()
-  return `${pathname}${search === "" ? "" : `?${search}`}${options.hash === undefined ? "" : `#${options.hash}`}`
-}
-
 type FieldsType<F> = F extends StructFields ? Schema.Struct<F>["Type"] : {}
 
-/** The root route: the app shell. Its context is what `Router.make` is given. */
+/** The root route: the app shell. Its context is what `Router.layer` is given. */
 export const root = <
   Ctx = {},
   const SF extends StructFields = {},

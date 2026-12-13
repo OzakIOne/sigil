@@ -1,5 +1,5 @@
 import { Effect, Result, Schema, type Scope } from "effect"
-import { type AnyRoute, printHref } from "../router/route.ts"
+import type { AnyRoute, AnyTypedRoute } from "../router/route.ts"
 import type { RouterLike } from "./service.ts"
 import { failure, inputCodec, type Registry, success } from "./tools.ts"
 
@@ -57,23 +57,24 @@ export const navigateTool = (
       >,
     )
     const go = (input: NavigateInput) => {
-      const route = byPath.get(input.route)!
-      const href = printHref(route, {
-        params: input.params,
-        search: input.search,
-      })
-      return router.navigate(href).pipe(
-        Effect.andThen(router.settled),
-        Effect.map(() =>
-          success({
-            href: router.location().href,
-            matches: router.matches().map((match) => ({
-              route: match.route.fullPath,
-              status: match.status(),
-            })),
-          }),
-        ),
-      )
+      const route = byPath.get(input.route)! as AnyTypedRoute
+      return router
+        .navigate(route, {
+          params: input.params,
+          search: input.search,
+        })
+        .pipe(
+          Effect.andThen(router.settled),
+          Effect.map(() =>
+            success({
+              href: router.location().href,
+              matches: router.matches().map((match) => ({
+                route: match.route.fullPath,
+                status: match.status(),
+              })),
+            }),
+          ),
+        )
     }
     yield* mcp.register({
       name: "navigate",

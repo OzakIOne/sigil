@@ -8,6 +8,9 @@ import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 // test driver: an argument the test changes from outside the component
 import { signal } from "../src/signal/core.ts"
 
+/** The router's default `reloadDelay`: invalidations within it reload a match once. */
+const reloadDelay = 32
+
 const key = Route.keys<{ readonly note: number }>()
 const db = new Map<number, string>()
 const lookups: Array<number> = []
@@ -183,18 +186,20 @@ it.live(
     Effect.gen(function* () {
       reset()
       const container = document.createElement("div")
-      const router = yield* Router.make({
-        root: rootRoute,
-        pages: [
-          Route.page(rootRoute, () => h.main(Outlet())),
-          Route.page(noteRoute, (note) =>
-            h.article(
-              h.h1(() => note.data()),
-              Title({ id: () => note.params.id }),
+      const router = yield* Layer.build(
+        Router.layer({
+          root: rootRoute,
+          pages: [
+            Route.page(rootRoute, () => h.main(Outlet())),
+            Route.page(noteRoute, (note) =>
+              h.article(
+                h.h1(() => note.data()),
+                Title({ id: () => note.params.id }),
+              ),
             ),
-          ),
-        ],
-      })
+          ],
+        }),
+      ).pipe(Effect.map(Context.get(Router)))
       yield* router.settled
       yield* render(provideService(RouterView(), Router, router), container)
       yield* wait(5)
@@ -205,7 +210,7 @@ it.live(
 
       db.set(1, "uno")
       yield* Reactivity.invalidate([key("note", 1)])
-      yield* wait(Router.defaults.reloadDelay + 20)
+      yield* wait(reloadDelay + 20)
       expect(container.querySelector("h1")!.textContent).toBe("uno")
       expect(container.querySelector("span")!.textContent).toBe("uno")
       expect(lookups).toEqual([1, 1])

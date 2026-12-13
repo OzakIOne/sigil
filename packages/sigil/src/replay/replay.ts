@@ -93,7 +93,7 @@ export interface ReplayShape {
     readonly detach: () => void
     readonly past: Option.Option<unknown>
   }
-  /** @internal `Router.make`'s side: registers the router; returns the unregister. */
+  /** @internal the router's side: registers the router; returns the unregister. */
   readonly place: (place: Place) => () => void
   /**
    * @internal A port's side: runs `deliver` now while live; while travelling,

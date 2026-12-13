@@ -268,6 +268,21 @@ const proofs: ReadonlyArray<Proof> = [
     errors: [{ code: "TS2554", text: "Expected 1 arguments, but got 0." }],
   },
   {
+    file: "navigate-missing-params.ts",
+    line: 7,
+    errors: [{ code: "TS2554", text: "Expected 2 arguments, but got 1." }],
+  },
+  {
+    file: "redirect-wrong-search-field.ts",
+    line: 7,
+    errors: [
+      {
+        code: "TS2561",
+        text: "'tabs' does not exist in type 'Partial<{ readonly tab: string; }>'",
+      },
+    ],
+  },
+  {
     file: "page-reads-another-routes-data.ts",
     line: 7,
     errors: [

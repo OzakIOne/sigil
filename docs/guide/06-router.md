@@ -46,32 +46,45 @@ whose default export is the page on first use.
 ```ts snippets/router.test.ts
   beforeLoad: ({ context }) =>
     context.user === undefined
-      ? Effect.fail(Route.redirect(loginRoute.href()))
+      ? Effect.fail(Route.redirect(loginRoute))
       : Effect.succeed({ reader: context.user }),
 ```
 
+`Route.redirect(route, { params, search })` names where it goes like `href` does, typed by that route.
+
 ## Running it
 
-`Router` is a service. `Router.layer({ root, pages })` (or the scoped Effect `Router.make`) requires the
-services of every page and every loader, a `History`: `History.layerBrowser` in an app (it removes its
-`popstate` listener when its Scope closes), `History.layerMemory(url)` in tests and on the server, and
-Effect's `Reactivity` (`Reactivity.layer` from `effect/reactivity`). A missing
-service is a type error where the app is assembled. A route that loads data must have a page, at it or below
-it, or `Router.make` fails: its loader's services would go unchecked. `RouterView()` needs `Router`; pages and
-components read it with `yield* Router`, whose `navigate`, `invalidate` and `back` are Effects.
+`Router` is a service, made by the Layer `Router.layer({ root, pages })`. It requires the services of every
+page and every loader, a `History`: `History.layerBrowser` in an app (it removes its `popstate` listener when
+its Scope closes), `History.layerMemory(url)` in tests and on the server, and Effect's `Reactivity`
+(`Reactivity.layer` from `effect/reactivity`). A missing service is a type error where the app is assembled. A
+route that loads data must have a page, at it or below it, or `Router.layer` fails: its loader's services would
+go unchecked. `RouterView()` needs `Router`. A test gives the Layer to a scene, which provides the `History`
+and the `Reactivity`:
 
 ```ts snippets/router.test.ts
-const router =
-  yield *
-  Router.make({
-    root: rootRoute,
-    pages,
-    context: { user },
+const app = (url: string, user?: string) =>
+  Scene.make(RouterView(), {
+    url,
+    layers: [Router.layer({ root: rootRoute, pages, context: { user } })],
   })
-const container = document.createElement("div")
-yield *
-  render(RouterView(), container).pipe(Effect.provideService(Router, router))
-yield* router.settled
+```
+
+## Navigating
+
+Pages, machine tasks and components read the router with `yield* Router`. Its `navigate`, `preload`,
+`invalidate` and `back` are Effects, and `navigate` takes a route, with params and search typed by it, as
+`href` and `Link` do. A URL that comes from outside the app (a `redirect` search param, an agent's input) is
+read with `router.parse(href)` first: the route it matches with its decoded params and search, or `None` for a
+URL that is not a page of the app (another origin included).
+
+```ts snippets/router.test.ts
+        const router = yield* Router
+        yield* router.navigate(postRoute, { params: { id: 3 } })
+        // A URL from a search param or an agent: a route of the app, or None.
+        const back = router.parse("/posts/7?page=2")
+        if (Option.isSome(back))
+          yield* router.navigate(back.value.route, back.value)
 ```
 
 Every fiber the router starts (navigations, loaders, preloads, background revalidations) runs with those

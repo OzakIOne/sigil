@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { component, provideService, render } from "sigil/dom"
@@ -100,7 +100,9 @@ const app = Effect.gen(function* () {
   const container = document.createElement("div")
   document.body.append(container)
   yield* Effect.addFinalizer(() => Effect.sync(() => container.remove()))
-  const router = yield* Router.make({ root: rootRoute, pages })
+  const router = yield* Layer.build(
+    Router.layer({ root: rootRoute, pages }),
+  ).pipe(Effect.map(Context.get(Router)))
   yield* render(provideService(RouterView(), Router, router), container)
   yield* router.settled
   const $ = (selector: string) => container.querySelector(selector)
@@ -211,7 +213,7 @@ it.live(
       const replay = yield* Replay
       click("#add")
       click("#add")
-      yield* router.navigate("/lamp")
+      yield* router.navigate(lampRoute)
       yield* router.settled
       click("#lamp")
       expect(text("#lamp")).toBe("On")
@@ -337,7 +339,7 @@ it.live("an exported session replays into a fresh app with the same DOM", () =>
       const { container, router, click } = yield* app
       click("#add")
       click("#add")
-      yield* router.navigate("/lamp")
+      yield* router.navigate(lampRoute)
       yield* router.settled
       click("#lamp")
       const session = (yield* Replay).session()

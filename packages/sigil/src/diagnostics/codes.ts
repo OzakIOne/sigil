@@ -21,7 +21,7 @@ export const SIGIL_MISSING_SERVICE: Diagnostic = {
   kind: "types",
   shows: "tsc: `Effect<…, never, Notes>` is not assignable / missing `Notes`",
   what: "A component, page or loader yields a service that nothing provides.",
-  fix: "Provide its Layer to the Effect that calls `render` or `Router.make`.",
+  fix: "Provide its Layer to the Effect that calls `render` or `Router.layer`.",
 }
 
 export const SIGIL_NEEDS_RENDER: Diagnostic = {

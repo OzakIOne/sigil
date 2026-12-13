@@ -226,7 +226,7 @@ export const adminRoute = Route.make(rootRoute, {
   path: "admin",
   beforeLoad: Effect.fnUntraced(function* () {    // middleware: redirect or extend the context
     const user = (yield* Session).user()
-    if (Option.isNone(user)) return yield* Route.redirect(loginRoute.href({ search: { redirect: "/admin" } }))
+    if (Option.isNone(user)) return yield* Route.redirect(loginRoute, { search: { redirect: "/admin" } })
     return { user: user.value }
   }),
 })
@@ -240,12 +240,12 @@ Route.page(noteRoute, Route.lazy(() => import("./pages/NotePage.tsx")))   // cod
 
 ### Pages
 
-Routes describe URLs and loading; pages are given to `Router.make` separately, one `Route.page(route, body)`
+Routes describe URLs and loading; pages are given to `Router.layer` separately, one `Route.page(route, body)`
 per route that renders something. The body receives a `MatchHandle` typed by that route, so reading another
 route's data is not expressible: there is no hook that takes a route. A child component gets the match or its
 data as a prop. A page body may be an Effect like a component's, and its services join those of its route's
-loaders in the `R` that `Router.make` requires. A route that loads data with no page at or below it would
-leave its loader's services unchecked, so `Router.make` fails on it.
+loaders in the `R` that `Router.layer` requires. A route that loads data with no page at or below it would
+leave its loader's services unchecked, so `Router.layer` fails on it.
 
 Only leaves are registered in FindMyWay, by full path, so ranking (static > param > wildcard) comes from the
 same radix tree HttpRouter uses on the server. A layout matches when one of its children does.

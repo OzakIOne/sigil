@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Effect, Layer, Logger } from "effect"
+import { Context, Effect, Layer, Logger } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { component, h, provideService, render } from "sigil/dom"
@@ -78,14 +78,16 @@ const routed = (beforeLoadMs: number) => {
     loader: () => Effect.succeed("account"),
   })
   return Effect.gen(function* () {
-    const router = yield* Router.make({
-      root: rootRoute,
-      pages: [
-        Route.page(rootRoute, () => h.main(Outlet())),
-        Route.page(accountRoute, (match) => h.p(match.data)),
-      ],
-      defaults: { slowBeforeLoadMs: 30 },
-    })
+    const router = yield* Layer.build(
+      Router.layer({
+        root: rootRoute,
+        pages: [
+          Route.page(rootRoute, () => h.main(Outlet())),
+          Route.page(accountRoute, (match) => h.p(match.data)),
+        ],
+        defaults: { slowBeforeLoadMs: 30 },
+      }),
+    ).pipe(Effect.map(Context.get(Router)))
     yield* render(
       provideService(RouterView(), Router, router),
       document.createElement("div"),

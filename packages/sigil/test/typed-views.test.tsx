@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Context, Data, Effect, Exit, Scope } from "effect"
+import { Context, Data, Effect, Exit, Layer, Scope } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import {
@@ -133,11 +133,13 @@ export const refused = (container: HTMLElement) => {
   const jsx = <main>{failing}</main>
   const root = Route.root({})
   const index = Route.make(root, { path: "/" })
-  const router = Router.make({
-    root,
-    // @ts-expect-error: the page's NoteMissing is not handled
-    pages: [Route.page(index, () => h.div(Note({ id: 2 })))],
-  })
+  const router = Layer.build(
+    Router.layer({
+      root,
+      // @ts-expect-error: the page's NoteMissing is not handled
+      pages: [Route.page(index, () => h.div(Note({ id: 2 })))],
+    }),
+  ).pipe(Effect.map(Context.get(Router)))
   const recovered = recover(failing, () => "gone")
   const none: Equals<ErrorsOf<typeof recovered>, never> = true
   return [
@@ -164,14 +166,17 @@ it.effect("a routed page renders its recover fallback", () =>
     const root = Route.root({})
     const index = Route.make(root, { path: "/" })
     const scope = yield* Scope.make()
-    const router = yield* Router.make({
-      root,
-      pages: [
-        Route.page(index, () =>
-          recover(h.div(Note({ id: 2 })), (error) => h.p(`no ${error.id}`)),
-        ),
-      ],
-    }).pipe(
+    const router = yield* Layer.build(
+      Router.layer({
+        root,
+        pages: [
+          Route.page(index, () =>
+            recover(h.div(Note({ id: 2 })), (error) => h.p(`no ${error.id}`)),
+          ),
+        ],
+      }),
+    ).pipe(
+      Effect.map(Context.get(Router)),
       Effect.provide([History.layerMemory("/"), Reactivity.layer]),
       Scope.provide(scope),
     )

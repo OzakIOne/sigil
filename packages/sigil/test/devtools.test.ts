@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import {
   FetchHttpClient,
   HttpClient,
@@ -18,6 +18,9 @@ import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Replay } from "sigil/replay"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 import { Live } from "sigil/server"
+
+/** The router's default `reloadDelay`: invalidations within it reload a match once. */
+const reloadDelay = 32
 
 const origin = "http://app.local"
 const titles = new Map([[1, "one"]])
@@ -97,11 +100,13 @@ const clientLayer = (handler: (request: Request) => Promise<Response>) =>
 /** A browser page at /notes/1 sending its log to the devtools and following the live channel. */
 const page = Effect.gen(function* () {
   const container = document.createElement("div")
-  const router = yield* Router.make({
-    root: rootRoute,
-    pages,
-    defaults: { slowBeforeLoadMs: 1 },
-  })
+  const router = yield* Layer.build(
+    Router.layer({
+      root: rootRoute,
+      pages,
+      defaults: { slowBeforeLoadMs: 1 },
+    }),
+  ).pipe(Effect.map(Context.get(Router)))
   yield* render(provideService(RouterView(), Router, router), container)
   yield* router.settled
   yield* follow(`${origin}/live`, { retry: 20 }).pipe(
@@ -235,7 +240,7 @@ it.live(
       yield* Effect.promise(() =>
         web.handler(new Request(`${origin}/write`, { method: "POST" })),
       )
-      yield* Effect.sleep(Router.defaults.reloadDelay + 100)
+      yield* Effect.sleep(reloadDelay + 100)
       expect(container.querySelector("h1")!.textContent).toBe("uno")
 
       const client = yield* HttpClient.HttpClient.pipe(Effect.provide(services))

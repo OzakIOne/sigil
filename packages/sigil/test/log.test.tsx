@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { provideService, render } from "sigil/dom"
@@ -9,6 +9,9 @@ import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 import { makeLog } from "../src/log/log.ts"
 // test driver: a watcher reading the log, as a devtools view does
 import { owner, watch } from "../src/signal/core.ts"
+
+/** The router's default `reloadDelay`: invalidations within it reload a match once. */
+const reloadDelay = 32
 
 const LampState = State({ Off: {}, On: {} })
 const LampEvent = Event({ Switch: {} })
@@ -88,11 +91,13 @@ const pages = [
 
 const app = Effect.gen(function* () {
   const container = document.createElement("div")
-  const router = yield* Router.make({
-    root: rootRoute,
-    pages,
-    defaults: { slowBeforeLoadMs: 1 },
-  })
+  const router = yield* Layer.build(
+    Router.layer({
+      root: rootRoute,
+      pages,
+      defaults: { slowBeforeLoadMs: 1 },
+    }),
+  ).pipe(Effect.map(Context.get(Router)))
   yield* render(provideService(RouterView(), Router, router), container)
   yield* router.settled
   const click = (id: string) =>
@@ -110,7 +115,7 @@ const provide = <L extends Layer.Layer<never> | undefined>(log?: L) =>
   )
 
 /** Lets the reload that an invalidation scheduled run. */
-const flush = Effect.sleep(Router.defaults.reloadDelay + 20)
+const flush = Effect.sleep(reloadDelay + 20)
 
 it.live(
   "the event log records navigations, loaders, reloads, transitions (with machine tasks) and diagnostics in order",

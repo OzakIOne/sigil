@@ -2,6 +2,7 @@ import { Context, Effect, type Scope } from "effect"
 import type { Tagged } from "../machine/machine.ts"
 import type { Location } from "../router/history.ts"
 import type { AnyRoute } from "../router/route.ts"
+import type { RouterShape } from "../router/router.ts"
 
 /**
  * WebMCP: a page registers tools that in-browser agents call
@@ -67,10 +68,7 @@ export interface MachineLike {
 
 /** What the `navigate` tool reads of the router. */
 export interface RouterLike {
-  readonly navigate: (
-    href: string,
-    options?: { readonly replace?: boolean },
-  ) => Effect.Effect<void>
+  readonly navigate: RouterShape["navigate"]
   readonly settled: Effect.Effect<void>
   readonly location: () => Location
   readonly matches: () => ReadonlyArray<{

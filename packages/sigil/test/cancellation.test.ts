@@ -328,24 +328,26 @@ const pages = [
   Route.page(keyedRoute, (match) => h.p(() => match.data())),
 ] as const
 
-for (const [path, name] of [
-  ["/loader", "loader"],
-  ["/query", "loader-query"],
+for (const [route, name] of [
+  [loaderRoute, "loader"],
+  [queryRoute, "loader-query"],
 ] as const)
   it.live(
-    `navigating away from ${path} interrupts its loader's request on the server`,
+    `navigating away from ${route.href()} interrupts its loader's request on the server`,
     () =>
       Effect.gen(function* () {
         const server = yield* startServer(Layer.empty)
         origin = server.origin
-        const router = yield* Router.make({ root: rootRoute, pages })
+        const router = yield* Layer.build(
+          Router.layer({ root: rootRoute, pages }),
+        ).pipe(Effect.map(Context.get(Router)))
         const container = document.createElement("div")
         yield* render(provideService(RouterView(), Router, router), container)
         yield* until(
           () => server.calls.started.includes(name),
           "loader started",
         )
-        yield* router.navigate("/home")
+        yield* router.navigate(homeRoute)
         yield* router.settled
         expect(container.textContent).toBe("home")
         yield* until(
@@ -354,13 +356,13 @@ for (const [path, name] of [
         )
       }).pipe(
         Effect.scoped,
-        Effect.provide(Layer.merge(browser, History.layerMemory(path))),
+        Effect.provide(Layer.merge(browser, History.layerMemory(route.href()))),
       ),
   )
 
-for (const [how, path] of [
-  ["revalidation", "/reload"],
-  ["keyed reload", "/keyed"],
+for (const [how, route] of [
+  ["revalidation", reloadRoute],
+  ["keyed reload", keyedRoute],
 ] as const)
   it.live(
     `navigating away from a shown page interrupts its ${how} on the server`,
@@ -370,16 +372,18 @@ for (const [how, path] of [
         origin = server.origin
         reloads = 0
         released.add("reload-0")
-        const router = yield* Router.make({ root: rootRoute, pages })
+        const router = yield* Layer.build(
+          Router.layer({ root: rootRoute, pages }),
+        ).pipe(Effect.map(Context.get(Router)))
         const container = document.createElement("div")
         yield* render(provideService(RouterView(), Router, router), container)
         yield* router.settled
         expect(container.textContent).toBe("reload-0")
         if (how === "revalidation") {
           // Back to a stale page: it shows the cached data and reloads in the background.
-          yield* router.navigate("/home")
+          yield* router.navigate(homeRoute)
           yield* router.settled
-          yield* router.navigate(path)
+          yield* router.navigate(route)
           yield* router.settled
           expect(container.textContent).toBe("reload-0")
         } else yield* Reactivity.invalidate([reloadKey("page")])
@@ -387,21 +391,21 @@ for (const [how, path] of [
           () => server.calls.started.includes("reload-1"),
           `${how} started`,
         )
-        yield* router.navigate("/home")
+        yield* router.navigate(homeRoute)
         yield* router.settled
         yield* until(
           () => server.calls.interrupted.includes("reload-1"),
           `${how} interrupted on the server`,
         )
         // The answer from before the invalidation is not kept as fresh: coming back loads again.
-        yield* router.navigate(path)
+        yield* router.navigate(route)
         yield* until(
           () => server.calls.started.includes("reload-2"),
           "the next visit loads again",
         )
       }).pipe(
         Effect.scoped,
-        Effect.provide(Layer.merge(browser, History.layerMemory(path))),
+        Effect.provide(Layer.merge(browser, History.layerMemory(route.href()))),
       ),
   )
 
@@ -427,7 +431,9 @@ it.live(
         "query started",
       )
       // The /query loader joins the same lookup, then the component leaves.
-      const router = yield* Router.make({ root: rootRoute, pages })
+      const router = yield* Layer.build(
+        Router.layer({ root: rootRoute, pages }),
+      ).pipe(Effect.map(Context.get(Router)))
       yield* Effect.sleep(20)
       shown.set(false)
       yield* Effect.sleep(50)

@@ -1,4 +1,4 @@
-import { Context, Effect, Schema, type Scope } from "effect"
+import { Context, Effect, Layer, Schema, type Scope } from "effect"
 import {
   report,
   SIGIL_NO_ROUTER,
@@ -55,15 +55,17 @@ describe("mistakes", () => {
     void page
   })
 
-  it("a loader's or page's missing service is a type error at Router.make", () => {
+  it("a loader's or page's missing service is a type error at Router.layer", () => {
     const route = Route.make(rootRoute, {
       path: "titles",
       loader: () => Notes.use((notes) => Effect.succeed(notes.title)),
     })
-    const program = Router.make({
-      root: rootRoute,
-      pages: [Route.page(route, (match) => h.p(match.data))],
-    })
+    const program = Layer.build(
+      Router.layer({
+        root: rootRoute,
+        pages: [Route.page(route, (match) => h.p(match.data))],
+      }),
+    ).pipe(Effect.map(Context.get(Router)))
     const needs: Equals<
       Needs<typeof program>,
       Notes | History | Reactivity.Reactivity | Scope.Scope
@@ -80,12 +82,13 @@ describe("mistakes", () => {
     expect(() =>
       Effect.runSync(
         Effect.scoped(
-          Router.make({ root, pages: [] }).pipe(
+          Layer.build(Router.layer({ root, pages: [] })).pipe(
+            Effect.map(Context.get(Router)),
             Effect.provide([History.layerMemory("/"), Reactivity.layer]),
           ),
         ),
       ),
-    ).toThrow(report(SIGIL_UNCHECKED_LOADER, 'Router.make, route "/x"'))
+    ).toThrow(report(SIGIL_UNCHECKED_LOADER, 'Router.layer, route "/x"'))
   })
 
   it("a missing Router is a type error at render; a Link outside one names the fix", () => {

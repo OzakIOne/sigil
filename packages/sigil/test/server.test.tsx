@@ -22,6 +22,9 @@ import {
 } from "sigil/router"
 import { Live, renderPage, singleFlight, stateScript } from "sigil/server"
 
+/** The router's default `reloadDelay`: invalidations within it reload a match once. */
+const reloadDelay = 32
+
 /**
  * One app, run on a server (HttpRouter, `renderPage`, `Live`) and in a
  * browser (happy-dom, `Router`, `follow`), talking over a fetch-shaped
@@ -115,7 +118,8 @@ const noteRoute = Route.make(listRoute, {
 })
 const oldRoute = Route.make(rootRoute, {
   path: "old",
-  beforeLoad: () => Effect.fail(Route.redirect("/notes/1")),
+  beforeLoad: () =>
+    Effect.fail(Route.redirect(noteRoute, { params: { id: 1 } })),
 })
 const brokenRoute = Route.make(rootRoute, {
   path: "broken",
@@ -283,11 +287,15 @@ const browser = Effect.fnUntraced(function* (
     ),
   ).pipe(Scope.provide(scope))
   const container = args.container ?? document.createElement("div")
-  const router = yield* Router.make({
-    ...options,
-    ...(args.state === undefined ? {} : { state: args.state }),
-    defaults: { reloadDelay: args.reloadDelay ?? Router.defaults.reloadDelay },
-  }).pipe(Effect.provide(services))
+  const router = yield* Layer.build(
+    Router.layer({
+      ...options,
+      ...(args.state === undefined ? {} : { state: args.state }),
+      defaults: {
+        reloadDelay: args.reloadDelay ?? reloadDelay,
+      },
+    }),
+  ).pipe(Effect.map(Context.get(Router)), Effect.provide(services))
   yield* router.settled
   // A server-rendered container is adopted; an empty one is rendered.
   yield* (args.state === undefined ? render : hydrate)(

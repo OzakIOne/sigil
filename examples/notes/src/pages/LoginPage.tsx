@@ -1,13 +1,15 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { useMachine, valueMachine } from "sigil/machine"
 import { type Route, Router } from "sigil/router"
 import { Session } from "../Session.ts"
-import { loginRoute } from "../routes.tsx"
+import { indexRoute, loginRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
 /**
  * The form: the name in the field. `run` signs in with it and navigates to
- * the page given at the click; a second click while it runs is ignored.
+ * the page given at the click (a URL from the address bar, so it is parsed:
+ * one that is not a page of the app goes home); a second click while it runs
+ * is ignored.
  */
 const login = valueMachine({
   name: "login",
@@ -19,7 +21,17 @@ const login = valueMachine({
     input: Schema.Struct({ redirectUri: Schema.String }),
     run: Effect.fnUntraced(function* ({ value, input }) {
       yield* (yield* Session).signIn(value)
-      yield* (yield* Router).navigate(input.redirectUri, { replace: true })
+      const router = yield* Router
+      yield* Option.match(router.parse(input.redirectUri), {
+        onNone: () => router.navigate(indexRoute, { replace: true }),
+        onSome: (to) =>
+          router.navigate(to.route, {
+            params: to.params,
+            search: to.search,
+            hash: to.hash,
+            replace: true,
+          }),
+      })
     }),
   },
 })
