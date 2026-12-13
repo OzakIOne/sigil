@@ -1,18 +1,14 @@
 import { Context, Effect, Layer, Option, Semaphore } from "effect"
 import { KeyValueStore } from "effect/persistence"
 import { Reactivity } from "effect/reactivity"
+import { TodosUnavailable, WriteRefused } from "../api.ts"
 import { applyWrite, key, normalize, Todos, type Write } from "../Todo.ts"
-import {
-  TodoList,
-  TodoWrites,
-  TodosUnavailable,
-  WriteRefused,
-} from "../Todos.ts"
 
 /**
- * The server's list, in a `KeyValueStore` (files under `.data/` in dev, memory
- * in tests). One write at a time; each invalidates `key("todos")` through the
- * `Reactivity` the live channel publishes, so every other page reloads.
+ * The server's list, in a `KeyValueStore` (files under `.data/` when served,
+ * memory in tests). One write at a time; each invalidates `key("todos")`
+ * through the `Reactivity` the live channel publishes, so every other page
+ * reloads.
  */
 export class Store extends Context.Service<
   Store,
@@ -53,17 +49,3 @@ export class Store extends Context.Service<
     }),
   )
 }
-
-/** The route's loader on the server reads the store directly. */
-export const listLayer = Layer.effect(
-  TodoList,
-  Store.use((store) => Effect.succeed(TodoList.of({ list: store.list }))),
-)
-
-/** A server render builds the page, whose machine needs `TodoWrites`, but never sends a write. */
-export const writesLayer = Layer.succeed(
-  TodoWrites,
-  TodoWrites.of({
-    send: () => Effect.die("a server render does not send writes"),
-  }),
-)

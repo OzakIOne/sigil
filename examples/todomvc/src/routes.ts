@@ -1,7 +1,7 @@
 import { h } from "sigil/dom"
 import { Route } from "sigil/router"
 import { Filter, key, Todos } from "./Todo.ts"
-import { TodoList } from "./Todos.ts"
+import { listTodos } from "./api.ts"
 
 export const rootRoute = Route.root({
   notFoundComponent: () => h.p("Nothing here."),
@@ -21,7 +21,7 @@ export const todosRoute = Route.make(rootRoute, {
   search: {
     show: Route.withDefault(Filter, "all"),
   },
-  loader: () => TodoList.use((todos) => todos.list),
+  loader: () => listTodos({}),
   schema: Todos,
   reactivityKeys: () => [key("todos")],
   meta: () => ({ title: "sigil • TodoMVC" }),

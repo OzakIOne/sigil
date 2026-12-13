@@ -1,8 +1,7 @@
-import { Effect, Schema } from "effect"
+import { Schema } from "effect"
 import { Event, Machine, State } from "sigil/machine"
-import { Router } from "sigil/router"
 import { applyWrite, normalize, type Todos, Write } from "./Todo.ts"
-import { TodoWrites } from "./Todos.ts"
+import { send } from "./api.ts"
 
 /**
  * The page's state: the writes on their way, oldest first, the todo being
@@ -89,21 +88,13 @@ export const todosMachine = Machine.make({
   .reenter(TodosState.Sending, TodosEvent.Refused, ({ state, event }) =>
     settle({ ...state, pending: state.pending.slice(1), error: event.reason }),
   )
-  .task(
-    TodosState.Sending,
-    Effect.fnUntraced(function* ({ state }) {
-      const writes = yield* TodoWrites
-      const router = yield* Router
-      const answer = yield* writes.send(
-        state.pending[0]!,
-        router.location().href,
-      )
-      // The route's data becomes the server's list (writes are idempotent, so
-      // the head write still pending until `Sent` shows once).
-      yield* router.apply(answer.state)
-    }),
-    {
-      onSuccess: () => TodosEvent.Sent,
-      onFailure: (error) => TodosEvent.Refused({ reason: error.reason }),
-    },
-  )
+  // The server function's answer carries the route's new data (single
+  // flight): the page shows the server's list (writes are idempotent, so the
+  // head write still pending until `Sent` shows once).
+  .task(TodosState.Sending, ({ state }) => send(state.pending[0]!), {
+    onSuccess: () => TodosEvent.Sent,
+    onFailure: (error) =>
+      TodosEvent.Refused({
+        reason: error._tag === "WriteRefused" ? error.reason : error.message,
+      }),
+  })

@@ -1,6 +1,8 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
+import { HttpRouter } from "effect/http"
 import { Reactivity } from "effect/reactivity"
+import { Live } from "sigil/server"
 import { expect } from "vitest"
 import { Router, RouterView } from "sigil/router"
 import { label, role, Scene, text } from "sigil/test"
@@ -12,27 +14,25 @@ import {
   type Todos,
   type Write,
 } from "../src/Todo.ts"
-import { TodoList, TodoWrites, WriteRefused } from "../src/Todos.ts"
+import { WriteRefused } from "../src/api.ts"
+import { functions } from "../src/server/backend.ts"
+import { Store } from "../src/server/Store.ts"
 
 /**
- * The TodoMVC spec, as a user drives it, against an in-memory server: a load
- * takes 50 ms, a write 100 ms and invalidates the list's key as the real
- * server does; a title with "refuse" in it is refused.
+ * The TodoMVC spec, as a user drives it, against the server functions'
+ * handlers on an in-memory store: a load takes 50 ms, a write 100 ms and
+ * invalidates the list's key as the real store does; a title with "refuse"
+ * in it is refused.
  */
 const backend = (start: Todos = []) => {
   const server = { todos: start, writes: [] as Array<string> }
-  const list = Layer.succeed(
-    TodoList,
-    TodoList.of({
-      list: Effect.sync(() => server.todos).pipe(Effect.delay(50)),
-    }),
-  )
-  const writes = Layer.effect(
-    TodoWrites,
+  const store = Layer.effect(
+    Store,
     Effect.gen(function* () {
       const reactivity = yield* Reactivity.Reactivity
-      return TodoWrites.of({
-        send: Effect.fnUntraced(
+      return Store.of({
+        list: Effect.sync(() => server.todos).pipe(Effect.delay(50)),
+        apply: Effect.fnUntraced(
           function* (write: Write) {
             yield* Effect.sleep(100)
             if ("title" in write && write.title.includes("refuse"))
@@ -43,14 +43,19 @@ const backend = (start: Todos = []) => {
             const valid = normalize(write)
             if (valid !== undefined)
               server.todos = applyWrite(server.todos, valid)
-            return { todos: server.todos, state: { matches: [], keys: [] } }
+            return server.todos
           },
-          (send) => reactivity.mutation([key("todos")], send),
+          (apply) => reactivity.mutation([key("todos")], apply),
         ),
       })
     }),
   )
-  return { server, layer: Layer.mergeAll(list, writes) }
+  const layer = functions.pipe(
+    Layer.provide(HttpRouter.layer),
+    Layer.provideMerge(store),
+    Layer.provideMerge(Live.layer()),
+  )
+  return { server, layer }
 }
 
 const todo = (id: string, title: string, completed = false) => ({
