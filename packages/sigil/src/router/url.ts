@@ -6,6 +6,13 @@ import type { AnyRoute } from "./route.ts"
  * `route.href(...)` and read one with `router.parse(href)`.
  */
 
+/** What marks a `Route.defer` field of loader data. */
+export const DeferTypeId = "~sigil/router/Defer"
+
+/** Whether a field of loader data is `Route.defer(effect)`. */
+export const isDefer = (u: unknown): u is { readonly effect: unknown } =>
+  typeof u === "object" && u !== null && DeferTypeId in u
+
 /**
  * URL search values are JSON when they parse as JSON, strings otherwise, so
  * `?page=2` is the number 2 and `?q=abc` the string "abc" (TanStack's default).

@@ -117,6 +117,14 @@ It is `data-status="active"` on its path and the paths below (`exact` for its pa
 also needs those fields to match), `"pending"` while the navigation to it loads (`router.pendingLocation()`),
 and `aria-current="page"` on exactly its page.
 
+## Deferred data
+
+A field of what a loader returns may be `Route.defer(effect)`: it starts with the loader, so there is no
+waterfall, but the navigation does not wait for it. The page reads it as an accessor of an `AsyncResult`
+(`match.data().comments()`); a match that leaves interrupts it. On the server, `renderPage` waits for it and
+sends its value with the route's `schema`, which describes the resolved data, so the browser shows it without
+loading. See [router-defer.test.tsx](../../packages/sigil/test/router-defer.test.tsx).
+
 ## Blocking a navigation
 
 `yield* Router.block((to) => effect)` in a component body keeps the user on the page while the component is

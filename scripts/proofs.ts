@@ -565,7 +565,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "schema-not-the-loader-data.ts",
-    line: 8,
+    line: 9,
     errors: [
       {
         code: "TS2322",

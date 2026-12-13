@@ -32,7 +32,7 @@ import { makeRuntime } from "../render/scoped.ts"
 import { reporting, Work } from "../test/work.ts"
 import type { Runtime } from "../signal/services.ts"
 import * as FindMyWay from "effect/http/FindMyWay"
-import { Reactivity } from "effect/reactivity"
+import { AsyncResult, Reactivity } from "effect/reactivity"
 import { batch, type Accessor, type Signal, signal } from "../signal/core.ts"
 import { History, type HistoryAction, type Location } from "./history.ts"
 import {
@@ -42,13 +42,14 @@ import {
   type Lazy,
   type Page,
   type AnyPageComponent,
+  type Defer,
   type ParamsInOf,
   type Parsed,
   type Redirect,
   type RouteMeta,
   type SearchOf,
 } from "./route.ts"
-import { type HrefOptions, printHref, rawSearch } from "./url.ts"
+import { type HrefOptions, isDefer, printHref, rawSearch } from "./url.ts"
 
 /**
  * The client router. Matching is FindMyWay, the radix tree under Effect's
@@ -237,8 +238,43 @@ interface Internals {
   readonly cancelPreload: (href: string) => void
   /** `invalidate`, for a route's error component's `reset`. */
   readonly reset: () => void
+  /** Waits for the deferred fields (`Route.defer`) of the shown matches: the server renders them. */
+  readonly awaitDeferred: Effect.Effect<void>
   /** What `Router.block` registered: each answers whether to stay. */
   readonly blockers: Set<Blocker>
+}
+
+/** A deferred field of shown loader data: its result, and the fiber that loads it. */
+interface DeferredField {
+  readonly cell: Signal<AsyncResult.AsyncResult<unknown, unknown>>
+  readonly fiber: Fiber.Fiber<void> | undefined
+}
+
+/** The deferred fields of loader data objects the router made. */
+const deferredOf = new WeakMap<object, ReadonlyMap<string, DeferredField>>()
+
+/** The deferred fields of `data`, if the router made it with some. */
+const fieldsOf = (
+  data: unknown,
+): ReadonlyMap<string, DeferredField> | undefined =>
+  typeof data === "object" && data !== null ? deferredOf.get(data) : undefined
+
+/** Loader data whose deferred fields are already loaded (seeded from the server). */
+const withResults = (
+  data: Record<string, unknown>,
+  keys: ReadonlyArray<string>,
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = { ...data }
+  const fields = new Map<string, DeferredField>()
+  for (const key of keys) {
+    const cell = signal<AsyncResult.AsyncResult<unknown, unknown>>(
+      AsyncResult.success(data[key]),
+    )
+    out[key] = () => cell()
+    fields.set(key, { cell, fiber: undefined })
+  }
+  deferredOf.set(out, fields)
+  return out
 }
 
 /** A navigation blocker: `true` keeps the user where they are. */
@@ -325,7 +361,12 @@ const isNotFound = (cause: Cause.Cause<unknown>): boolean => {
  */
 export const RouterState = Schema.Struct({
   matches: Schema.Array(
-    Schema.Struct({ id: Schema.String, data: Schema.Json }),
+    Schema.Struct({
+      id: Schema.String,
+      data: Schema.Json,
+      /** The fields that were deferred (`Route.defer`): the page reads them as resolved results. */
+      deferred: Schema.optional(Schema.Array(Schema.String)),
+    }),
   ),
   keys: Schema.Array(Schema.String),
   live: Schema.optional(Schema.String),
@@ -572,6 +613,47 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       return config[key]
     }
 
+    /**
+     * Starts the deferred fields of loader data (`Route.defer`) in the
+     * router's Scope, with the loader's services, without waiting: each
+     * becomes an accessor of its `AsyncResult`.
+     */
+    const startDeferred = (data: unknown): Effect.Effect<unknown> =>
+      Effect.gen(function* () {
+        if (typeof data !== "object" || data === null || Array.isArray(data))
+          return data
+        const entries = Object.entries(data).filter(([, value]) =>
+          isDefer(value),
+        )
+        if (entries.length === 0) return data
+        const out: Record<string, unknown> = { ...data }
+        const fields = new Map<string, DeferredField>()
+        for (const [key, value] of entries) {
+          const cell = signal<AsyncResult.AsyncResult<unknown, unknown>>(
+            AsyncResult.initial(true),
+          )
+          const fiber = yield* Effect.forkIn(
+            Effect.flatMap(
+              Effect.exit((value as Defer<unknown, unknown, never>).effect),
+              (exit) =>
+                Effect.sync(() => {
+                  if (
+                    Exit.isFailure(exit) &&
+                    Cause.hasInterruptsOnly(exit.cause)
+                  )
+                    return
+                  cell.set(AsyncResult.fromExit(exit))
+                }),
+            ),
+            scope,
+          )
+          out[key] = () => cell()
+          fields.set(key, { cell, fiber })
+        }
+        deferredOf.set(out, fields)
+        return out
+      })
+
     /** Runs one loader through the cache: fresh hit, stale hit plus background reload, or a load. */
     const load = (
       route: AnyRoute,
@@ -605,6 +687,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
             Effect.withSpan("sigil.loader", {
               attributes: { route: route.id, preload },
             }),
+            Effect.flatMap(startDeferred),
           ),
         )
         const keys: ReadonlyArray<string> | undefined =
@@ -837,10 +920,24 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         location.set(loc)
         // A match that leaves stops its background reload, and the load it made.
         for (const match of matches.peek())
-          if (!next.some((kept) => kept.id === match.id))
+          if (!next.some((kept) => kept.id === match.id)) {
             Option.map(FiberMap.getUnsafe(reloads, match.id), (fiber) =>
               fiber.interruptUnsafe(),
             )
+            // And its deferred loads: the cached data would wait forever, so it goes too.
+            const waiting = [
+              ...(fieldsOf(match.data.peek())?.values() ?? []),
+            ].filter((field) => AsyncResult.isInitial(field.cell.peek()))
+            if (waiting.length > 0) {
+              for (const field of waiting) field.fiber?.interruptUnsafe()
+              runTask(
+                Cache.invalidate(
+                  cache,
+                  new LoadKey(match.id, match.route, false, Effect.void),
+                ),
+              )
+            }
+          }
         matches.set(next)
       })
 
@@ -1078,12 +1175,19 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
           Schema.decodeEffect(Schema.toCodecJson(schema))(entry.data),
         )
         if (Option.isNone(decoded)) continue
+        const data =
+          entry.deferred === undefined
+            ? decoded.value
+            : withResults(
+                decoded.value as Record<string, unknown>,
+                entry.deferred,
+              )
         // A preload entry: fresh for preloadStaleTime, it was just loaded on the server.
         yield* Cache.set(
           cache,
           new LoadKey(entry.id, route, true, Effect.die("sigil: seeded")),
           {
-            data: decoded.value,
+            data,
             updatedAt: yield* Clock.currentTimeMillis,
             preload: true,
           },
@@ -1092,7 +1196,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         const match = matches.peek().find((match) => match.id === entry.id)
         if (match !== undefined)
           batch(() => {
-            match.data.set(decoded.value)
+            match.data.set(data)
             match.refreshError.set(undefined)
             match.cause.set(undefined)
             match.status.set("success")
@@ -1252,10 +1356,33 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
               }) ?? []
             if (!own.some((key) => keys.includes(key))) continue
           }
+          // Deferred fields are sent resolved; one that has not succeeded leaves the match to the browser.
+          const shown = match.data.peek()
+          const fields = fieldsOf(shown)
+          let resolved = shown
+          if (fields !== undefined) {
+            const values: Record<string, unknown> = { ...(shown as object) }
+            let ready = true
+            for (const [key, field] of fields) {
+              const result = field.cell.peek()
+              if (AsyncResult.isSuccess(result)) values[key] = result.value
+              else ready = false
+            }
+            if (!ready) continue
+            resolved = values
+          }
           const data = yield* Schema.encodeUnknownEffect(
             Schema.toCodecJson(schema),
-          )(match.data.peek()).pipe(Effect.orDie)
-          out.push({ id: match.id, data: data as Schema.Json })
+          )(resolved).pipe(Effect.orDie)
+          out.push(
+            fields === undefined
+              ? { id: match.id, data: data as Schema.Json }
+              : {
+                  id: match.id,
+                  data: data as Schema.Json,
+                  deferred: [...fields.keys()],
+                },
+          )
         }
         return { matches: out, keys: keys ?? [] }
       }),
@@ -1279,6 +1406,19 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     }
     internals.set(shape, {
       blockers,
+      awaitDeferred: Effect.suspend(() =>
+        Effect.forEach(
+          matches
+            .peek()
+            .flatMap((match) =>
+              [...(fieldsOf(match.data.peek())?.values() ?? [])].flatMap(
+                (field) => (field.fiber === undefined ? [] : [field.fiber]),
+              ),
+            ),
+          Fiber.await,
+          { discard: true, concurrency: "unbounded" },
+        ),
+      ),
       runtime,
       go,
       preload: schedulePreload,

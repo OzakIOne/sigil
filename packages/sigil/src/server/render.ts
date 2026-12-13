@@ -10,6 +10,7 @@ import {
   type RouterOptions,
   type RouterShape,
   type RouterState,
+  internalsOf,
   stateId,
 } from "../router/router.ts"
 import { renderToString } from "../tree/host.ts"
@@ -120,6 +121,8 @@ export const renderPage = <const Pages extends ReadonlyArray<Page<unknown>>>(
           title: undefined,
           state: { matches: [], keys: [] },
         }
+      // Deferred loader data is not streamed yet: the page is rendered with it.
+      yield* internalsOf(router).awaitDeferred
       const html = yield* renderToString(
         provideService(RouterView(), Router, router),
       )

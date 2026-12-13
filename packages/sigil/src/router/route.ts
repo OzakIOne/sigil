@@ -1,8 +1,9 @@
 import { type Cause, Data, Effect, Option, Schema, type Scope } from "effect"
+import type { AsyncResult } from "effect/reactivity"
 import type { ErrorProps } from "../render/errors.ts"
 import type { KeyOf, Projected } from "../machine/project.ts"
 import type { Accessor } from "../signal/core.ts"
-import { type HrefOptions, printHref } from "./url.ts"
+import { DeferTypeId, type HrefOptions, printHref } from "./url.ts"
 import type {
   Child,
   Content,
@@ -69,6 +70,64 @@ export const redirect = <T extends AnyTypedRoute>(
 
 export const notFound = (message = "Not found"): NotFound =>
   new NotFound({ message })
+
+/**
+ * A part of a loader's data that the navigation does not wait for. Made by
+ * `Route.defer(effect)` as a field of what the loader returns; the page reads
+ * that field as an accessor of `AsyncResult`.
+ */
+export interface Defer<A, E, R> {
+  readonly [DeferTypeId]: typeof DeferTypeId
+  readonly effect: Effect.Effect<A, E, R>
+}
+
+/**
+ * A field of a loader's data that the router does not wait for: `loader: ()
+ * => Effect.succeed({ title, comments: Route.defer(loadComments) })`. It
+ * starts with the loader, so there is no waterfall; the page shows `title`
+ * at once and reads `match.data().comments()`, an `AsyncResult`. A match
+ * that leaves interrupts it. On the server, `renderPage` waits for it and
+ * sends its value with the route's `schema` (which describes the resolved
+ * data: `comments` as a plain value).
+ */
+export const defer = <A, E = never, R = never>(
+  effect: Effect.Effect<A, E, R>,
+): Defer<A, E, R> => ({ [DeferTypeId]: DeferTypeId, effect })
+
+type HasDefer<D> = [Extract<D[keyof D], Defer<any, any, any>>] extends [never]
+  ? false
+  : true
+
+/** Loader data as the page reads it: each deferred field is an accessor of its `AsyncResult`. */
+export type Shown<D> = D extends object
+  ? HasDefer<D> extends true
+    ? {
+        readonly [K in keyof D]: D[K] extends Defer<infer A, infer E, any>
+          ? Accessor<AsyncResult.AsyncResult<A, E>>
+          : D[K]
+      }
+    : D
+  : D
+
+/** Loader data with each deferred field resolved: what the route's `schema` describes. */
+export type Resolved<D> = D extends object
+  ? HasDefer<D> extends true
+    ? {
+        readonly [K in keyof D]: D[K] extends Defer<infer A, any, any>
+          ? A
+          : D[K]
+      }
+    : D
+  : D
+
+/** The services of the deferred fields of loader data. */
+export type DeferServices<D> = D extends object
+  ? D[keyof D] extends infer V
+    ? V extends Defer<any, any, infer R>
+      ? R
+      : never
+    : never
+  : never
 
 /**
  * What a route's pending, error and not-found components may render: views
@@ -170,7 +229,7 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
    * the server to the browser (`router.dehydrate`, `Router.layer({ state })`),
    * so the first load and single-flight writes do not run the loader again.
    */
-  readonly schema?: Schema.Codec<Data, unknown>
+  readonly schema?: Schema.Codec<Resolved<Data>, unknown>
   /**
    * The reactivity keys the loader reads, as in Effect's `Reactivity`.
    * Invalidating one (`Reactivity.invalidate`, `Reactivity.mutation`) reloads
@@ -200,7 +259,7 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
   /** Arbitrary typed metadata, such as a breadcrumb label. */
   readonly meta?: (args: {
     readonly params: Params
-    readonly data: NoInfer<Data> | undefined
+    readonly data: Shown<NoInfer<Data>> | undefined
   }) => RouteMeta
 }
 
@@ -553,7 +612,14 @@ export const root = <
   > & {
     readonly search?: SF
   } = {},
-): Route<{}, FieldsType<SF>, Simplify<Merge<Ctx, Own>>, Data, E, R> =>
+): Route<
+  {},
+  FieldsType<SF>,
+  Simplify<Merge<Ctx, Own>>,
+  Shown<Data>,
+  E,
+  R | DeferServices<Data>
+> =>
   build(
     undefined,
     options as RouteOptions<any, any, any, any, any, any, any, any>,
@@ -589,9 +655,9 @@ export const make = <
   Simplify<ParamsOf<P> & FieldsType<PF>>,
   Simplify<SearchOf<P> & FieldsType<SF>>,
   Simplify<Merge<ContextOf<P>, Own>>,
-  Data,
+  Shown<Data>,
   E | ErrorOf<P>,
-  R | ServicesOf<P>,
+  R | ServicesOf<P> | DeferServices<Data>,
   Simplify<ParamsInOf<P> & FieldsInput<PF>>
 > =>
   build(
