@@ -11,3 +11,12 @@ export {
   useMachine,
 } from "./signal.ts"
 export type { KeyOf, Projected } from "./project.ts"
+export {
+  type TaskEvent,
+  type TaskMachine,
+  taskMachine,
+  type TaskState,
+  type ValueMachine,
+  valueMachine,
+  type ValueState,
+} from "./constructors.ts"
