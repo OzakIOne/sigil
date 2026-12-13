@@ -383,24 +383,29 @@ describe("canvas", () => {
     ])
   })
 
-  it("what the painter cannot draw throws, naming it", () => {
+  it("what the painter cannot draw is a type error, and throws when cast past the types", () => {
     const canvas = canvasStyle(preset, { conditions: { dark: () => true } })
     expect(() =>
+      // @ts-expect-error a gradient fill is not drawn
       canvas.box({ $frame: { fill: ["$white", "$ink-950"] } }),
     ).toThrow(
       "yumcss/canvas/sigil-2d: linear-gradient is not supported by sigil-2d (background)",
     )
+    // @ts-expect-error opacity is not drawn
     expect(() => canvas.box({ $frame: { opacity: 50 } })).toThrow(
       "yumcss/canvas/sigil-2d: opacity is not supported by sigil-2d (opacity)",
     )
     expect(() =>
+      // @ts-expect-error the canvas decides `dark`, not `hover`
       canvas.text({ _hover: { $text: { color: "$white" } } }, "ok"),
     ).toThrow(
       "yumcss/canvas/sigil-2d: states is not supported by sigil-2d (hover)",
     )
+    // @ts-expect-error alignment is not drawn
     expect(() => canvas.box({ $layout: { align: "center" } })).toThrow(
       "@sigil/style/canvas: layout.alignItems is not drawn",
     )
+    // @ts-expect-error a box draws no text
     expect(() => canvas.box(label)).toThrow(
       "@sigil/style/canvas: a box draws no text: color goes on its text run",
     )
@@ -408,6 +413,7 @@ describe("canvas", () => {
       "@sigil/style/canvas: a text run lays out no children: it has no flexDirection",
     )
     // The paint format has no backdrop blur: yumcss's canvas backend refuses it.
+    // @ts-expect-error a backdrop blur is not drawn
     expect(() => canvas.box({ $frame: { blurBg: "4px" } })).toThrow(
       'yumcss/canvas: property "backdropFilter" has no canvas paint format representation',
     )

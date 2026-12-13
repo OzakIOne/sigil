@@ -25,10 +25,47 @@ import type { PortableStyle, Preset } from "./index.ts"
 
 export type { CanvasPaintStyle } from "yumcss/canvas"
 
-export interface CanvasStyleOptions {
-  /** Conditions the app decides when it draws, by name without `_`: `{ dark: () => scheme === "dark" }`. Others throw. */
-  readonly conditions?: Readonly<Record<string, () => boolean>>
+export interface CanvasStyleOptions<C extends string = never> {
+  /** Conditions the app decides when it draws, by name without `_`: `{ dark: () => scheme === "dark" }`. A style may only use these. */
+  readonly conditions?: Readonly<Record<C, () => boolean>>
 }
+
+type Frame<P extends Preset> = NonNullable<PortableStyle<P>["$frame"]>
+type Layout<P extends Preset> = NonNullable<PortableStyle<P>["$layout"]>
+type Text<P extends Preset> = NonNullable<PortableStyle<P>["$text"]>
+
+/** What the painter draws of a box: size, corners, a one-color fill, border, padding. */
+type CanvasFrame<P extends Preset> = Pick<
+  Frame<P>,
+  "w" | "h" | "corners" | "border" | "pad" | "padX" | "padY"
+> & { readonly fill?: Exclude<Frame<P>["fill"], ReadonlyArray<unknown>> }
+
+/** How a box lays out its children: a row or a column, and its gaps. */
+type CanvasLayout<P extends Preset> = Pick<
+  Layout<P>,
+  "gap" | "gapX" | "gapY"
+> & {
+  readonly flow?: "stackX" | "stackY"
+}
+
+/**
+ * A box's style on the canvas: a portable style narrowed to what the painter
+ * draws, so a gradient, an opacity, a shadow, a text style or a condition the
+ * canvas does not decide (`_hover`) is a type error, not a throw at draw time.
+ */
+export type CanvasBoxStyle<P extends Preset, C extends string = never> = {
+  readonly $frame?: CanvasFrame<P>
+  readonly $layout?: CanvasLayout<P>
+} & { readonly [K in C as `_${K}`]?: CanvasBoxStyle<P, C> }
+
+/** A text run's style on the canvas: its box and its type (color, font, weight, size, line height). */
+export type CanvasTextStyle<P extends Preset, C extends string = never> = {
+  readonly $frame?: CanvasFrame<P>
+  readonly $text?: Pick<
+    Text<P>,
+    "color" | "font" | "weight" | "size" | "spacing"
+  >
+} & { readonly [K in C as `_${K}`]?: CanvasTextStyle<P, C> }
 
 /** A box or a text run, with its style in the canvas paint format, checked by `canvas2d`. */
 export interface CanvasNode {
@@ -37,18 +74,18 @@ export interface CanvasNode {
   readonly content: string | ReadonlyArray<CanvasNode>
 }
 
-export interface CanvasStyle<P extends Preset> {
+export interface CanvasStyle<P extends Preset, C extends string = never> {
   /** The styles in the canvas paint format, merged left to right. */
   readonly paint: (
-    ...styles: ReadonlyArray<PortableStyle<P>>
+    ...styles: ReadonlyArray<CanvasBoxStyle<P, C> | CanvasTextStyle<P, C>>
   ) => CanvasPaintStyle
   /** A box laying out its children: `box(card, text(label, "ok"))`. */
   readonly box: (
-    style: PortableStyle<P>,
+    style: CanvasBoxStyle<P, C>,
     ...children: ReadonlyArray<CanvasNode>
   ) => CanvasNode
   /** A text run: one line of text in its own box (padding, border, background). */
-  readonly text: (style: PortableStyle<P>, content: string) => CanvasNode
+  readonly text: (style: CanvasTextStyle<P, C>, content: string) => CanvasNode
 }
 
 /** The part of `CanvasRenderingContext2D` the painter uses. */
@@ -182,16 +219,24 @@ const textKeys = [
 ] as const
 
 /** `canvasStyle(preset)` resolves portable styles for the canvas painter. */
-export const canvasStyle = <P extends Preset>(
+export const canvasStyle = <P extends Preset, const C extends string = never>(
   preset: P,
-  options: CanvasStyleOptions = {},
-): CanvasStyle<P> => {
+  options: CanvasStyleOptions<C> = {},
+): CanvasStyle<P, C> => {
   const css = createDesignCss(
     preset,
-    options.conditions === undefined ? {} : { conditions: options.conditions },
+    options.conditions === undefined
+      ? {}
+      : {
+          conditions: options.conditions as Readonly<
+            Record<string, () => boolean>
+          >,
+        },
   )
-  const paint = (...styles: ReadonlyArray<PortableStyle<P>>) =>
-    canvas2d.toNative(css(...styles))
+  // The canvas styles are portable styles; the painter's checks stay for styles cast past the types.
+  const paint = (
+    ...styles: ReadonlyArray<CanvasBoxStyle<P, C> | CanvasTextStyle<P, C>>
+  ) => canvas2d.toNative(css(...(styles as ReadonlyArray<PortableStyle<P>>)))
   return {
     paint,
     box: (style, ...children) => {

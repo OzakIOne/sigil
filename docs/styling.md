@@ -14,7 +14,7 @@ sigil's styling is `@sigil/style`, built on [yumcss](https://github.com/astahmer
 | No runtime on the web    | No yumcss in the bundles (no `yumcss` string in any example's `dist/*.js`); classes are plain strings, and a reactive `class` swaps one attribute.                           |
 | No setup                 | The plugin is `@sigil/vite`'s: no CSS import, no second plugin, no PostCSS.                                                                                                  |
 | One style, every host    | A **portable style** (`$frame`, `$layout`, `$text`) is atomic CSS on the web, `@sigil/terminal` props in a terminal, a React Native style object, draw calls on a 2D canvas. |
-| Nothing silently dropped | A declaration a host cannot draw (a shadow in a terminal, a gradient in React Native or on a canvas, a condition it cannot decide) throws.                                   |
+| Nothing silently dropped | A declaration a host cannot draw (a shadow in a terminal, a gradient in React Native or on a canvas, a condition it cannot decide) throws; on a canvas it is a type error.   |
 | Testable without a build | Without the plugin (vitest), `css.class` computes the same class at runtime, so DOM tests see the real class names.                                                          |
 
 ## The packages
@@ -138,14 +138,15 @@ background over the border box, a solid border as the ring between the border bo
 radii are the radii less the width), circular corner radii, one line of text (color, size, weight, style, family,
 line height; CSS's 16px, 400, `sans-serif` and a `normal` line of 1.2 × the size by default, centered in its
 line), and boxes laid out in a row or a column (`$layout.flow`) with their gap and padding, children stretched
-across unless sized (`$frame.w` / `h`, content-box pixels). The adapter marks every other paint feature
-unsupported, so yumcss throws before drawing (`yumcss/canvas/sigil-2d: linear-gradient is not supported by
-sigil-2d (background)`): gradients, shadows, outlines, opacity, `_hover` / `_active`, letter spacing, text
-transforms, decorations, wrapping and truncation. Within `text` and `layout` the painter throws on `textAlign`
-and on layout keys other than the ones above (`$layout.align` → `layout.alignItems is not drawn`). A box refuses
-text props (canvas text does not inherit) and a text run refuses `flow` and `gap`. What the paint format cannot
-carry (`$frame.blurBg`, a grid flow) throws in yumcss's backend. None of these is a type error: yumcss types a
-canvas style as any portable style.
+across unless sized (`$frame.w` / `h`, content-box pixels). `box` and `text` take a **canvas style**
+(`CanvasBoxStyle`, `CanvasTextStyle`): a portable style narrowed to what the painter draws, so a gradient fill,
+opacity, a shadow, a backdrop blur, alignment, a text prop on a box, or a condition the canvas does not decide
+(`_hover`; only those named in `conditions`) is a type error. A style cast past the types still fails before
+drawing: the adapter marks every other paint feature unsupported, so yumcss throws
+(`yumcss/canvas/sigil-2d: linear-gradient is not supported by sigil-2d (background)`), the painter throws on
+`textAlign` and on other layout keys (`layout.alignItems is not drawn`), a box refuses text props (canvas text
+does not inherit), a text run refuses `flow` and `gap`, and what the paint format cannot carry throws in
+yumcss's backend.
 
 This styles canvas drawing; it is not a view host. sigil has no canvas host: no components, signals or events
 on a canvas, and the app calls `drawCanvas` again (after clearing) to redraw, for example when the theme changes.
