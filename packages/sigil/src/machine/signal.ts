@@ -9,7 +9,14 @@ import {
 import { EventLog, note } from "../log/log.ts"
 import { type Accessor, computed, signal } from "../signal/core.ts"
 import { defaultKey, type KeyOf, project, type Projected } from "./project.ts"
-import { Elements, type Handle, makeElements, type Tagged } from "./machine.ts"
+import { type ValueMachine, valueInfo } from "./constructors.ts"
+import {
+  Elements,
+  type Handle,
+  makeElements,
+  makeSenders,
+  type Tagged,
+} from "./machine.ts"
 
 /** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
 /* eslint-disable typescript/no-explicit-any -- the schema-definition and output slots are invariant (Schema
@@ -54,6 +61,50 @@ export interface MachineHandle<
   ) => Accessor<Projected<A>>
 }
 
+/** The handle of a value machine: the machine's handle, and its value. */
+export interface ValueHandle<
+  S extends Tagged,
+  E extends Tagged,
+  V,
+> extends MachineHandle<S, E> {
+  /** The value, notified only when it changes. */
+  readonly value: Accessor<V>
+}
+
+/** The handle of a value machine with `run`: its value, and its work. */
+export interface WorkingValueHandle<
+  S extends Tagged,
+  E extends Tagged,
+  V,
+  Arg,
+  A,
+  Err,
+> extends ValueHandle<S, E, V> {
+  /** Whether the work runs (the state is `Running`). */
+  readonly running: Accessor<boolean>
+  /** What the last run returned, while `Done`. */
+  readonly result: Accessor<A | undefined>
+  /** What the last run failed with, while `Failed`. */
+  readonly error: Accessor<Err | undefined>
+  /** Starts the work on the current value; ignored while it runs. */
+  readonly run: [Arg] extends [void] ? () => void : (arg: Arg) => void
+  /** Goes back to `Idle` after `Done` or `Failed`, keeping the value. */
+  readonly reset: () => void
+}
+
+/** The handle `useMachine` returns for a value machine. */
+export type ValueHandleOf<S extends Tagged, E extends Tagged, V, W> = [
+  W,
+] extends [never]
+  ? ValueHandle<S, E, V>
+  : W extends {
+        readonly arg: infer Arg
+        readonly result: infer A
+        readonly error: infer Err
+      }
+    ? WorkingValueHandle<S, E, V, Arg, A, Err>
+    : never
+
 export interface UseMachineOptions<I, P = never> {
   /** The machine's input, when its `initial` takes one. */
   readonly input?: I
@@ -75,7 +126,37 @@ export interface UseMachineOptions<I, P = never> {
  * state's work has been interrupted. Sending from an event handler is
  * processed before `send` returns.
  */
-export const useMachine = <
+export function useMachine<
+  S extends Tagged,
+  E extends Tagged,
+  R,
+  V,
+  W,
+  I = void,
+  P = never,
+>(
+  machine: ValueMachine<S, E, I, R, V, W>,
+  options?: UseMachineOptions<I, P>,
+): Effect.Effect<
+  ValueHandleOf<S, E, V, W>,
+  never,
+  Exclude<R, Elements | P> | Scope.Scope
+>
+export function useMachine<
+  S extends Tagged,
+  E extends Tagged,
+  R,
+  I = void,
+  P = never,
+>(
+  machine: AnyMachine<S, E, R, I>,
+  options?: UseMachineOptions<I, P>,
+): Effect.Effect<
+  MachineHandle<S, E>,
+  never,
+  Exclude<R, Elements | P> | Scope.Scope
+>
+export function useMachine<
   S extends Tagged,
   E extends Tagged,
   R,
@@ -88,8 +169,8 @@ export const useMachine = <
   MachineHandle<S, E>,
   never,
   Exclude<R, Elements | P> | Scope.Scope
-> =>
-  Effect.gen(function* () {
+> {
+  return Effect.gen(function* () {
     const elements = makeElements(options.name ?? "machine", options.id)
     // With an event log, the actor's transitions are recorded through an inspector.
     const name = options.name ?? "machine"
@@ -132,7 +213,12 @@ export const useMachine = <
       for (const reconcile of projections) reconcile(next)
     })
     yield* Effect.addFinalizer(() => Effect.sync(unsubscribe))
-    return {
+    const send = makeSenders<E>(machine.eventSchema, actor.client.send)
+    const select = <A>(
+      f: (state: S) => A,
+      equals: (a: A, b: A) => boolean = Equal.equals,
+    ) => computed(() => f(state()), { equals })
+    const handle = {
       state: () => state(),
       select: <A>(
         f: (state: S) => A,
@@ -146,14 +232,37 @@ export const useMachine = <
         projections.add((next) => projection.show(f(next)))
         return projection.value
       },
-      send: actor.client.send,
+      send,
       matches: (...tags: ReadonlyArray<S["_tag"]>) =>
         tags.includes(state()._tag as S["_tag"]),
       actor,
       elements,
     } satisfies MachineHandle<S, E>
+    const value = valueInfo(machine)
+    if (value === undefined) return handle
+    type Valued = S & {
+      readonly value: unknown
+      readonly result?: unknown
+      readonly error?: unknown
+    }
+    const raw = actor.client.send as (
+      event: Tagged & Record<string, unknown>,
+    ) => void
+    return Object.assign(handle, {
+      value: select((s) => (s as Valued).value),
+      ...(value.working
+        ? {
+            running: select((s) => s._tag === "Running"),
+            result: select((s) => (s as Valued).result),
+            error: select((s) => (s as Valued).error),
+            run: (arg?: unknown) => raw({ _tag: "$run", arg }),
+            reset: () => raw({ _tag: "$reset" }),
+          }
+        : {}),
+    })
   }) as Effect.Effect<
     MachineHandle<S, E>,
     never,
     Exclude<R, Elements | P> | Scope.Scope
   >
+}

@@ -51,10 +51,59 @@ export const makeElements = (
  */
 export interface Handle<S extends Tagged, E extends Tagged> {
   readonly state: () => S
-  readonly send: (event: E) => void
+  /** One sender per event: `send.Open()`, `send.Typed({ name })`. */
+  readonly send: Senders<E>
   readonly matches: (...tags: ReadonlyArray<S["_tag"]>) => boolean
   readonly actor: ActorRef<S, E>
   readonly elements: Elements["Service"]
+}
+
+/** An event's fields: its string keys but `_tag`. */
+export type EventFields<X> = {
+  readonly [
+    P in keyof X as P extends "_tag" | `~${string}`
+      ? never
+      : P extends string
+        ? P
+        : never
+  ]: X[P]
+}
+
+/**
+ * The senders of events `E`, one per tag. Tags starting with `$` are a
+ * machine's own (a value machine's work) and are not sent from outside.
+ */
+export type Senders<E extends Tagged> = {
+  readonly [
+    K in E["_tag"] as K extends `$${string}` ? never : K
+  ]: keyof EventFields<Extract<E, { readonly _tag: K }>> extends never
+    ? () => void
+    : (fields: EventFields<Extract<E, { readonly _tag: K }>>) => void
+}
+
+/**
+ * Builds the senders of a machine's events from its event Schema: each
+ * makes the event with the Schema's constructor and gives it to `send`.
+ */
+export const makeSenders = <E extends Tagged>(
+  events: { readonly variants: object },
+  send: (event: E) => void,
+): Senders<E> => {
+  const constructors = events as unknown as Record<string, unknown>
+  return Object.fromEntries(
+    Object.keys(events.variants)
+      .filter((tag) => !tag.startsWith("$"))
+      .map((tag) => {
+        const make = constructors[tag]
+        return [
+          tag,
+          typeof make === "function"
+            ? (fields?: object) =>
+                send((make as (f: object) => E)(fields ?? {}))
+            : () => send(make as E),
+        ]
+      }),
+  ) as Senders<E>
 }
 
 /** Anatomy: the named parts of a component, stamped with data-component/data-part. */
