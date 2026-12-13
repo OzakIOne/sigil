@@ -1,14 +1,17 @@
 import { assert, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Event, Machine, simulate, State } from "effect-machine"
 import { TestClock } from "effect/testing"
 import { expect } from "vitest"
 import { type Binding, component, h, render } from "sigil/dom"
 import {
+  Actor,
   anatomy,
   Elements,
+  Event,
   type Handle,
-  makeElements,
+  Machine,
+  simulate,
+  State,
   useMachine,
 } from "sigil/machine"
 
@@ -19,6 +22,7 @@ const TimerState = State({
 const TimerEvent = Event({ Start: {}, Stop: {} })
 
 const timer = Machine.make({
+  name: "timer",
   state: TimerState,
   event: TimerEvent,
   initial: TimerState.Idle,
@@ -45,20 +49,19 @@ it.effect("transition paths are checked without running any work", () =>
       result.states.map((state) => state._tag),
       ["Idle", "Running", "Idle"],
     )
-  }).pipe(Effect.provideService(Elements, makeElements("timer"))),
+  }),
 )
 
 it.effect("an actor runs the state's work and timeouts", () =>
   Effect.gen(function* () {
-    const actor = yield* Machine.spawn(timer)
-    yield* actor.start
-    yield* actor.call(TimerEvent.Start)
+    // Owned by the test's Scope: closing it stops the actor.
+    const actor = yield* Actor.make(timer)
+    actor.send.Start()
     yield* TestClock.adjust(499)
-    assert.isTrue(actor.client.matches("Running"))
+    assert.isTrue(actor.matches("Running"))
     yield* TestClock.adjust(1)
-    assert.isTrue(actor.client.matches("Idle"))
-    yield* actor.stop
-  }).pipe(Effect.provideService(Elements, makeElements("timer"))),
+    assert.isTrue(actor.matches("Idle"))
+  }).pipe(Effect.scoped),
 )
 
 const parts = anatomy("timer", ["root", "toggle"])
@@ -83,7 +86,7 @@ it.live("connect turns a handle into bindings; bind normalizes them", () =>
     yield* render(
       component(() =>
         Effect.gen(function* () {
-          const api = connect(yield* useMachine(timer, { name: "timer" }))
+          const api = connect(yield* useMachine(timer))
           return h.div(
             { bind: api.root },
             h.button({ bind: api.toggle }, "toggle"),

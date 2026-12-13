@@ -3,6 +3,7 @@ import { component, h, render } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
 
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Number,
   initial: 0,
   events: { Increment: {} },

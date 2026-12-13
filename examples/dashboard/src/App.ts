@@ -1,8 +1,14 @@
 import { css } from "@sigil/design"
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { component, For, h, Show } from "sigil/dom"
-import { type Projected, useMachine, valueMachine } from "sigil/machine"
+import {
+  Event,
+  Machine,
+  type Projected,
+  State,
+  useMachine,
+  valueMachine,
+} from "sigil/machine"
 import { onCleanup } from "sigil/signal"
 import { connection } from "./connection.ts"
 import { Market, type Quote, quotes } from "./Market.ts"
@@ -117,6 +123,7 @@ const QuoteRow = (quote: Projected<Quote>) =>
 
 /** A number that only goes up, for the page's own measurements. */
 const counter = valueMachine({
+  name: "writes",
   schema: Schema.Number,
   initial: 0,
   events: { Add: { n: Schema.Number } },
@@ -125,9 +132,9 @@ const counter = valueMachine({
 
 const Feed = component(() =>
   Effect.gen(function* () {
-    const feed = yield* useMachine(connection, { name: "feed" })
-    const prices = yield* useMachine(quotes, { name: "quotes" })
-    const writes = yield* useMachine(counter, { name: "writes" })
+    const feed = yield* useMachine(connection)
+    const prices = yield* useMachine(quotes)
+    const writes = yield* useMachine(counter)
     const status = () => feed.state()._tag
     const ticks = prices.select((s) => s.ticks)
     const written = writes.value
@@ -146,7 +153,7 @@ const Feed = component(() =>
       h.div(
         { class: styles.actions },
         Show({
-          when: () => feed.matches("Offline", "Retrying"),
+          when: () => feed.can.Connect(),
           children: h.button(
             {
               class: styles.button,
@@ -245,6 +252,7 @@ const SearchEvent = Event({
  * of racing.
  */
 const search = Machine.make({
+  name: "search",
   state: SearchState,
   event: SearchEvent,
   initial: SearchState.Searching({ text: "", results: null, cancelled: 0 }),
@@ -275,7 +283,7 @@ const search = Machine.make({
 
 const Search = component(() =>
   Effect.gen(function* () {
-    const query = yield* useMachine(search, { name: "search" })
+    const query = yield* useMachine(search)
     const results = query.select((s) => s.results)
     const cancelled = query.select((s) => s.cancelled)
     return h.section(

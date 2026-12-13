@@ -46,6 +46,7 @@ const record = (count: number) => {
     ),
   )
   const machine = valueMachine({
+    name: "record",
     schema,
     initial: fields(count),
     events: { Hit: {} },
@@ -53,11 +54,13 @@ const record = (count: number) => {
   })
   return engine(
     () => useMachine(machine),
-    (state: { readonly value: Record<string, number> }) => state.value["f0"],
+    // A value machine's `select` reads its value.
+    (value: Record<string, number>) => value["f0"],
   )
 }
 
 const toggle = valueMachine({
+  name: "toggle",
   schema: Schema.Boolean,
   initial: false,
   events: { Hit: {} },
@@ -79,7 +82,7 @@ export const engines: Engines = {
   fat: record(64),
   toggle: engine(
     () => useMachine(toggle),
-    (state: { readonly value: boolean }) => state.value,
+    (value: boolean) => value,
   ),
   dialog: engine(
     () => Effect.map(useMachine(Dialog.machine, dialogSetup), dialog),

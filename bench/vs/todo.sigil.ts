@@ -1,7 +1,6 @@
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { component, For, h, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 
 const Todo = Schema.Struct({
   id: Schema.Number,
@@ -20,6 +19,7 @@ const TodosEvent = Event({
 
 let nextId = 1
 const todos = Machine.make({
+  name: "todos",
   state: TodosState,
   event: TodosEvent,
   initial: TodosState.Listing({ draft: "", todos: [] }),

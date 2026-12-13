@@ -1,7 +1,6 @@
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { component, For } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Port } from "sigil/port"
 
 /**
@@ -33,6 +32,7 @@ const RoomEvent = Event({
 })
 
 export const room = Machine.make({
+  name: "room",
   state: RoomState,
   event: RoomEvent,
   initial: RoomState.Room({ lines: [] }),
@@ -69,7 +69,7 @@ export const room = Machine.make({
 
 export const Chat = component(() =>
   Effect.gen(function* () {
-    const handle = yield* useMachine(room, { name: "room" })
+    const handle = yield* useMachine(room)
     const lines = handle.select((state) => state.lines)
     let input!: HTMLInputElement
     return (

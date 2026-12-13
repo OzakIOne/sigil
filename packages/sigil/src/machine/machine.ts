@@ -1,11 +1,9 @@
 import { Context } from "effect"
 
 /**
- * The renderer side of state machines. Machines themselves are
- * `effect-machine` machines: Schema states and events, transitions, and
- * work owned by a state (`.spawn`, `.task`, `.timeout`) that is interrupted
- * when the state is left. sigil adds what a UI needs around a running actor:
- * stable element ids, an anatomy, and a renderer-neutral handle.
+ * The renderer side of state machines (definition.ts holds the machines
+ * themselves): stable element ids, an anatomy, and a renderer-neutral handle
+ * around a running actor.
  */
 
 export interface Tagged {
@@ -45,7 +43,8 @@ export interface Handle<S extends Tagged, E extends Tagged> {
   readonly state: () => S
   /** One sender per event: `send.Open()`, `send.Typed({ name })`. */
   readonly send: Senders<E>
-  readonly matches: (...tags: ReadonlyArray<S["_tag"]>) => boolean
+  /** Whether the state is `tag`. */
+  readonly matches: (tag: S["_tag"]) => boolean
   readonly elements: Elements["Service"]
 }
 

@@ -1,13 +1,13 @@
 // A machine listens to a port that nothing connects: its `Connected<"chat">` service is missing (SIGIL_MISSING_SERVICE).
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { component, h, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { chat } from "./notes.ts"
 
 const RoomState = State({ Room: { last: Schema.String } })
 const RoomEvent = Event({ Heard: { text: Schema.String } })
 const room = Machine.make({
+  name: "room",
   state: RoomState,
   event: RoomEvent,
   initial: RoomState.Room({ last: "" }),

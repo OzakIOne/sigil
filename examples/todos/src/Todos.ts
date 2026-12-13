@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event, Machine, State } from "sigil/machine"
 import { KeyValueStore } from "effect/persistence"
 
 export class Todo extends Schema.Class<Todo>("Todo")({
@@ -53,6 +53,7 @@ const without = (state: TodosState, keep: (todo: Todo) => boolean) =>
  * Editing a title is state too (`editing`), so it is not saved.
  */
 export const todosMachine = Machine.make({
+  name: "todos",
   state: TodosState,
   event: TodosEvent,
   initial: (todos: ReadonlyArray<Todo>) =>
@@ -101,12 +102,9 @@ export const todosMachine = Machine.make({
   .reenter(TodosState.Shown, TodosEvent.ClearDone, ({ state }) =>
     without(state, (todo) => !todo.done),
   )
-  .spawn(
-    TodosState.Shown,
-    ({ state }) =>
-      store.pipe(
-        Effect.flatMap((todos) => todos.set("todos", state.todos)),
-        Effect.ignore,
-      ),
-    { name: "save" },
+  .spawn(TodosState.Shown, ({ state }) =>
+    store.pipe(
+      Effect.flatMap((todos) => todos.set("todos", state.todos)),
+      Effect.ignore,
+    ),
   )

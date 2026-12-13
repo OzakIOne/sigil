@@ -1,17 +1,17 @@
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { css, preset } from "@sigil/design"
 import { box, text } from "@sigil/design/terminal"
 import { canvasStyle } from "@sigil/style/canvas"
 import { nativeStyle } from "@sigil/style/native"
 import { component, h, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 
 const FeedState = State({ Paused: {}, Live: {} })
 const FeedEvent = Event({ Toggle: {} })
 const feed = Machine.make({
+  name: "feed",
   state: FeedState,
   event: FeedEvent,
   initial: FeedState.Paused,

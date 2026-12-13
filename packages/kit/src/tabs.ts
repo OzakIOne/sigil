@@ -1,6 +1,12 @@
-import { Context, Effect, Schema, Stream, SubscriptionRef } from "effect"
-import { Event, Machine, State } from "effect-machine"
-import { anatomy, Elements, type Handle } from "sigil/machine"
+import { Context, Effect, Schema } from "effect"
+import {
+  anatomy,
+  Elements,
+  Event,
+  type Handle,
+  Machine,
+  State,
+} from "sigil/machine"
 import { type Binding, HostEffects, type KeyPress } from "sigil/render"
 
 /**
@@ -28,7 +34,6 @@ export interface TabsInput {
   readonly label?: string
   /** Which arrow keys move between tabs: Left/Right (`horizontal`, the default) or Up/Down. */
   readonly orientation?: "horizontal" | "vertical"
-  readonly onValueChange?: (value: string) => void
 }
 
 /** The options a tabs actor reads while it runs; `current` reads the latest props. */
@@ -37,11 +42,14 @@ export class TabsOptions extends Context.Service<
   { readonly current: () => TabsInput }
 >()("@sigil/kit/TabsOptions") {}
 
-/** What every renderer's `useMachine` takes for a tabs actor, and what `connect` reads. */
+/**
+ * What every renderer's `useMachine` takes for a tabs actor, and what
+ * `connect` reads. To hear of a new selection, the renderer watches
+ * `api.value()`.
+ */
 export const setup = (input: TabsInput | (() => TabsInput)) => {
   const current = typeof input === "function" ? input : () => input
   return {
-    name: "tabs",
     current,
     input: { value: current().defaultValue ?? current().values[0] ?? "" },
     provide: Context.make(TabsOptions, { current }),
@@ -58,6 +66,7 @@ const select = (state: TabsState, value: string) =>
   )
 
 export const machine = Machine.make({
+  name: "tabs",
   state: TabsState,
   event: TabsEvent,
   initial: (input: { readonly value: string }) => TabsState.Ready(input),
@@ -88,19 +97,6 @@ export const machine = Machine.make({
                 : index - 1
       return select(state, values[target]!)
     }),
-  )
-  // Reports each new selection (not the initial one) from state changes, like Dialog's onOpenChange.
-  .background(({ self }) =>
-    TabsOptions.use(({ current }) =>
-      SubscriptionRef.changes(self.state).pipe(
-        Stream.map((state) => state.value),
-        Stream.drop(1),
-        Stream.changes,
-        Stream.runForEach((value) =>
-          Effect.sync(() => current().onValueChange?.(value)),
-        ),
-      ),
-    ),
   )
   // Keyboard navigation: when focus is on one of these tabs, it follows the selection. Read from state
   // changes, so it works whenever the renderer delivers the key, and never steals focus from elsewhere.

@@ -1,9 +1,8 @@
 import { it } from "@effect/vitest"
 import { Deferred, Effect, ErrorReporter, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { watch } from "sigil/signal"
 
 /**
@@ -27,6 +26,7 @@ const FlowEvent = Event({
 it.effect("immediate transitions run after the event, in the same send", () =>
   Effect.gen(function* () {
     const flow = Machine.make({
+      name: "flow",
       state: FlowState,
       event: FlowEvent,
       initial: FlowState.Idle,
@@ -50,6 +50,7 @@ it.effect(
       const started: Array<number> = []
       const interrupted: Array<number> = []
       const flow = Machine.make({
+        name: "flow",
         state: FlowState,
         event: FlowEvent,
         initial: FlowState.Ready({ n: 0 }),
@@ -81,6 +82,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const flow = Machine.make({
+        name: "flow",
         state: FlowState,
         event: FlowEvent,
         initial: FlowState.Checking({ n: 0 }),
@@ -106,6 +108,7 @@ it.effect(
     Effect.gen(function* () {
       let interrupted = false
       const flow = Machine.make({
+        name: "flow",
         state: FlowState,
         event: FlowEvent,
         initial: FlowState.Ready({ n: 1 }),
@@ -139,6 +142,7 @@ it.effect(
     Effect.gen(function* () {
       const gate = yield* Deferred.make<void>()
       const flow = Machine.make({
+        name: "flow",
         state: FlowState,
         event: FlowEvent,
         initial: FlowState.Ready({ n: 0 }),
@@ -178,6 +182,7 @@ it.effect(
         reported.push(cause)
       })
       const flow = Machine.make({
+        name: "flow",
         state: FlowState,
         event: FlowEvent,
         initial: FlowState.Ready({ n: 0 }),
@@ -207,6 +212,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const flow = Machine.make({
+        name: "flow",
         state: FlowState,
         event: FlowEvent,
         initial: FlowState.Ready({ n: 1 }),
@@ -237,6 +243,7 @@ it.effect(
 it.effect("a timeout fires in its state and not after it is left", () =>
   Effect.gen(function* () {
     const flow = Machine.make({
+      name: "flow",
       state: FlowState,
       event: FlowEvent,
       initial: FlowState.Checking({ n: 0 }),
@@ -264,6 +271,7 @@ const SaveEvent = Event({ Prime: {}, Start: {}, Cancel: {}, Saved: {} })
 it.effect("a task's event queued before its state was left is dropped", () =>
   Effect.gen(function* () {
     const saver = Machine.make({
+      name: "saver",
       state: SaveState,
       event: SaveEvent,
       initial: SaveState.Idle,

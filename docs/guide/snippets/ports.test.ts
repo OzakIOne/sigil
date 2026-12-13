@@ -1,11 +1,10 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { Socket } from "effect/socket"
 import { expect } from "vitest"
 import { component, For, h, render } from "sigil/dom"
 import { EventLog } from "sigil/log"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Port } from "sigil/port"
 import { Replay } from "sigil/replay"
 
@@ -29,6 +28,7 @@ const RoomEvent = Event({
 })
 
 const room = Machine.make({
+  name: "room",
   state: RoomState,
   event: RoomEvent,
   initial: RoomState.Room({ lines: [] }),
@@ -65,7 +65,7 @@ const room = Machine.make({
 
 const Room = component(() =>
   Effect.gen(function* () {
-    const handle = yield* useMachine(room, { name: "room" })
+    const handle = yield* useMachine(room)
     return h.section(
       h.ul(
         For({

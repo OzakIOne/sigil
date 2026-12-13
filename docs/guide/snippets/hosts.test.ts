@@ -17,6 +17,7 @@ it.effect("one view renders to a string", () =>
 )
 
 const titled = valueMachine({
+  name: "titled",
   schema: Schema.String,
   initial: "first",
   events: { Rename: { text: Schema.String } },
@@ -35,6 +36,7 @@ it.effect("and stays reactive in an in-memory tree", () =>
 )
 
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Number,
   initial: 0,
   events: { Increment: {} },

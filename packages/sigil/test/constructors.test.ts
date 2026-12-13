@@ -1,9 +1,15 @@
 import { it } from "@effect/vitest"
 import { Data, Deferred, Effect, Schema } from "effect"
-import { Event, Machine, simulate, State } from "effect-machine"
 import { expect } from "vitest"
 import { component, h, render } from "sigil/dom"
-import { useMachine, valueMachine } from "sigil/machine"
+import {
+  Event,
+  Machine,
+  simulate,
+  State,
+  useMachine,
+  valueMachine,
+} from "sigil/machine"
 
 const click = (el: Element | null) =>
   el!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
@@ -14,6 +20,7 @@ const input = (el: Element | null, value: string) => {
 }
 
 const open = valueMachine({
+  name: "open",
   schema: Schema.Boolean,
   initial: false,
   events: { Toggle: {}, Set: { to: Schema.Boolean } },
@@ -53,6 +60,7 @@ it.effect("a value machine: one sender per event, and the value", () =>
 )
 
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Number,
   initial: (start: number) => start,
   events: { Add: { by: Schema.Number } },
@@ -80,6 +88,7 @@ it.effect("the initial value can come from the input", () =>
 it.effect("a value machine may name its events Run, Reset or Failed", () =>
   Effect.gen(function* () {
     const names = valueMachine({
+      name: "names",
       schema: Schema.String,
       initial: "",
       events: { Run: {}, Reset: {}, Failed: {} },
@@ -118,6 +127,7 @@ const setup = () => {
   }> = []
   let interrupted = 0
   const form = valueMachine({
+    name: "form",
     schema: Schema.String,
     initial: "",
     events: { Typed: { title: Schema.String } },
@@ -210,7 +220,7 @@ it("with a task: events and run are ignored while Running; an event after Done g
   const { form } = setup()
   const states = (events: ReadonlyArray<object>) =>
     Effect.runSync(
-      Effect.map(simulate(form as never, events as never), (result) =>
+      Effect.map(simulate(form, events as never), (result) =>
         (result.states as ReadonlyArray<{ _tag: string; value: string }>).map(
           (s) => `${s._tag} ${s.value}`,
         ),
@@ -253,6 +263,7 @@ it.live("removing the component interrupts the work", () =>
 const DoorState = State({ Closed: {}, Open: { by: Schema.String } })
 const DoorEvent = Event({ Open: { by: Schema.String }, Close: {} })
 const door = Machine.make({
+  name: "door",
   state: DoorState,
   event: DoorEvent,
   initial: DoorState.Closed,
@@ -281,6 +292,7 @@ it.effect("a hand-written machine's handle has the same senders", () =>
 it("an event without a handler is refused when the machine is made", () => {
   expect(() =>
     valueMachine({
+      name: "constructors",
       schema: Schema.String,
       initial: "",
       events: { Typed: { name: Schema.String } },
@@ -293,6 +305,7 @@ it("an event without a handler is refused when the machine is made", () => {
 export const types = Effect.gen(function* () {
   const signOut = yield* useMachine(
     valueMachine({
+      name: "constructors",
       schema: Schema.Void,
       initial: undefined,
       task: { run: () => Effect.succeed("bye") },
@@ -317,6 +330,7 @@ export const types = Effect.gen(function* () {
   // @ts-expect-error: Open needs who opens
   doorHandle.send.Open()
   valueMachine({
+    name: "constructors",
     schema: Schema.String,
     initial: "",
     events: { Typed: { name: Schema.String } },
@@ -324,6 +338,7 @@ export const types = Effect.gen(function* () {
     on: {},
   })
   valueMachine({
+    name: "constructors",
     schema: Schema.String,
     initial: "",
     events: { A: {} },
@@ -331,6 +346,7 @@ export const types = Effect.gen(function* () {
     on: { A: (s) => s, Nope: (s: string) => s },
   })
   valueMachine({
+    name: "constructors",
     schema: Schema.String,
     initial: "",
     task: {

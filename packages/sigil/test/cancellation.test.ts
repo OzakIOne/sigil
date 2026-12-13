@@ -132,6 +132,7 @@ const ResourceReader = component((props: { readonly name: string }) =>
 )
 
 const save = valueMachine({
+  name: "save",
   schema: Schema.String,
   initial: "task",
   task: {

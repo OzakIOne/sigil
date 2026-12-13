@@ -7,12 +7,12 @@ import { expect } from "vitest"
 
 /**
  * The smallest app: a counter whose count is a machine's state, read with
- * `select`, rendered with `render`. Machines bring Effect, effect-machine and
- * Schema; sigil's actor (machine/actor.ts) runs them, and effect-machine's own
- * actor stays in the bundle because its `Machine` namespace holds `spawn`.
- * Measured 2026-12-13: 67,565 B gzip; the budget is that +3%.
+ * `select`, rendered with `render`. Machines bring Effect and Schema; sigil
+ * defines and runs them itself (machine/definition.ts, machine/actor.ts).
+ * Measured 2026-12-13: 44,358 B gzip (65,600 B while effect-machine's runtime
+ * came along with `Machine.make`); the budget is that +3%.
  */
-const budget = 69_592
+const budget = 45_689
 
 it.live(
   "a machine counter stays within its size budget",

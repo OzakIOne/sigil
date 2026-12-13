@@ -1,15 +1,15 @@
 import { css } from "@sigil/design"
 import { Effect, Schema } from "effect"
 import { Dialog, Tabs } from "@sigil/kit"
-import { Island, MachineBinding } from "@sigil/effect-ui"
+import { Island, Machine } from "@sigil/effect-ui"
 import { Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { component, For, h as sigil } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
 
 const sections = ["Profile", "Billing", "Danger"]
-const TabsMachine = MachineBinding.make(Tabs.machine, "tabs")
-const DialogMachine = MachineBinding.make(Dialog.machine, "dialog")
+const TabsMachine = Machine.make(Tabs.machine)
+const DialogMachine = Machine.make(Dialog.machine)
 const tabsSetup = Tabs.setup({ values: sections })
 const dialogSetup = Dialog.setup({})
 
@@ -204,6 +204,7 @@ export const DeleteDialog = Html.component({
 
 /** The added items, in order. */
 const tally = valueMachine({
+  name: "tally",
   schema: Schema.Array(Schema.Struct({ id: Schema.Number, n: Schema.Number })),
   initial: [],
   events: { Add: { n: Schema.Number } },
@@ -221,10 +222,10 @@ const Tally = Island.make(
   (args, emit: (total: number) => void) =>
     component(() =>
       Effect.gen(function* () {
-        const list = yield* useMachine(tally, { name: "tally" })
-        const items = list.project((s) => s.value)
-        const total = list.select((s) =>
-          s.value.reduce((sum, item) => sum + item.n, 0),
+        const list = yield* useMachine(tally)
+        const items = list.project()
+        const total = list.select((value) =>
+          value.reduce((sum, item) => sum + item.n, 0),
         )
         return sigil.div(
           { class: styles.island },

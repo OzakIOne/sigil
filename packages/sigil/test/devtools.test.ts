@@ -1,6 +1,5 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import {
   FetchHttpClient,
   HttpClient,
@@ -15,7 +14,7 @@ import { Devtools, PageEntry, PageSummary } from "sigil/devtools"
 import { h, provideService, render } from "sigil/dom"
 import { follow } from "sigil/live"
 import { EventLog } from "sigil/log"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Replay } from "sigil/replay"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 import { Live } from "sigil/server"
@@ -37,6 +36,7 @@ const noteRoute = Route.make(rootRoute, {
 const LampState = State({ Off: {}, On: {} })
 const LampEvent = Event({ Switch: {} })
 const lamp = Machine.make({
+  name: "lamp",
   state: LampState,
   event: LampEvent,
   initial: LampState.Off,
@@ -49,7 +49,7 @@ const pages = [
   Route.page(rootRoute, () => h.main(Outlet())),
   Route.page(noteRoute, (note) => h.h1(() => note.data())),
   Route.page(lampRoute, () =>
-    Effect.map(useMachine(lamp, { name: "lamp" }), (handle) =>
+    Effect.map(useMachine(lamp), (handle) =>
       h.button(
         { id: "lamp", onClick: () => handle.send.Switch() },
         () => handle.state()._tag,

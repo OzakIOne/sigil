@@ -1,20 +1,17 @@
 /* eslint-disable typescript/no-explicit-any -- the machine is built from schemas whose variants are only
    known at run time; the exported types below are exact */
 import { type Effect, Schema } from "effect"
-import { Event, Machine, type MachineType, State } from "effect-machine"
-import {
-  type ComputedDefs,
-  ComputedTypeId,
-  type HasComputed,
-} from "./computed.ts"
+import { make, type Machine } from "./definition.ts"
+import { Event, State } from "./schema.ts"
 
 /**
  * The short form of the machine most components need: one value, the events
  * that change it, and optionally one task that uses it. It returns an
- * ordinary effect-machine machine for `useMachine`, so `select`, `project`,
- * `simulate` and the event log treat it like a hand-written one. When a
- * component has states that carry different data (a dialog, a wizard, a
- * connection that retries), write the statechart with `Machine.make`.
+ * ordinary machine, so `simulate`, the event log and the actor treat it like
+ * a hand-written one; its handle reads the value (`value`, and `select` /
+ * `project` of the value). When a component has states that carry different
+ * data (a dialog, a wizard, a connection that retries), write the statechart
+ * with `Machine.make`.
  */
 
 /** The fields of each event, by name: `{ Typed: { name: Schema.String }, Clear: {} }`. */
@@ -79,32 +76,55 @@ export type TaskEvent<In, A, E> =
 
 export const ValueTypeId = "~sigil/machine/Value" as const
 
-/** What `useMachine` reads to add `value` (and, with a task, `run`, …) to the handle. */
-export interface ValueInfo<V, Work> {
-  readonly value: V
-  /** `never` without `task`; else what the task takes, returns and fails with. */
-  readonly work: Work
+/** A constructor per event of `E` but the machine's own `$` ones: the event itself when it has no fields. */
+export type EventConstructors<E extends { readonly _tag: string }> = {
+  readonly [K in E["_tag"] as K extends `$${string}` ? never : K]: keyof Omit<
+    Extract<E, { readonly _tag: K }>,
+    "_tag"
+  > extends never
+    ? Extract<E, { readonly _tag: K }>
+    : (
+        fields: Omit<Extract<E, { readonly _tag: K }>, "_tag">,
+      ) => Extract<E, { readonly _tag: K }>
 }
 
-/** A value machine: an effect-machine machine whose handle also reads its value, and its computed values `C`. */
-export interface ValueMachine<S, Ev, I, R, V, Work, C = {}>
-  extends MachineType<S, Ev, R, any, any, I, any>, HasComputed<C> {
-  readonly [ValueTypeId]: ValueInfo<V, Work>
+/** What a value machine holds besides its definition: whether it has a task (its handle then has `run`, …). */
+export interface ValueInfo {
+  readonly working: boolean
+}
+
+/** A value machine: a machine whose handle reads its value `V`, and runs its task `Work` (`never` without one). */
+export interface ValueMachine<
+  S extends { readonly _tag: string },
+  Ev extends { readonly _tag: string },
+  I,
+  R,
+  V,
+  Work,
+> extends Machine<S, Ev, R, I> {
+  readonly [ValueTypeId]: ValueInfo
+  /** A constructor per declared event, for tests and `simulate`: `counter.Event.Increment`, `form.Event.Typed({ name })`. */
+  readonly Event: EventConstructors<Ev>
+  /** Type-only, never set: the value and the task's types, for the handle. */
+  readonly "~value": {
+    readonly value: (_: never) => V
+    readonly work: (_: never) => Work
+  }
 }
 
 /**
  * The options every value machine has. `on` is required when `events`
  * declares any, and names exactly those events.
  */
-export type ValueOptions<V, Ev, I, C = {}> = {
+export type ValueOptions<V, Ev, I> = {
+  /** Names its actors: element ids, the event log, the replay, WebMCP tools. */
+  readonly name: string
   /** The value's Schema: it makes the state dehydratable for server rendering. */
   readonly schema: Schema.Codec<V, unknown>
   /** The value before any event, or a function of the `useMachine` input. */
   readonly initial: V | ((input: I) => V)
   /** The events that change the value, each with its fields' Schemas. */
   readonly events?: Ev
-  /** Values derived from the value, each a pure function of it: `handle.computed.<name>()`. */
-  readonly computed?: ComputedDefs<NoInfer<V>, C>
 } & ([keyof Ev] extends [never]
   ? { readonly on?: Record<string, never> }
   : {
@@ -118,6 +138,7 @@ export type ValueOptions<V, Ev, I, C = {}> = {
  *
  * ```ts
  * const open = valueMachine({
+ *   name: "open",
  *   schema: Schema.Boolean,
  *   initial: false,
  *   events: { Toggle: {} },
@@ -133,10 +154,12 @@ export type ValueOptions<V, Ev, I, C = {}> = {
  * `Running`, events and `run` are ignored: the field is locked and a double
  * click signs in once. After `Done` or `Failed`, an event goes back to
  * `Idle`, and so does `handle.reset()`. Removing the component interrupts
- * the task.
+ * the task. A machine that is only its task has no `schema` or `initial`
+ * (its value is `void`).
  *
  * ```ts
  * const login = valueMachine({
+ *   name: "login",
  *   schema: Schema.String,
  *   initial: "",
  *   events: { Typed: { name: Schema.String } },
@@ -157,9 +180,8 @@ export function valueMachine<
   In = void,
   Ev extends ValueEvents = {},
   I = void,
-  C = {},
 >(
-  options: ValueOptions<V, Ev, I, C> & {
+  options: ValueOptions<V, Ev, I> & {
     readonly task: ValueTask<V, In, A, E, R>
   },
 ): ValueMachine<
@@ -168,21 +190,32 @@ export function valueMachine<
   I,
   R,
   V,
-  { readonly input: In; readonly result: A; readonly error: E },
-  C
+  { readonly input: In; readonly result: A; readonly error: E }
 >
-export function valueMachine<V, Ev extends ValueEvents = {}, I = void, C = {}>(
-  options: ValueOptions<V, Ev, I, C>,
-): ValueMachine<ValueIdle<V>, ValueEvent<Ev>, I, never, V, never, C>
+export function valueMachine<A, E, R, In = void>(options: {
+  /** Names its actors: element ids, the event log, the replay, WebMCP tools. */
+  readonly name: string
+  readonly task: ValueTask<void, In, A, E, R>
+}): ValueMachine<
+  ValueState<void, In, A, E>,
+  TaskEvent<In, A, E>,
+  void,
+  R,
+  void,
+  { readonly input: In; readonly result: A; readonly error: E }
+>
+export function valueMachine<V, Ev extends ValueEvents = {}, I = void>(
+  options: ValueOptions<V, Ev, I>,
+): ValueMachine<ValueIdle<V>, ValueEvent<Ev>, I, never, V, never>
 export function valueMachine(options: {
-  readonly schema: Schema.Top
-  readonly initial: unknown
+  readonly name: string
+  readonly schema?: Schema.Top
+  readonly initial?: unknown
   readonly events?: ValueEvents
   readonly on?: Record<string, (value: unknown, fields: any) => unknown>
-  readonly task?: ValueTask<unknown, unknown, unknown, unknown, unknown>
-  readonly computed?: Record<string, (value: unknown) => unknown>
+  readonly task?: ValueTask<any, any, any, any, any>
 }): unknown {
-  const value = options.schema
+  const value = options.schema ?? Schema.Void
   const declared = options.events ?? {}
   const on = options.on ?? {}
   for (const name of Object.keys(declared))
@@ -216,7 +249,8 @@ export function valueMachine(options: {
         },
   ) as any
   const initial = options.initial
-  let machine: any = Machine.make({
+  const machine: any = make({
+    name: options.name,
     state: S,
     event: Ev,
     initial:
@@ -228,11 +262,11 @@ export function valueMachine(options: {
   // An event is taken in every state but Running; after Done or Failed it goes back to Idle.
   const editable = task === undefined ? [S.Idle] : [S.Idle, S.Done, S.Failed]
   for (const name of Object.keys(declared))
-    machine = machine.on(editable, Ev[name], ({ state, event }: any) =>
+    machine.on(editable, Ev[name], ({ state, event }: any) =>
       S.Idle({ value: on[name]!(state.value, event) }),
     )
   if (task !== undefined)
-    machine = machine
+    machine
       .on([S.Idle, S.Done, S.Failed], Ev.$run, ({ state, event }: any) =>
         S.Running({ value: state.value, input: event.input }),
       )
@@ -254,25 +288,14 @@ export function valueMachine(options: {
       .on([S.Done, S.Failed], Ev.$reset, ({ state }: any) =>
         S.Idle({ value: state.value }),
       )
-  const computed = options.computed ?? {}
-  return Object.assign(machine, {
-    [ValueTypeId]: { working: task !== undefined },
-    // Each computed value as a function of the state, like `withComputed`'s.
-    [ComputedTypeId]: Object.fromEntries(
-      Object.entries(computed).map(([name, derive]) => [
-        name,
-        (state: { readonly value: unknown }) => derive(state.value),
-      ]),
-    ),
-  })
+  const info: ValueInfo = { working: task !== undefined }
+  machine[ValueTypeId] = info
+  machine.Event = Ev
+  return machine
 }
 
 /** Whether a machine was made by `valueMachine`, and whether it has a task. */
-export const valueInfo = (
-  machine: object,
-): { readonly working: boolean } | undefined =>
+export const valueInfo = (machine: object): ValueInfo | undefined =>
   ValueTypeId in machine
-    ? (machine as unknown as Record<typeof ValueTypeId, { working: boolean }>)[
-        ValueTypeId
-      ]
+    ? (machine as { readonly [ValueTypeId]: ValueInfo })[ValueTypeId]
     : undefined

@@ -1,6 +1,5 @@
 import { it } from "@effect/vitest"
 import { Effect, Exit, Schema, Scope } from "effect"
-import { simulate } from "effect-machine"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { Reactivity } from "effect/reactivity"
@@ -13,7 +12,7 @@ import {
   type ServiceFreeChild,
 } from "sigil/dom"
 import { History, Route, Router, RouterView } from "sigil/router"
-import { Elements, makeElements, useMachine, valueMachine } from "sigil/machine"
+import { simulate, useMachine, valueMachine } from "sigil/machine"
 import { watch } from "sigil/signal"
 import { role, Scene, text } from "sigil/test"
 
@@ -36,6 +35,7 @@ const DialogDemo = component(
   (props: {
     readonly input: () => Dialog.DialogInput
     readonly open?: () => boolean
+    readonly onOpenChange?: (open: boolean) => void
   }) =>
     Effect.gen(function* () {
       const dialog = Dialog.setup(props.input)
@@ -43,6 +43,15 @@ const DialogDemo = component(
       const api = Dialog.connect(handle, dialog)
       const open = props.open
       if (open !== undefined) watch(() => api.setOpen(open()))
+      // The parent hears of a change by watching `api.open`, not its first value.
+      const onOpenChange = props.onOpenChange
+      if (onOpenChange !== undefined) {
+        let seen = api.open()
+        watch(() => {
+          const now = api.open()
+          if (now !== seen) onOpenChange((seen = now))
+        })
+      }
       return (
         <div>
           <button bind={api.trigger}>Open</button>
@@ -63,7 +72,8 @@ it.effect(
       const changes: Array<boolean> = []
       const scene = yield* Scene.make(
         <DialogDemo
-          input={() => ({ onOpenChange: (open) => changes.push(open) })}
+          input={() => ({})}
+          onOpenChange={(open) => changes.push(open)}
         />,
       )
       const trigger = role("button", { name: "Open" })
@@ -89,10 +99,8 @@ it.effect(
       const changes: Array<boolean> = []
       const scene = yield* Scene.make(
         <DialogDemo
-          input={() => ({
-            defaultOpen: true,
-            onOpenChange: (open) => changes.push(open),
-          })}
+          input={() => ({ defaultOpen: true })}
+          onOpenChange={(open) => changes.push(open)}
         />,
       )
       yield* scene.expect(role("dialog")).toBeVisible
@@ -105,6 +113,7 @@ it.effect(
 
 /** The owner of a controlled dialog: its `open` is this machine's state. */
 const toggle = valueMachine({
+  name: "toggle",
   schema: Schema.Boolean,
   initial: false,
   events: { Set: { open: Schema.Boolean } },
@@ -163,35 +172,31 @@ it.effect("tabs select with arrow keys and keep one tab in the tab order", () =>
   }).pipe(Effect.scoped),
 )
 
-it.effect("simulating tabs runs no user callback", () =>
+it.effect("tabs simulate without services", () =>
   Effect.gen(function* () {
-    const calls: Array<string> = []
-    const setup = Tabs.setup({
-      values: ["a", "b"],
-      onValueChange: (value) => calls.push(value),
-    })
-    yield* simulate(Tabs.machine, [Tabs.TabsEvent.Select({ value: "b" })], {
-      input: setup.input,
-    }).pipe(
-      Effect.provide(setup.provide),
-      Effect.provideService(Elements, makeElements("tabs")),
-      Effect.provideService(HostEffects, inertEffects),
-    )
-    expect(calls).toEqual([])
+    const setup = Tabs.setup({ values: ["a", "b"] })
+    const { states } = yield* simulate(
+      Tabs.machine,
+      [Tabs.TabsEvent.Select({ value: "b" })],
+      { input: setup.input },
+    ).pipe(Effect.provide(setup.provide))
+    expect(states.map((state) => state.value)).toEqual(["a", "b"])
   }),
 )
 
-it.live("tabs report a new selection to onValueChange", () =>
+it.live("a renderer hears a new tab selection by watching api.value", () =>
   Effect.gen(function* () {
     const calls: Array<string> = []
     const values = ["one", "two"] as const
     const TabsDemo = component(() =>
       Effect.gen(function* () {
-        const setup = Tabs.setup({
-          values,
-          onValueChange: (value) => calls.push(value),
-        })
+        const setup = Tabs.setup({ values })
         const api = Tabs.connect(yield* useMachine(Tabs.machine, setup), setup)
+        let seen = api.value()
+        watch(() => {
+          const now = api.value()
+          if (now !== seen) calls.push((seen = now))
+        })
         return (
           <div bind={api.list}>
             {values.map((value) => (
@@ -206,6 +211,41 @@ it.live("tabs report a new selection to onValueChange", () =>
     yield* Effect.sleep(5)
     expect(calls).toEqual(["two"])
   }),
+)
+
+it.effect(
+  "Open, Close, Open at once: the first Open's focus trap and scroll lock are released before the second's are taken",
+  () =>
+    Effect.gen(function* () {
+      const steps: Array<string> = []
+      const held = (name: string) =>
+        Effect.acquireRelease(
+          Effect.sync(() => steps.push(`take ${name}`)),
+          () => Effect.sync(() => steps.push(`release ${name}`)),
+        ).pipe(Effect.asVoid)
+      const host = {
+        ...inertEffects,
+        trapFocus: () => held("trap"),
+        lockScroll: held("lock"),
+        // As the DOM's: waits a frame for the content to show, so Open's work is suspended when Close comes.
+        shown: () => Effect.sleep(16),
+      }
+      const dialog = Dialog.setup({})
+      const handle = yield* useMachine(Dialog.machine, dialog).pipe(
+        Effect.provideService(HostEffects, host),
+      )
+      handle.send.Open()
+      handle.send.Close()
+      handle.send.Open()
+      expect(steps).toEqual([
+        "take trap",
+        "take lock",
+        "release lock",
+        "release trap",
+        "take trap",
+        "take lock",
+      ])
+    }).pipe(Effect.scoped),
 )
 
 it.live(

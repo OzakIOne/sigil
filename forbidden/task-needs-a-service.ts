@@ -1,13 +1,13 @@
 // A machine's `.task` reads a service that nothing provides to `render` (SIGIL_MISSING_SERVICE).
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { component, h, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Notes } from "./notes.ts"
 
 const SaveState = State({ Idle: {}, Saving: { id: Schema.Number } })
 const SaveEvent = Event({ Save: {}, Saved: {} })
 const saver = Machine.make({
+  name: "saver",
   state: SaveState,
   event: SaveEvent,
   initial: SaveState.Idle,

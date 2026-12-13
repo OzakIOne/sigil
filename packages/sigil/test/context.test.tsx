@@ -165,6 +165,7 @@ it.effect("a parent's provision replaces one from above", () =>
 
 // Tabs: the parent's machine state, shared with members two levels down.
 const selection = valueMachine({
+  name: "selection",
   schema: Schema.String,
   initial: "a",
   events: { Select: { value: Schema.String } },

@@ -53,7 +53,17 @@ it.effect(
           Router.layer({ root: rootRoute, pages }),
         ],
       })
-      expect([...tools.keys()]).toEqual(["navigate"])
+      // The Session service's actor (Actor.make, outside any component) is a tool like a page's machine.
+      expect([...tools.keys()].sort()).toEqual([
+        "navigate",
+        "session.SignIn",
+        "session.SignOut",
+        "session.state",
+      ])
+      const signedIn = yield* scene.run(call("session.SignIn", { user: "ada" }))
+      expect(signedIn.structuredContent).toEqual({
+        state: { _tag: "SignedIn", user: "ada" },
+      })
 
       const opened = yield* scene.run(call("navigate", { route: "/notes" }))
       expect(opened.structuredContent?.["href"]).toBe("/notes")

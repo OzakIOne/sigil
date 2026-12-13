@@ -1,16 +1,16 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { provideService, render } from "sigil/dom"
 import { EventLog } from "sigil/log"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 
 const LampState = State({ Off: {}, On: {} })
 const LampEvent = Event({ Switch: {} })
 const lamp = Machine.make({
+  name: "lamp",
   state: LampState,
   event: LampEvent,
   initial: LampState.Off,
@@ -22,6 +22,7 @@ const lamp = Machine.make({
 const SaverState = State({ Idle: {}, Saving: { id: Schema.Number } })
 const SaverEvent = Event({ Save: { id: Schema.Number }, Saved: {} })
 const saver = Machine.make({
+  name: "saver",
   state: SaverState,
   event: SaverEvent,
   initial: SaverState.Idle,
@@ -62,8 +63,8 @@ const pages = [
   )),
   Route.page(noteRoute, (note) =>
     Effect.gen(function* () {
-      const handle = yield* useMachine(lamp, { name: "lamp" })
-      const save = yield* useMachine(saver, { name: "saver" })
+      const handle = yield* useMachine(lamp)
+      const save = yield* useMachine(saver)
       return (
         <article>
           <h1>{() => note.data()}</h1>

@@ -1,7 +1,7 @@
 import { Deferred, Effect, FiberSet, Result, Schema, type Scope } from "effect"
 import { SIGIL_TOOL_REJECTED } from "../diagnostics/codes.ts"
 import { diagnose } from "../diagnostics/index.ts"
-import { computedOf, encodeComputed } from "../machine/computed.ts"
+import { redact } from "../log/redact.ts"
 import { valueInfo } from "../machine/constructors.ts"
 import type { Tagged } from "../machine/machine.ts"
 import type {
@@ -190,7 +190,9 @@ const compile = (machine: MachineLike): Compiled => {
     : undefined
   const out: Compiled = {
     encodeState: (state) =>
-      Result.orElse(encode(state), (error) => plainJson(state, error.message)),
+      Result.orElse(encode(redact(state)), (error) =>
+        plainJson(redact(state), error.message),
+      ),
     events: Object.keys(variants)
       .filter((tag) => !tag.startsWith("$"))
       .map((tag) => {
@@ -238,20 +240,12 @@ export const machineTools = Effect.fnUntraced(function* (
     [options?.description, own ?? fallback]
       .filter((part) => part !== undefined)
       .join(" ")
-  const computed = computedOf(machine)
-  /** The state, encoded, and the machine's computed values next to it. */
-  const snapshot = (): ToolResult => {
-    const current = actor.getSnapshot()
-    return Result.match(encodeState(current), {
-      onSuccess: (state) =>
-        success(
-          computed === undefined
-            ? { state }
-            : { state, computed: encodeComputed(computed, current) },
-        ),
+  /** The state, encoded. */
+  const snapshot = (): ToolResult =>
+    Result.match(encodeState(actor.getSnapshot()), {
+      onSuccess: (state) => success({ state }),
       onFailure: failure,
     })
-  }
   const invalid = (tool: string) => (message: string) =>
     Effect.succeed(failure(`Invalid input for ${tool}: ${message}`))
   for (const event of events) {

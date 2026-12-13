@@ -27,6 +27,7 @@ listens is dropped. Sending is work, so it is a task: `yield* port.send(message)
 
 ```ts snippets/ports.test.ts
 const room = Machine.make({
+  name: "room",
   state: RoomState,
   event: RoomEvent,
   initial: RoomState.Room({ lines: [] }),

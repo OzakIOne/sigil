@@ -1,10 +1,9 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { render } from "sigil/dom"
 import { EventLog } from "sigil/log"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Port } from "sigil/port"
 import { Replay, Session } from "sigil/replay"
 import { Chat, chat } from "./chat.tsx"
@@ -208,6 +207,7 @@ const RadioState = State({
 })
 const RadioEvent = Event({ Heard: {}, Toggle: {} })
 const radio = Machine.make({
+  name: "radio",
   state: RadioState,
   event: RadioEvent,
   initial: RadioState.On({ heard: 0 }),

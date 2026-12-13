@@ -24,6 +24,7 @@ class Greeter extends Context.Service<
 
 // Removing the component interrupts the run; a click while it runs is ignored.
 const nameForm = valueMachine({
+  name: "nameForm",
   schema: Schema.String,
   initial: "ada",
   events: { Rename: { name: Schema.String } },
@@ -148,6 +149,7 @@ it.live("recover renders a fallback for a typed failure", () =>
 )
 
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Number,
   initial: 0,
   events: { Increment: {} },

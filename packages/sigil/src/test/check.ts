@@ -1,28 +1,21 @@
 import { Arbitrary, Effect, type Schema } from "effect"
-import { type MachineType, simulate } from "effect-machine"
+import type { Machine } from "../machine/definition.ts"
+import { simulate, type SimulateOptions } from "../machine/simulate.ts"
 import { SceneError } from "./scene.ts"
 
-/** A machine with states `S`, events `E` and services `R`, started without input. */
-/* eslint-disable typescript/no-explicit-any -- the schema-definition and output slots are invariant (Schema
-   brands); effect-machine's own `AnyMachine` uses `any` for them too */
-type AnyMachine<
-  S extends { readonly _tag: string },
-  E extends { readonly _tag: string },
-  R,
-> = MachineType<S, E, R, any, any, void, any>
-/* eslint-enable typescript/no-explicit-any */
-
-export interface CheckOptions extends Arbitrary.CheckOptions {
+export type CheckOptions<S = never, I = void> = Arbitrary.CheckOptions & {
   /** The longest sequence of events tried; 20 by default. */
   readonly maxLength?: number
-}
+} & SimulateOptions<S, I>
 
 const quote = (value: unknown): string => JSON.stringify(value) ?? String(value)
 
 /**
  * A property check of a machine: generates sequences of events from its
  * event Schema, runs each through its transitions (`simulate`: no state work
- * runs) and checks that `invariant` holds in every state reached. A sequence
+ * runs, so it needs none of its services) and checks that `invariant` holds
+ * in every state reached, from the initial state (made from `input`) or
+ * `from`. A sequence
  * that breaks it is shrunk to a short one and reported with its replay token
  * (`{ replay }` runs it again).
  */
@@ -30,13 +23,27 @@ export const check = <
   S extends { readonly _tag: string },
   E extends { readonly _tag: string },
   R,
+  I,
 >(
-  machine: AnyMachine<S, E, R>,
+  machine: Machine<S, E, R, I>,
   invariant: (state: S) => boolean,
-  options: CheckOptions = {},
-): Effect.Effect<void, SceneError, R> =>
+  ...[options]: [I] extends [void]
+    ? [options?: CheckOptions<S, I>]
+    : [options: CheckOptions<S, I>]
+): Effect.Effect<void, SceneError> =>
   Effect.gen(function* () {
-    const { maxLength = 20, ...checkOptions } = options
+    const {
+      maxLength = 20,
+      input,
+      from,
+      ...checkOptions
+    } = (options ?? {}) as CheckOptions<S, I> & {
+      readonly input?: I
+      readonly from?: S
+    }
+    const start = (
+      from === undefined ? { input } : { from }
+    ) as SimulateOptions<S, I>
     const events = Arbitrary.array(
       Arbitrary.schema(machine.eventSchema as unknown as Schema.Codec<E>),
       { maxLength },
@@ -44,8 +51,15 @@ export const check = <
     const result = yield* Arbitrary.checkEffect(
       events,
       (sequence) =>
-        Effect.map(simulate(machine, sequence), ({ states }) =>
-          states.every(invariant),
+        Effect.map(
+          (
+            simulate as (
+              machine: Machine<S, E, R, I>,
+              events: ReadonlyArray<E>,
+              options: SimulateOptions<S, I>,
+            ) => ReturnType<typeof simulate<S, E, R, I>>
+          )(machine, sequence, start),
+          ({ states }) => states.every(invariant),
         ),
       checkOptions,
     )

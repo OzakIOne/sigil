@@ -470,7 +470,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "sender-wrong-fields.ts",
-    line: 14,
+    line: 15,
     errors: [
       {
         code: "TS2322",
@@ -480,7 +480,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "run-without-its-arg.ts",
-    line: 17,
+    line: 18,
     errors: [
       {
         code: "TS2554",
@@ -489,38 +489,28 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
-    file: "computed-undeclared.ts",
-    line: 14,
+    file: "machine-without-name.ts",
+    line: 7,
     errors: [
       {
-        code: "TS2339",
-        text: "Property 'canSave' does not exist on type 'ComputedAccessors<{ canSubmit: boolean; }>'",
-      },
-    ],
-  },
-  {
-    file: "computed-undeclared-statechart.ts",
-    line: 14,
-    errors: [
-      {
-        code: "TS2339",
-        text: "Property 'dim' does not exist on type 'ComputedAccessors<{ lit: boolean; }>'",
+        code: "TS2741",
+        text: "Property 'name' is missing in type",
       },
     ],
   },
   {
     file: "tools-unknown-event.ts",
-    line: 13,
+    line: 14,
     errors: [
       {
-        code: "TS2769",
+        code: "TS2353",
         text: "'Ad' does not exist in type '{ readonly Add?: string | false; }'",
       },
     ],
   },
   {
     file: "send-own-event.ts",
-    line: 13,
+    line: 14,
     errors: [
       {
         code: "TS2339",
@@ -530,7 +520,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "event-without-handler.ts",
-    line: 9,
+    line: 10,
     errors: [
       {
         code: "TS2769",
@@ -540,7 +530,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "handler-for-undeclared-event.ts",
-    line: 11,
+    line: 12,
     errors: [
       {
         code: "TS2769",
@@ -550,7 +540,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "task-input-as-value.ts",
-    line: 10,
+    line: 11,
     errors: [
       {
         code: "TS2339",

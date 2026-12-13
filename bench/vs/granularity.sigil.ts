@@ -5,9 +5,8 @@
  * and every bound accessor bumps `runs[name]`.
  */
 import { Effect, Schema, Scope } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { component, For, h, render, type View } from "sigil/dom"
-import { useMachine, valueMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine"
 
 export const runs: Record<string, number> = {}
 const tick = (name: string) => {
@@ -17,6 +16,7 @@ const tick = (name: string) => {
 const items = Array.from({ length: 1000 }, (_, i) => `item ${i}`)
 
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Number,
   initial: 0,
   events: { Increment: {} },
@@ -31,6 +31,7 @@ const LabelsEvent = Event({
   Rename: { index: Schema.Number, label: Schema.String },
 })
 const labelsMachine = Machine.make({
+  name: "labels",
   state: LabelsState,
   event: LabelsEvent,
   initial: (labels: ReadonlyArray<string>) => LabelsState.Shown({ labels }),

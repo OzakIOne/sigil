@@ -1,9 +1,13 @@
 import { it } from "@effect/vitest"
 import { Deferred, Effect, Schema } from "effect"
-import { Event as MachineEvent, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { component, For, h, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import {
+  Event as MachineEvent,
+  Machine,
+  State,
+  useMachine,
+} from "sigil/machine"
 
 /**
  * User-caused async work is a machine `.task` owned by a state. `Saving` has
@@ -29,6 +33,7 @@ const NotesEvent = MachineEvent({
 /** The notes machine; `write` is the server call each test controls. */
 const notesMachine = (write: (note: string) => Effect.Effect<void, string>) =>
   Machine.make({
+    name: "tasks",
     state: NotesState,
     event: NotesEvent,
     initial: NotesState.Idle({ saved: ["a"] }),

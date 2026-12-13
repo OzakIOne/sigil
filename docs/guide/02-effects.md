@@ -41,6 +41,7 @@ of `task.run` join the machine's, and so the component's:
 ```ts snippets/effects.test.ts
 // Removing the component interrupts the run; a click while it runs is ignored.
 const nameForm = valueMachine({
+  name: "nameForm",
   schema: Schema.String,
   initial: "ada",
   events: { Rename: { name: Schema.String } },

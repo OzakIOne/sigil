@@ -1,9 +1,8 @@
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { component, h } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { resource, watch } from "sigil/signal"
 // test driver: a source the test writes from outside any component
 import { signal } from "../src/signal/core.ts"
@@ -65,6 +64,7 @@ it.live("closing the render Scope waits for a machine task in flight", () =>
   Effect.gen(function* () {
     const log: Array<string> = []
     const saver = Machine.make({
+      name: "saver",
       state: SaveState,
       event: SaveEvent,
       initial: SaveState.Saving,

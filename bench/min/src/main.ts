@@ -1,11 +1,11 @@
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { component, h, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 
 const CounterState = State({ Counting: { count: Schema.Number } })
 const CounterEvent = Event({ Increment: {} })
 const counter = Machine.make({
+  name: "counter",
   state: CounterState,
   event: CounterEvent,
   initial: CounterState.Counting({ count: 0 }),

@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect"
 import { useMachine, valueMachine } from "sigil/machine"
 
 const login = valueMachine({
+  name: "login",
   schema: Schema.String,
   initial: "",
   task: {

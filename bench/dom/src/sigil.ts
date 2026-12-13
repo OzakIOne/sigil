@@ -1,7 +1,12 @@
 import { Effect, Schema, Scope } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { component, For, h, render } from "sigil/dom"
-import { type MachineHandle, useMachine } from "sigil/machine"
+import {
+  Event,
+  Machine,
+  type MachineHandle,
+  State,
+  useMachine,
+} from "sigil/machine"
 import { selector } from "sigil/signal"
 import { type Bench, labels } from "./data.ts"
 
@@ -22,6 +27,7 @@ type Table = MachineHandle<typeof TableState.Type, typeof TableEvent.Type>
 
 /** The table's state: one machine; the events are what the bench buttons do. */
 const table = Machine.make({
+  name: "table",
   state: TableState,
   event: TableEvent,
   initial: TableState.Shown({ rows: [], selected: 0 }),

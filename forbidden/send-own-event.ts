@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect"
 import { useMachine, valueMachine } from "sigil/machine"
 
 const save = valueMachine({
+  name: "save",
   schema: Schema.String,
   initial: "",
   task: { run: ({ value }) => Effect.succeed(value.length) },

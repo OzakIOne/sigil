@@ -1,10 +1,14 @@
 import { it } from "@effect/vitest"
 import { Data, Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect"
-import { Event as MachineEvent, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { component, h, render, renderUnsafe, Show } from "sigil/dom"
 import type { JSX } from "@sigil/jsx/jsx-runtime"
-import { useMachine } from "sigil/machine"
+import {
+  Event as MachineEvent,
+  Machine,
+  State,
+  useMachine,
+} from "sigil/machine"
 // test driver: these tests exercise the renderer, fed by a plain signal
 import { signal } from "../src/signal/core.ts"
 
@@ -14,6 +18,7 @@ const click = (el: Element | null) =>
 const CounterState = State({ Counting: { count: Schema.Number } })
 const CounterEvent = MachineEvent({ Increment: {} })
 const counter = Machine.make({
+  name: "counter",
   state: CounterState,
   event: CounterEvent,
   initial: CounterState.Counting({ count: 0 }),

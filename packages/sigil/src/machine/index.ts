@@ -1,3 +1,7 @@
+export * as Machine from "./machine-api.ts"
+export * as Actor from "./actor-api.ts"
+export { Event, State, type Variant, type Variants } from "./schema.ts"
+export { simulate } from "./simulate.ts"
 export {
   anatomy,
   Elements,
@@ -9,7 +13,10 @@ export {
   type Tagged,
 } from "./machine.ts"
 export {
+  type Can,
+  type HandleOf,
   type MachineHandle,
+  type Readers,
   type UseMachineOptions,
   useMachine,
   type ValueHandle,
@@ -17,13 +24,6 @@ export {
   type WorkingValueHandle,
 } from "./signal.ts"
 export type { KeyOf, Projected } from "./project.ts"
-export {
-  type ComputedAccessors,
-  type ComputedDefs,
-  type ComputedOf,
-  type HasComputed,
-  withComputed,
-} from "./computed.ts"
 export {
   type TaskContext,
   type TaskEvent,

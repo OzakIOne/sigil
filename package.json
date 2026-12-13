@@ -51,7 +51,6 @@
     "@zag-js/vanilla": "1.49.2",
     "axe-core": "4.14.1",
     "effect": "4.2.0",
-    "effect-machine": "0.32.2",
     "happy-dom": "21.0.4",
     "marked": "18.4.1",
     "oxlint": "1.93.0",

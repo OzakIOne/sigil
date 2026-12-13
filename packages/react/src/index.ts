@@ -1,9 +1,4 @@
-import { Context, Effect } from "effect"
-import {
-  type ActorRef,
-  Machine as EffectMachine,
-  type MachineType,
-} from "effect-machine"
+import { Context, Effect, Exit, Scope } from "effect"
 import {
   type HTMLAttributes,
   type ReactNode,
@@ -11,16 +6,14 @@ import {
   createElement,
   useContext,
   useId,
-  useLayoutEffect,
   useMemo,
-  useReducer,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react"
 import {
-  Elements,
+  Actor,
   type Handle,
+  type Machine,
   makeElements,
   makeSenders,
   type Tagged,
@@ -31,9 +24,10 @@ import { type Binding, HostEffects } from "sigil/render"
 import { type Accessor, owner, untrack, watch } from "sigil/signal"
 
 /**
- * React adapter for sigil: sigil accessors and effect-machine actors become
- * external stores read through `useSyncExternalStore`, and the kit's bindings become React DOM
- * props (`normalizeProps`) or React Native props (`normalizeNativeProps`).
+ * React adapter for sigil: sigil accessors and machines become external
+ * stores read through `useSyncExternalStore`, and the kit's bindings become
+ * React DOM props (`normalizeProps`) or React Native props
+ * (`normalizeNativeProps`).
  */
 
 const ServicesContext = createContext<Context.Context<never>>(Context.empty())
@@ -76,98 +70,119 @@ export const useSignal = <A>(accessor: Accessor<A>): A => {
   return useSyncExternalStore(store.subscribe, store.get, store.get)
 }
 
-/** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
-/* eslint-disable typescript/no-explicit-any -- schema-definition and output slots vary per machine */
-type AnyMachine<S extends Tagged, E extends Tagged, R, I> = MachineType<
-  S,
-  E,
-  R,
-  any,
-  any,
-  I,
-  any
->
-/* eslint-enable typescript/no-explicit-any */
+/**
+ * One `useMachine`'s actor, started when React subscribes (after the
+ * component commits) and stopped when it unsubscribes: a render React throws
+ * away starts nothing. Until it starts, and after it stops, the state is the
+ * machine's initial one and sends are dropped.
+ */
+class Store<S extends Tagged, E extends Tagged> {
+  snapshot: S
+  running:
+    | {
+        readonly scope: Scope.Closeable
+        readonly send: Record<string, (fields?: object) => void>
+      }
+    | undefined = undefined
+  readonly start: () => {
+    readonly scope: Scope.Closeable
+    readonly handle: Handle<S, E>
+  }
+  constructor(start: Store<S, E>["start"], initial: S) {
+    this.start = start
+    this.snapshot = initial
+  }
+  getSnapshot = (): S => this.snapshot
+  subscribe = (notify: () => void): (() => void) => {
+    const { scope, handle } = this.start()
+    this.running = {
+      scope,
+      send: handle.send as unknown as Record<string, (fields?: object) => void>,
+    }
+    const stop = owner((dispose) => {
+      watch(() => {
+        const next = handle.state()
+        if (next === this.snapshot) return
+        this.snapshot = next
+        notify()
+      })
+      return dispose
+    }, undefined)
+    return () => {
+      stop()
+      this.running = undefined
+      Effect.runFork(Scope.close(scope, Exit.void))
+    }
+  }
+  /** Sends `event` to the running actor through its sender. */
+  send = (event: E): void => {
+    this.running?.send[event._tag]?.(event)
+  }
+}
 
 /**
- * Runs an effect-machine actor for the component's lifetime and returns the
- * handle the kit's `connect` functions take. Options are sigil's
- * (`input`, `provide`, `id`, `name`); the actor runs with the
- * `SigilProvider` services, `options.provide`, its `Elements`, whose
- * ids come from `useId()`, and the browser's `HostEffects` unless the
- * provider's services hold another host's. StrictMode's dev remount stops the actor and
- * starts a fresh one. `send` keeps its identity while the actor runs.
- * Controlled props are events: send them from a `useEffect`, such as
- * `dialog.setOpen(open)`.
+ * Runs a machine in sigil's actor for the component's lifetime and returns
+ * the handle the kit's `connect` functions take. It is `Actor.make`: the
+ * event log, the replay and WebMCP see it when their services are in the
+ * `SigilProvider`'s. Options are sigil's (`input`, `provide`, `id`); the
+ * actor runs with the `SigilProvider` services, `options.provide`, its
+ * `Elements`, whose ids come from `useId()`, and the browser's `HostEffects`
+ * unless the provider's services hold another host's. It starts once the
+ * component commits (a render React discards starts nothing), and
+ * StrictMode's dev remount stops it and starts a fresh one. `send` keeps its
+ * identity. Controlled props are events: send them from a `useEffect`, such
+ * as `dialog.setOpen(open)`; a change the parent wants to hear about is read
+ * the same way (`useEffect` on `api.open()`).
  */
-export const useMachine = <
-  S extends Tagged,
-  E extends Tagged,
-  R,
-  I = void,
-  P = never,
->(
-  machine: AnyMachine<S, E, R, I>,
-  options: UseMachineOptions<I, P> = {},
-): Handle<S, E> & { readonly actor: ActorRef<S, E> } => {
+export const useMachine = <M extends Machine.AnyMachine, P = never>(
+  machine: M,
+  options: UseMachineOptions<Machine.InputOf<M>, P> = {},
+): Handle<Machine.StateOf<M>, Machine.EventOf<M>> => {
+  type S = Machine.StateOf<M>
+  type E = Machine.EventOf<M>
   const services = useContext(ServicesContext)
   const reactId = useId()
-  const [elements] = useState(() =>
-    makeElements(options.name ?? "machine", options.id ?? reactId),
+  const id = options.id ?? reactId
+  const [elements] = useState(() => makeElements(machine.name, id))
+  const [store] = useState(
+    () =>
+      new Store<S, E>(
+        () => {
+          const scope = Scope.makeUnsafe()
+          const handle = Effect.runSyncWith(
+            Context.add(
+              Context.merge(
+                services,
+                (options.provide ?? Context.empty()) as Context.Context<never>,
+              ),
+              HostEffects,
+              Context.getOrElse(services, HostEffects, () => domEffects),
+            ),
+          )(
+            Effect.provideService(
+              Actor.make(machine, {
+                ...options,
+                id,
+              }) as unknown as Effect.Effect<Handle<S, E>, never, Scope.Scope>,
+              Scope.Scope,
+              scope,
+            ),
+          )
+          return { scope, handle }
+        },
+        machine.initialOf(options.input as Machine.InputOf<M>),
+      ),
   )
-  const start = (): ActorRef<S, E> =>
-    Effect.runSyncWith(
-      Context.add(
-        Context.add(
-          Context.merge(
-            services,
-            (options.provide ?? Context.empty()) as Context.Context<never>,
-          ),
-          HostEffects,
-          Context.getOrElse(services, HostEffects, () => domEffects),
-        ),
-        Elements,
-        elements,
-      ) as Context.Context<R>,
-    )(
-      Effect.gen(function* () {
-        const actor = yield* EffectMachine.spawn(
-          machine as AnyMachine<S, E, R, void>,
-          { input: options.input } as never,
-        )
-        yield* actor.start
-        return actor
-      }),
-    )
-  const ref = useRef<{ actor: ActorRef<S, E>; stopped: boolean } | null>(null)
-  ref.current ??= { actor: start(), stopped: false }
-  const [, restarted] = useReducer((n: number) => n + 1, 0)
-  useLayoutEffect(() => {
-    if (ref.current!.stopped) {
-      ref.current = { actor: start(), stopped: false }
-      restarted()
-    }
-    const running = ref.current!
-    return () => {
-      running.stopped = true
-      running.actor.client.stop()
-    }
-  }, [])
-  const { actor } = ref.current
   const state = useSyncExternalStore(
-    actor.client.subscribe,
-    actor.client.getSnapshot,
-    actor.client.getSnapshot,
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
   )
-  const send = useMemo(
-    () => makeSenders<E>(machine.eventSchema, actor.client.send),
-    [actor],
-  )
+  const [send] = useState(() => makeSenders<E>(machine.eventSchema, store.send))
   return {
     state: () => state,
     send,
-    matches: (...tags) => tags.includes(state._tag as S["_tag"]),
-    actor,
+    matches: (tag) => state._tag === tag,
     elements,
   }
 }

@@ -7,6 +7,7 @@ const sections = ["profile", "danger"] as const
 
 /** Whether the account is deleted. */
 const accountDeleted = valueMachine({
+  name: "account",
   schema: Schema.Boolean,
   initial: false,
   events: { Delete: {} },
@@ -20,7 +21,6 @@ export default Effect.fnUntraced(function* () {
     tabsSetup,
   )
   const account = yield* useMachine(accountDeleted, {
-    name: "account",
     tools: { events: { Delete: "Deletes the user's account." } },
   })
   const deleteDialog = Dialog.setup({ autoCloseMs: 10_000 })

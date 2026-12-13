@@ -1,5 +1,5 @@
 import { Schema, Stream } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event, Machine, State } from "sigil/machine"
 import { Market } from "./Market.ts"
 
 /**
@@ -30,6 +30,7 @@ export const ConnectionEvent = Event({
 export type ConnectionEvent = typeof ConnectionEvent.Type
 
 export const connection = Machine.make({
+  name: "feed",
   state: ConnectionState,
   event: ConnectionEvent,
   initial: ConnectionState.Offline,

@@ -34,6 +34,7 @@ const todosRoute = Route.make(rootRoute, {
 })
 
 const adding = valueMachine({
+  name: "add-todo",
   schema: Schema.String,
   initial: "",
   events: { Typed: { title: Schema.String } },
@@ -46,7 +47,7 @@ const adding = valueMachine({
 
 const AddTodo = component(() =>
   Effect.gen(function* () {
-    const form = yield* useMachine(adding, { name: "add-todo" })
+    const form = yield* useMachine(adding)
     return h.div(
       h.label({ for: "title" }, "Title"),
       h.input({
@@ -115,6 +116,7 @@ it.effect("a defect fails the step that caused it", () =>
 
 // A property check: the stock never goes below zero, whatever the user does.
 const stock = valueMachine({
+  name: "stock",
   schema: Schema.Number,
   initial: 0,
   events: { Receive: { count: Schema.Int }, Sell: {} },

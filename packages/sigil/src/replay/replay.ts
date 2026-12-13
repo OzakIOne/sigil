@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Option, Schema, type Scope } from "effect"
-import { makeInspector } from "effect-machine"
 import { Entry } from "../log/entry.ts"
-import { computedOf, encodeComputed } from "../machine/computed.ts"
+import { redact } from "../log/redact.ts"
+import type { InspectorShape } from "../machine/actor.ts"
 import {
   type Entry as LogEntry,
   EventLog,
@@ -30,9 +30,9 @@ import { type Accessor, batch, signal, untrack } from "../signal/core.ts"
  * (`sigil/port`) while travelling is held, and delivered on `resume` in the
  * order it came. `resume` shows the live app again; an
  * actor that a travel navigation removed and `resume` mounts again starts
- * from its last live state (Effect-machine's `hydrate`).
+ * from its last live state.
  *
- * Actors are matched by name (`useMachine`'s `name` option) and start order
+ * Actors are matched by their machine's name and start order
  * among the actors alive at that seq, so a page mounted again, or a fresh
  * app given an exported session, finds its recorded states.
  */
@@ -345,10 +345,6 @@ export const layer = Layer.effect(
   }),
 )
 
-interface Tagged {
-  readonly _tag: string
-}
-
 /** A machine as `track` reads it. */
 interface Schemas {
   readonly stateSchema: unknown
@@ -384,16 +380,16 @@ const codecsOf = (machine: Schemas): Codecs => {
 /** Actors started so far per name, per log: an actor's id in the session is `<name>#<n>`. */
 const started = new WeakMap<EventLogShape, Map<string, number>>()
 
+/** `value` encoded, its `Redacted` fields as `"<redacted>"`. */
 const encoded = (
   encode: (input: unknown) => Option.Option<unknown>,
   value: unknown,
-) => Option.getOrNull(encode(value)) as Json
+) => Option.getOrNull(encode(redact(value))) as Json
 
 /**
  * `useMachine`'s hook: before the actor starts, its id, the inspector that
  * records it and the state it starts from; once started, `attach` registers
  * its handle with the replay (and records its stop when the Scope closes).
- * A machine's computed values are recorded next to each state it records.
  */
 export const track = Effect.fnUntraced(function* (
   machine: Schemas,
@@ -402,16 +398,7 @@ export const track = Effect.fnUntraced(function* (
   const log = yield* EventLog
   const replay = yield* Replay
   const { encodeState, decode, encodeEvent } = codecsOf(machine)
-  const computed = computedOf(machine)
-  /** The encoded state, with its computed values when the machine has some. */
-  const recorded = (state: unknown): { readonly [key: string]: Json } =>
-    computed === undefined
-      ? { state: encoded(encodeState, state) }
-      : {
-          state: encoded(encodeState, state),
-          computed: encodeComputed(computed, state) as Json,
-        }
-  let inspector: ReturnType<typeof makeInspector<Tagged, Tagged>> | undefined
+  let inspector: InspectorShape | undefined
   let id = name
   if (log.enabled) {
     const counts = started.get(log) ?? new Map<string, number>()
@@ -419,26 +406,28 @@ export const track = Effect.fnUntraced(function* (
     const n = (counts.get(name) ?? 0) + 1
     counts.set(name, n)
     id = `${name}#${n}`
-    inspector = makeInspector<Tagged, Tagged>((event) => {
-      if (event.type === "@machine.spawn")
-        return note("actor", name, {
+    inspector = {
+      onInspect: (event) => {
+        if (event.type === "@machine.spawn")
+          return note("actor", name, {
+            actor: id,
+            phase: "start",
+            state: encoded(encodeState, event.initialState),
+          })
+        if (event.type !== "@machine.transition") return undefined
+        const { _tag, ...fields } = (encoded(encodeEvent, event.event) ?? {
+          _tag: event.event._tag,
+        }) as { readonly _tag: string; readonly [key: string]: Json }
+        return note("transition", name, {
           actor: id,
-          phase: "start",
-          ...recorded(event.initialState),
+          from: event.fromState._tag,
+          to: event.toState._tag,
+          event: _tag,
+          fields,
+          state: encoded(encodeState, event.toState),
         })
-      if (event.type !== "@machine.transition") return undefined
-      const { _tag, ...fields } = (encoded(encodeEvent, event.event) ?? {
-        _tag: event.event._tag,
-      }) as { readonly _tag: string; readonly [key: string]: Json }
-      return note("transition", name, {
-        actor: id,
-        from: event.fromState._tag,
-        to: event.toState._tag,
-        event: _tag,
-        fields,
-        ...recorded(event.toState),
-      })
-    })
+      },
+    }
   }
   const hydrate = replay.hydrate(name, decode)
   const attach = (actor: Omit<Mounted, "name" | "decode">) =>

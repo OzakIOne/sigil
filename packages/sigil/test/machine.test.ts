@@ -1,9 +1,8 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Exit, Schema, Scope } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { component, h, render } from "sigil/dom"
-import { Elements, useMachine } from "sigil/machine"
+import { Elements, Event, Machine, State, useMachine } from "sigil/machine"
 
 class Greeting extends Context.Service<Greeting, { readonly text: string }>()(
   "test/Greeting",
@@ -15,6 +14,7 @@ const LampState = State({ Off: {}, On: { since: Schema.Number } })
 const LampEvent = Event({ Switch: {} })
 
 const lamp = Machine.make({
+  name: "lamp",
   state: LampState,
   event: LampEvent,
   initial: LampState.Off,
@@ -73,6 +73,7 @@ const Door = component(() =>
   Effect.gen(function* () {
     const handle = yield* useMachine(
       Machine.make({
+        name: "machine",
         state: LampState,
         event: LampEvent,
         initial: LampState.On({ since: 0 }),

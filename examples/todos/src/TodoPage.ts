@@ -185,7 +185,6 @@ export const TodoPage = Effect.fnUntraced(function* (
 ) {
   const list = yield* useMachine(todosMachine, {
     input: match.data(),
-    name: "todos",
   })
   const { send } = list
   const todos = list.project((s) => s.todos)

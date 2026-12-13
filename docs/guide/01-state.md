@@ -6,8 +6,9 @@ few values, `project` for big state such as lists.
 
 There are two ways to write a machine. When the component holds one value, with or without the work that
 submits it, use `valueMachine` from `sigil/machine`. When its states carry different data (a dialog, a wizard,
-a connection that retries), write the statechart with `Machine.make` (see [Machines](05-machines.md)). Both are
-[`effect-machine`](https://github.com/cevr/effect-machine) machines run by `useMachine`.
+a connection that retries), write the statechart with `Machine.make` (see [Machines](05-machines.md)). Both
+come from `sigil/machine`, are run by `useMachine`, and have a `name`: the event log, the replay, element ids
+and WebMCP tools name their actors by it.
 
 ## A value machine
 
@@ -18,6 +19,7 @@ missing or an extra one is a type error.
 
 ```ts snippets/state.test.ts
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
   initial: { count: 0, step: 1 },
   events: { Increment: {}, SetStep: { step: Schema.Number } },
@@ -36,7 +38,7 @@ of the value. `initial` may also be a function of the `useMachine` input.
 const Counter = component(() =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const count = handle.select((state) => state.value.count)
+    const count = handle.select((value) => value.count)
     return h.button(
       { onClick: () => handle.send.Increment() },
       "clicked ",
@@ -61,6 +63,7 @@ ignored: the field is locked and a double click submits once. After `Done` or `F
 
 ```ts snippets/state.test.ts
 const titleForm = valueMachine({
+  name: "titleForm",
   schema: Schema.String,
   initial: "",
   events: { Typed: { title: Schema.String } },
@@ -103,7 +106,8 @@ sender. The services `task.run` needs become the component's. See [Effects](02-e
 ## select
 
 `handle.select(f, equals?)` is an accessor of `f(state)` that notifies only when its value changes
-(`Equal.equals` by default, so equal data is equal). Changing `step` does not rerun what reads `count`:
+(`Equal.equals` by default, so equal data is equal). A value machine's `select` and `project` read its value,
+not the state around it. Changing `step` does not rerun what reads `count`:
 
 ```ts snippets/state.test.ts
 handle.send.SetStep({ step: 5 }) // count is still 0
@@ -112,33 +116,32 @@ handle.send.Increment()
 expect(seen).toEqual([0, 5])
 ```
 
-## Computed values
+## Derived values
 
-A **computed value** is derived from the state and declared on the machine: `computed` on a `valueMachine`
-gives each one as a pure function of the value (`withComputed(machine, { … })` gives them, from the state, to a
-`Machine.make` machine). The handle reads each through an accessor, `handle.computed.canSubmit()`, notified only
-when it changes; reading one the machine does not declare is a type error. The event log, the replay and the
-WebMCP `<name>.state` tool see them next to the state, so return JSON data.
+A value derived from the state is a `select` of it: an accessor notified only when the answer changes. Declare
+it where the view needs it.
 
 ```ts snippets/state.test.ts
 const nameField = valueMachine({
+  name: "nameField",
   schema: Schema.String,
   initial: "",
   events: { Typed: { name: Schema.String } },
   on: { Typed: (_, { name }) => name },
-  computed: { canSubmit: (name) => name.trim().length > 0 },
 })
 
 const NameField = component(() =>
   Effect.gen(function* () {
     const field = yield* useMachine(nameField)
+    // Derived from the value: notified only when the answer changes.
+    const canSubmit = field.select((name) => name.trim().length > 0)
     return h.form(
       h.input({
         value: field.value,
         onInput: (event) =>
           field.send.Typed({ name: (event.target as HTMLInputElement).value }),
       }),
-      h.button({ disabled: () => !field.computed.canSubmit() }, "Save"),
+      h.button({ disabled: () => !canSubmit() }, "Save"),
     )
   }),
 )
@@ -152,6 +155,7 @@ a row keeps its projection and `For` keeps its nodes while it stays in the list.
 
 ```ts snippets/state.test.ts
 const todos = valueMachine({
+  name: "todos",
   schema: Schema.Array(Todo),
   initial: [
     { id: 1, title: "write", done: false },
@@ -172,7 +176,7 @@ const todos = valueMachine({
 const TodoList = component(() =>
   Effect.gen(function* () {
     const list = yield* useMachine(todos)
-    const items = list.project((state) => state.value)
+    const items = list.project()
     return h.ul(
       For({
         each: items,
@@ -220,7 +224,7 @@ derives a value, a **watcher** (`watch`) reruns when what it read changes, and e
 **owner**: disposing it disposes what it created and runs its `onCleanup`s.
 
 ```ts snippets/state.test.ts
-const count = handle.select((state) => state.value.count)
+const count = handle.select((value) => value.count)
 const double = computed(() => count() * 2)
 const dispose = owner((dispose) => {
   watch(() => {
@@ -242,7 +246,7 @@ expect(log).toEqual(["double is 0", "left 0", "double is 2", "left 2"])
 reruns two bindings, not one per row.
 
 ```ts snippets/state.test.ts
-const isSelected = selector(handle.select((state) => state.value.count))
+const isSelected = selector(handle.select((value) => value.count))
 ```
 
 The other inputs come from outside the app and are read-only too: `resource` and `query.use` (data that

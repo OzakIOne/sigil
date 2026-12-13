@@ -1,30 +1,35 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { component, provideService, render } from "sigil/dom"
 import { EventLog } from "sigil/log"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Replay, Session } from "sigil/replay"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 import { type ModelContext, type ModelContextTool, WebMcp } from "sigil/webmcp"
 
 const CounterState = State({ Count: { n: Schema.Number } })
 const CounterEvent = Event({ Add: { by: Schema.Number } })
-const counter = Machine.make({
-  state: CounterState,
-  event: CounterEvent,
-  initial: CounterState.Count({ n: 0 }),
-}).on(CounterState.Count, CounterEvent.Add, ({ state, event }) =>
-  CounterState.Count({ n: state.n + event.by }),
-)
+const counterNamed = (name: string) =>
+  Machine.make({
+    name,
+    state: CounterState,
+    event: CounterEvent,
+    initial: CounterState.Count({ n: 0 }),
+  }).on(CounterState.Count, CounterEvent.Add, ({ state, event }) =>
+    CounterState.Count({ n: state.n + event.by }),
+  )
+const counter = counterNamed("counter")
+/** The same counter, mounted by a panel under its own name. */
+const inner = counterNamed("inner")
 
 /** Saving: a task owned by `Saving`, whose effect is counted in `saved`. */
 const SaverState = State({ Idle: {}, Saving: { id: Schema.Number } })
 const SaverEvent = Event({ Save: { id: Schema.Number }, Saved: {} })
 const saved: Array<number> = []
 const saver = Machine.make({
+  name: "saver",
   state: SaverState,
   event: SaverEvent,
   initial: SaverState.Idle,
@@ -42,6 +47,7 @@ const saver = Machine.make({
 const LampState = State({ Off: {}, On: {} })
 const LampEvent = Event({ Switch: {} })
 const lamp = Machine.make({
+  name: "lamp",
   state: LampState,
   event: LampEvent,
   initial: LampState.Off,
@@ -63,8 +69,8 @@ const pages = [
   )),
   Route.page(countRoute, () =>
     Effect.gen(function* () {
-      const count = yield* useMachine(counter, { name: "counter" })
-      const save = yield* useMachine(saver, { name: "saver" })
+      const count = yield* useMachine(counter)
+      const save = yield* useMachine(saver)
       return (
         <section>
           <output id="n">{count.select((state) => String(state.n))}</output>
@@ -80,7 +86,7 @@ const pages = [
   ),
   Route.page(lampRoute, () =>
     Effect.gen(function* () {
-      const handle = yield* useMachine(lamp, { name: "lamp" })
+      const handle = yield* useMachine(lamp)
       return (
         <button id="lamp" onClick={() => handle.send.Switch()}>
           {() => handle.state()._tag}
@@ -269,6 +275,7 @@ it.live(
 const PanelState = State({ Closed: {}, Open: {} })
 const PanelEvent = Event({ Toggle: {} })
 const panel = Machine.make({
+  name: "panel",
   state: PanelState,
   event: PanelEvent,
   initial: PanelState.Closed,
@@ -278,7 +285,7 @@ const panel = Machine.make({
 
 const Inner = component(
   Effect.fnUntraced(function* () {
-    const count = yield* useMachine(counter, { name: "inner" })
+    const count = yield* useMachine(inner)
     return (
       <button id="inner" onClick={() => count.send.Add({ by: 1 })}>
         {count.select((state) => String(state.n))}
@@ -289,7 +296,7 @@ const Inner = component(
 
 const Panel = component(
   Effect.fnUntraced(function* () {
-    const handle = yield* useMachine(panel, { name: "panel" })
+    const handle = yield* useMachine(panel)
     const open = handle.select((state) => state._tag === "Open")
     return (
       <div>

@@ -3,6 +3,7 @@ import { Schema } from "effect"
 import { valueMachine } from "sigil/machine"
 
 export const title = valueMachine({
+  name: "title",
   schema: Schema.String,
   initial: "",
   events: { Typed: { title: Schema.String } },

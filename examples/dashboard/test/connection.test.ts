@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { Machine, simulate } from "effect-machine"
+import { Actor, simulate } from "sigil/machine"
 import { TestClock } from "effect/testing"
 import { ConnectionEvent, connection } from "../src/connection.ts"
 import { Market, quotes } from "../src/Market.ts"
@@ -8,31 +8,27 @@ import { Market, quotes } from "../src/Market.ts"
 it.effect("the price stream lives exactly as long as the Live state", () =>
   Effect.gen(function* () {
     // The quotes machine counts the updates the Live connection delivers.
-    const prices = yield* Machine.spawn(quotes)
-    yield* prices.start
-    const ticks = () => prices.client.getSnapshot().ticks
-    const feed = yield* Machine.spawn(connection)
-    yield* feed.start
-    yield* feed.send(ConnectionEvent.Connect)
+    const prices = yield* Actor.make(quotes)
+    const ticks = () => prices.state().ticks
+    const feed = yield* Actor.make(connection)
+    feed.send.Connect()
     // connect takes 400 ms; a failed first attempt retries after 800 ms and the second always succeeds
-    for (let i = 0; i < 20 && !feed.client.matches("Live"); i++)
+    for (let i = 0; i < 20 && !feed.matches("Live"); i++)
       yield* TestClock.adjust(100)
-    assert.isTrue(feed.client.matches("Live"))
+    assert.isTrue(feed.matches("Live"))
     const before = ticks()
     yield* TestClock.adjust(1000)
     assert.isAtLeast(ticks() - before, 9)
-    yield* feed.send(ConnectionEvent.Pause)
+    feed.send.Pause()
     const paused = ticks()
     yield* TestClock.adjust(5000)
     assert.strictEqual(ticks(), paused)
-    yield* feed.send(ConnectionEvent.Resume)
+    feed.send.Resume()
     yield* TestClock.adjust(500)
     assert.isAbove(ticks(), paused)
-    yield* feed.call(ConnectionEvent.Disconnect)
-    assert.strictEqual(feed.client.getSnapshot()._tag, "Offline")
-    yield* feed.stop
-    yield* prices.stop
-  }).pipe(Effect.provide(Market.layerSimulated(100))),
+    feed.send.Disconnect()
+    assert.strictEqual(feed.state()._tag, "Offline")
+  }).pipe(Effect.scoped, Effect.provide(Market.layerSimulated(100))),
 )
 
 it.effect("transition paths are checked without running any work", () =>
@@ -47,5 +43,5 @@ it.effect("transition paths are checked without running any work", () =>
       result.states.map((state) => state._tag),
       ["Offline", "Connecting", "Retrying", "Connecting", "Offline"],
     )
-  }).pipe(Effect.provide(Market.layerSimulated(100))),
+  }),
 )

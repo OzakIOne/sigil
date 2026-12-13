@@ -14,7 +14,7 @@ import {
   Scope,
   Supervisor,
 } from "effect"
-import { InspectorService, makeInspector } from "effect-machine"
+import { Inspector } from "../machine/actor.ts"
 import { Reactivity } from "effect/reactivity"
 import type { TestClock } from "effect/testing"
 import { render } from "../dom/host.ts"
@@ -359,33 +359,35 @@ export function make(
     const tasks = new Map<string, Task>()
     const names = new Map<string, string>()
     let spawning: string | undefined
-    const inspector = makeInspector((event) => {
-      const key = `${event.actorId}/${event.generation}`
-      switch (event.type) {
-        case "@machine.spawn":
-          spawning = event.actorId
-          return
-        case "@machine.task":
-          if (event.phase === "start")
-            tasks.set(`${key}/${event.state._tag}/${event.taskName ?? ""}`, {
-              actor: event.actorId,
-              state: event.state._tag,
-            })
-          else
-            tasks.delete(`${key}/${event.state._tag}/${event.taskName ?? ""}`)
-          return
-        case "@machine.error":
-          failed(
-            `machine ${names.get(event.actorId) ?? event.actorId} failed in ${event.phase} (state ${event.state._tag}, event ${event.event._tag}): ${event.error}`,
-          )
-          return
-        case "@machine.stop":
-          for (const [id, task] of tasks)
-            if (task.actor === event.actorId) tasks.delete(id)
-          return
-        default:
-          return
-      }
+    const inspector = Inspector.of({
+      onInspect: (event) => {
+        const key = event.actorId
+        switch (event.type) {
+          case "@machine.spawn":
+            spawning = event.actorId
+            return
+          case "@machine.task":
+            if (event.phase === "start")
+              tasks.set(`${key}/${event.state._tag}/${event.taskName ?? ""}`, {
+                actor: event.actorId,
+                state: event.state._tag,
+              })
+            else
+              tasks.delete(`${key}/${event.state._tag}/${event.taskName ?? ""}`)
+            return
+          case "@machine.error":
+            failed(
+              `machine ${names.get(event.actorId) ?? event.actorId} failed in ${event.phase} (state ${event.state._tag}, event ${event.event._tag}): ${event.error}`,
+            )
+            return
+          case "@machine.stop":
+            for (const [id, task] of tasks)
+              if (task.actor === event.actorId) tasks.delete(id)
+            return
+          default:
+            return
+        }
+      },
     })
     const nameOf = (actor: string) => names.get(actor) ?? actor
 
@@ -405,7 +407,7 @@ export function make(
       History.layerMemory(options.url ?? "/"),
       log,
       Reactivity.layer,
-      Layer.succeed(InspectorService, inspector),
+      Layer.succeed(Inspector, inspector),
       Layer.succeed(Work, work),
     )
     const layers = (options.layers ?? []) as ReadonlyArray<

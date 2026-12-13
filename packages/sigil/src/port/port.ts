@@ -49,7 +49,7 @@ interface Channel<In, InE, OutE> {
   readonly encodeIn: (message: In) => InE
 }
 
-/** The part of an effect-machine `self` that `listen` sends with. */
+/** The part of a machine's `self` (state work's) that `listen` sends with. */
 export interface Listener<E> {
   readonly client: { readonly send: (event: E) => void }
 }

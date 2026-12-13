@@ -185,6 +185,7 @@ describe("terminal", () => {
 
 describe("React Native", () => {
   const themeMachine = valueMachine({
+    name: "theme",
     schema: Schema.Boolean,
     initial: false,
     events: { Toggle: {} },

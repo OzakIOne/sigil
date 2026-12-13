@@ -8,9 +8,9 @@ import { Dialog, Tabs } from "@sigil/kit"
 import { h as sh } from "sigil/dom"
 import type { KeyPress } from "sigil/render"
 import { onCleanup } from "sigil/signal"
-import { Island, MachineBinding } from "../src/index.ts"
+import { Island, Machine } from "../src/index.ts"
 
-const TabsBinding = MachineBinding.make(Tabs.machine, "tabs")
+const TabsBinding = Machine.make(Tabs.machine)
 
 const values = ["one", "two", "three"]
 const tabsSetup = Tabs.setup({ values })
@@ -211,11 +211,11 @@ describe("island binding", () => {
   )
 })
 
-const DialogBinding = MachineBinding.make(Dialog.machine, "dialog")
+const DialogBinding = Machine.make(Dialog.machine)
+/** Each change of open, as a parent hears it: by watching the state the Model holds. */
 const openChanges: Array<boolean> = []
-const dialogSetup = Dialog.setup({
-  onOpenChange: (open) => openChanges.push(open),
-})
+let lastOpen = false
+const dialogSetup = Dialog.setup({})
 
 const DialogMessage = UiSchema.TaggedEnum({
   ChangedDialog: { state: Dialog.DialogState },
@@ -244,6 +244,8 @@ const ConfirmDialog = Html.component({
         sent: (events) => DialogMessage.SentDialog({ events }),
       })
       const dialog = Dialog.connect(handle, dialogSetup)
+      if (dialog.open() !== lastOpen)
+        openChanges.push((lastOpen = dialog.open()))
       return h.div.children(
         spread(h.button, dialog.trigger()).children("Open"),
         spread(h.div, dialog.content()).children(

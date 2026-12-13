@@ -10,6 +10,7 @@ import { styles } from "../styles.ts"
  * the page given at the click; a second click while it runs is ignored.
  */
 const login = valueMachine({
+  name: "login",
   schema: Schema.String,
   initial: "ada",
   events: { Typed: { name: Schema.String } },
@@ -27,7 +28,6 @@ export default Effect.fnUntraced(function* (
   match: Route.MatchHandle<typeof loginRoute>,
 ) {
   const form = yield* useMachine(login, {
-    name: "login",
     tools: {
       description: "The sign-in form; its value is the user name typed.",
       events: { Typed: "Types a user name in the field." },

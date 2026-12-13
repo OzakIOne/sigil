@@ -27,7 +27,5 @@
     "effect": "4.2.0"
   },
   "sideEffects": false,
-  "dependencies": {
-    "effect-machine": "0.32.2"
-  }
+  "dependencies": {}
 }

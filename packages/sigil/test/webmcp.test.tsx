@@ -1,10 +1,9 @@
 import { it } from "@effect/vitest"
 import { Effect, Exit, Fiber, Layer, Logger, Schema, Scope } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { component, provideService, render, Show } from "sigil/dom"
-import { useMachine, valueMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 import {
   type ModelContext,
@@ -68,6 +67,7 @@ const untilState = Effect.fnUntraced(function* (
 })
 
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Number,
   initial: 0,
   events: {
@@ -80,7 +80,6 @@ const counter = valueMachine({
 const Counter = component(function Counter(props: { readonly id: string }) {
   return Effect.gen(function* () {
     const handle = yield* useMachine(counter, {
-      name: "counter",
       tools: { description: "The cart's item count." },
     })
     return <output id={props.id}>{() => String(handle.value())}</output>
@@ -88,6 +87,7 @@ const Counter = component(function Counter(props: { readonly id: string }) {
 })
 
 const panel = valueMachine({
+  name: "panel",
   schema: Schema.Boolean,
   initial: true,
   events: { Toggle: {} },
@@ -96,7 +96,7 @@ const panel = valueMachine({
 
 const Page = component(function Page() {
   return Effect.gen(function* () {
-    const shown = yield* useMachine(panel, { name: "panel" })
+    const shown = yield* useMachine(panel)
     return (
       <main>
         {Counter({ id: "first" })}
@@ -224,6 +224,7 @@ it.effect("closing the render's Scope unregisters every tool", () => {
 const LampState = State({ Off: {}, On: {}, Broken: {} })
 const LampEvent = Event({ Switch: {}, Break: {}, $internal: {} })
 const lamp = Machine.make({
+  name: "lamp",
   state: LampState,
   event: LampEvent,
   initial: LampState.Off,
@@ -239,12 +240,11 @@ it.effect(
     const Lamps = component(function Lamps() {
       return Effect.gen(function* () {
         const shown = yield* useMachine(lamp, {
-          name: "lamp",
           tools: {
             events: { Break: false, Switch: "Turns the lamp on or off." },
           },
         })
-        yield* useMachine(lamp, { name: "hidden", tools: false })
+        yield* useMachine(lamp, { tools: false })
         return <p id="lamp">{() => shown.state()._tag}</p>
       })
     })
@@ -269,7 +269,7 @@ it.effect(
     const fake = fakeModelContext()
     const Broken = component(function Broken() {
       return Effect.gen(function* () {
-        const handle = yield* useMachine(lamp, { name: "lamp" })
+        const handle = yield* useMachine(lamp)
         handle.send.Break()
         return <p />
       })
@@ -287,6 +287,7 @@ it.effect(
 
 const titles: Array<string> = []
 const addNote = valueMachine({
+  name: "notes",
   schema: Schema.Void,
   initial: undefined,
   task: {
@@ -304,7 +305,6 @@ it.live(
     const Adder = component(function Adder() {
       return Effect.gen(function* () {
         const add = yield* useMachine(addNote, {
-          name: "notes",
           tools: { run: "Adds a note with this title." },
         })
         return <p id="adding">{() => (add.running() ? "adding" : "idle")}</p>
@@ -347,6 +347,7 @@ it.effect(
   () => {
     const fake = fakeModelContext()
     const save = valueMachine({
+      name: "saver",
       schema: Schema.String,
       initial: "draft",
       task: {
@@ -360,7 +361,7 @@ it.effect(
     })
     const Saver = component(function Saver() {
       return Effect.gen(function* () {
-        yield* useMachine(save, { name: "saver" })
+        yield* useMachine(save)
         return <p />
       })
     })
@@ -384,7 +385,7 @@ it.live(
     const fake = fakeModelContext()
     const Adder = component(function Adder() {
       return Effect.gen(function* () {
-        yield* useMachine(addNote, { name: "notes" })
+        yield* useMachine(addNote)
         return <p />
       })
     })

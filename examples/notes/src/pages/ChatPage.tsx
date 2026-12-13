@@ -10,7 +10,6 @@ import { styles } from "../styles.ts"
  */
 export default Effect.fnUntraced(function* () {
   const chat = yield* useMachine(room, {
-    name: "chat",
     tools: {
       description: "The chat room shared by this app's tabs.",
       events: { Say: "Says a line in the chat.", Heard: false, Sent: false },

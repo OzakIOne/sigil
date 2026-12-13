@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event, Machine, State } from "sigil/machine"
 import { Port, type PortHandle } from "sigil/port"
 import { Session } from "./Session.ts"
 
@@ -48,6 +48,7 @@ const append = (lines: typeof Lines.Type, text: string) => [
  * sends through the port, signed with the session's user.
  */
 export const room = Machine.make({
+  name: "chat",
   state: RoomState,
   event: RoomEvent,
   initial: RoomState.Room({ lines: [] }),

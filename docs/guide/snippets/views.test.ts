@@ -15,6 +15,7 @@ import {
 import { useMachine, valueMachine } from "sigil/machine"
 
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Number,
   initial: 0,
   events: { Increment: {} },
@@ -97,6 +98,7 @@ it.effect("a compound component takes only its members", () =>
 )
 
 const selection = valueMachine({
+  name: "selection",
   schema: Schema.String,
   initial: "a",
   events: { Select: { value: Schema.String } },
@@ -172,6 +174,7 @@ it("a member that reads it fits only in a parent that provides it", () => {
 
 const Todo = Schema.Struct({ id: Schema.Number, title: Schema.String })
 const todoList = valueMachine({
+  name: "todoList",
   schema: Schema.Array(Todo),
   initial: [
     { id: 1, title: "write" },
@@ -187,7 +190,7 @@ const todoList = valueMachine({
 it.effect("Show switches branches, For keeps rows by key", () =>
   Effect.gen(function* () {
     const list = yield* useMachine(todoList)
-    const todos = list.project((state) => state.value)
+    const todos = list.project()
     const container = document.createElement("div")
 
     yield* render(

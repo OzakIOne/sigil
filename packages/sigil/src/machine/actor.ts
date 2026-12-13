@@ -1,5 +1,5 @@
-/* eslint-disable typescript/no-explicit-any -- a machine's handlers, guards and state work are typed by the
-   machine; the runner sees them through effect-machine's untyped indexes */
+/* eslint-disable typescript/no-explicit-any -- a machine's handlers, guards and state work are typed by its
+   builder; the actor runs them through the untyped indexes */
 import {
   Cause,
   Clock,
@@ -8,79 +8,117 @@ import {
   ErrorReporter,
   Exit,
   Fiber,
-  Layer,
   Scope,
-  SubscriptionRef,
 } from "effect"
-import { ActorSystemDefault, ActorSystemService } from "effect-machine"
+import type {
+  AnyMachine,
+  Self,
+  Transition,
+  Work,
+  WorkContext,
+} from "./definition.ts"
 import type { Tagged } from "./machine.ts"
 
 /**
- * sigil's actor: it runs an effect-machine machine for `useMachine`. A send
- * is processed before it returns, as a plain function call: the transition's
- * guards and handler run, the state is written, the work of the state it
- * enters (`.spawn`, `.task`, `.timeout`) is forked into that state's Scope,
- * and subscribers are told. Events sent while one is processed (by a
- * subscriber, or by state work that sends at once) wait in order. A guard
- * or handler that returns an Effect runs in the actor's services; one that
+ * sigil's actor: it runs a machine. A send is processed before it returns,
+ * as a plain function call: the transition's guards and handler run, the
+ * state is written, the Scope of the state it leaves is closed (its
+ * synchronous finalizers run at once), the work of the state it enters
+ * (`.spawn`, `.task`, `.timeout`) is forked into a new Scope, and
+ * subscribers are told. Events sent while one is processed (by a
+ * subscriber, or by state work that sends at once) wait in order. A guard or
+ * handler that returns an Effect runs in the actor's services; one that
  * suspends holds the events behind it until it ends.
  *
- * It reads the machine through the indexes effect-machine's own runtime
- * reads (`_findTransitions`, `_findSpawnEffects`, …) and keeps its
- * semantics: immediate transitions, `reenter`, postponed events, final
- * states, background work for the actor's life, a task's event dropped once
- * its state entry ended, child actors (`self.spawn`), and the inspection
- * events `@machine.spawn`, `.event`, `.transition`, `.task`, `.error` and
- * `.stop`. What it leaves out is what a component's machine has no use for:
- * replies (`ask`, `call`), supervision and restarts, persistence,
- * `self.latestTransition`, and the `.guard`, `.operation` and `.effect`
- * inspection events. A transition that dies, or state work that dies, stops
- * the actor and is reported to the `ErrorReporter`s.
+ * Immediate transitions, `reenter`, postponed events, final states,
+ * background work for the actor's life, a task's event dropped once its
+ * state entry ended, and the inspection events (`@machine.spawn`, `.event`,
+ * `.transition`, `.task`, `.error`, `.stop`) the event log and scenes read.
+ * A transition or state work that dies stops the actor and is reported to
+ * the `ErrorReporter`s; so is a subscriber or an inspector that throws, which
+ * does not stop it.
  *
  * It allocates no fiber, queue or Scope while the machine only transitions,
  * and its methods live on a prototype, which is what makes thousands of live
  * machines cheap (bench/machines.ts).
  */
 
-interface Transition {
-  readonly handler: (context: {
-    readonly state: any
-    readonly event: any
-  }) => unknown
-  readonly guard?:
-    | ((context: { readonly state: any; readonly event: any }) => unknown)
-    | undefined
-  readonly reenter?: boolean
+/** What an actor reports to an inspector, in order. */
+export type Inspection =
+  | {
+      readonly type: "@machine.spawn"
+      readonly actorId: string
+      readonly initialState: Tagged
+      readonly timestamp: number
+    }
+  | {
+      readonly type: "@machine.event"
+      readonly actorId: string
+      readonly state: Tagged
+      readonly event: Tagged
+      readonly timestamp: number
+    }
+  | {
+      readonly type: "@machine.transition"
+      readonly actorId: string
+      readonly fromState: Tagged
+      readonly toState: Tagged
+      readonly event: Tagged
+      readonly timestamp: number
+    }
+  | {
+      /** A task (`.task`) started or ended; a `.timeout` is a timer and reports none. */
+      readonly type: "@machine.task"
+      readonly actorId: string
+      readonly state: Tagged
+      readonly taskName: string | undefined
+      readonly phase: "start" | "success" | "failure" | "interrupt" | "defect"
+      readonly timestamp: number
+    }
+  | {
+      readonly type: "@machine.error"
+      readonly actorId: string
+      readonly phase: "transition" | "spawn" | "task" | "background"
+      readonly state: Tagged
+      readonly event: Tagged
+      readonly error: string
+      readonly timestamp: number
+    }
+  | {
+      readonly type: "@machine.stop"
+      readonly actorId: string
+      readonly finalState: Tagged
+      readonly timestamp: number
+    }
+
+/** What inspects actors: the event log's recorder, a scene's work tracker. */
+export interface InspectorShape {
+  readonly onInspect: (event: Inspection) => void | Effect.Effect<void>
 }
 
-interface StateEffect {
-  readonly handler: (context: any) => Effect.Effect<unknown, unknown, never>
-}
+/** @internal The inspector of every actor started with it in their services (a scene provides one). */
+export class Inspector extends Context.Service<Inspector, InspectorShape>()(
+  "sigil/machine/Inspector",
+) {}
 
-/** The parts of an effect-machine machine its runtime reads, and so does this one. */
-export interface Definition {
-  readonly _initial: (input: unknown) => Tagged
-  readonly _findTransitions: (
-    state: string,
-    event: string,
-  ) => ReadonlyArray<Transition>
-  readonly _findImmediateTransitions: (
-    state: string,
-  ) => ReadonlyArray<Transition>
-  readonly _findSpawnEffects: (state: string) => ReadonlyArray<StateEffect>
-  readonly _backgroundEffectEntries: () => Iterable<StateEffect>
-  readonly _isFinal: (state: string) => boolean
-  readonly _hasPostponeRules: () => boolean
-  readonly _shouldPostpone: (state: string, event: string) => boolean
-}
+/** Both inspectors, in order. */
+export const combine = (
+  first: InspectorShape,
+  second: InspectorShape,
+): InspectorShape => ({
+  onInspect: (event) => {
+    const one = first.onInspect(event)
+    const two = second.onInspect(event)
+    return Effect.isEffect(one)
+      ? Effect.isEffect(two)
+        ? Effect.andThen(one, two)
+        : one
+      : two
+  },
+})
 
-/** What inspects an actor: effect-machine's `Inspector`. */
-export interface Inspector {
-  readonly onInspect: (event: any) => unknown
-}
-
-/** A running machine, as `useMachine`, the replay and WebMCP read it. */
-export interface Actor<S extends Tagged, E extends Tagged> {
+/** A running machine, as handles, the replay and WebMCP read it. */
+export interface Running<S extends Tagged, E extends Tagged> {
   readonly getSnapshot: () => S
   /** Processes `event` before it returns; dropped while `blocked()` and once the actor stopped. */
   readonly send: (event: E) => void
@@ -97,20 +135,13 @@ export interface ActorOptions {
   readonly hydrate?: Tagged | undefined
   /** The services state work, Effect guards and handlers and inspectors run with, made when first needed. */
   readonly services: () => Context.Context<never>
-  readonly inspector: Inspector | undefined
+  readonly inspector: InspectorShape | undefined
   /** While true, `send` drops events (time travel); the machine's own work still sends. */
   readonly blocked: () => boolean
 }
 
-const ReplyResult = Symbol.for("effect-machine/ReplyResult")
-const DeferReply = Symbol.for("effect-machine/DeferReply")
 const initEvent: Tagged = { _tag: "$init" }
 const enterEvent: Tagged = { _tag: "$enter" }
-
-/** The tag effect-machine's tasks read their inspector from. */
-class ActorInspection extends Context.Service<ActorInspection, Inspector>()(
-  "effect-machine/internal/inspection/ActorInspection",
-) {}
 
 /** An event a task sent: dropped when the state entry that ran the task has ended. */
 class Owned {
@@ -122,14 +153,6 @@ class Owned {
   }
 }
 
-/** A state a handler returned: unwraps effect-machine's reply results. */
-const stateOf = (resolved: unknown): Tagged =>
-  typeof resolved === "object" &&
-  resolved !== null &&
-  (ReplyResult in resolved || DeferReply in resolved)
-    ? (resolved as unknown as { readonly state: Tagged }).state
-    : (resolved as Tagged)
-
 interface Step {
   readonly previousState: Tagged
   readonly newState: Tagged
@@ -137,7 +160,7 @@ interface Step {
 }
 
 /** What one event did: the steps it took, and whether the state's lifecycle runs (a new tag, or a `reenter`). */
-interface Processed {
+export interface Processed {
   readonly steps: ReadonlyArray<Step>
   readonly lifecycle: boolean
 }
@@ -145,13 +168,14 @@ interface Processed {
 const unchanged: Processed = { steps: [], lifecycle: false }
 
 /**
- * One event's transition from `from`, then the immediate transitions of
- * each state it reaches. A guard or handler that returns an Effect is
- * yielded: the driver gives back its value (synchronous machines never
- * yield, so the generator runs in one `next()`).
+ * One event's transition from `from` (the first of `candidates` whose guard
+ * passes), then the immediate transitions of each state it reaches. A guard
+ * or handler that returns an Effect is yielded: the driver gives back its
+ * value (synchronous machines never yield, so the generator runs in one
+ * `next()`). `simulate` drives it too.
  */
-function* transitions(
-  machine: Definition,
+export function* transitions(
+  machine: AnyMachine,
   from: Tagged,
   event: Tagged,
   candidates: ReadonlyArray<Transition>,
@@ -166,7 +190,7 @@ function* transitions(
         "Immediate transition limit exceeded. Check for an eventless loop.",
       )
     let picked: Transition | undefined
-    let resolved: unknown
+    let next: unknown
     for (const candidate of list) {
       if (candidate.guard !== undefined) {
         let passed = candidate.guard({ state: current, event })
@@ -174,18 +198,18 @@ function* transitions(
           passed = yield passed as Effect.Effect<unknown, unknown, never>
         if (passed !== true) continue
       }
-      resolved = candidate.handler({ state: current, event })
-      if (Effect.isEffect(resolved))
-        resolved = yield resolved as Effect.Effect<unknown, unknown, never>
+      next = candidate.handler({ state: current, event })
+      if (Effect.isEffect(next))
+        next = yield next as Effect.Effect<unknown, unknown, never>
       picked = candidate
       break
     }
     if (picked === undefined) break
-    const next = stateOf(resolved)
-    if (picked.reenter === true || next._tag !== current._tag) lifecycle = true
-    ;(steps ??= []).push({ previousState: current, newState: next, event })
-    current = next
-    list = machine._findImmediateTransitions(current._tag)
+    const state = next as Tagged
+    if (picked.reenter || state._tag !== current._tag) lifecycle = true
+    ;(steps ??= []).push({ previousState: current, newState: state, event })
+    current = state
+    list = machine.immediateOf(current._tag)
     if (list.length === 0) break
   }
   return steps === undefined ? unchanged : { steps, lifecycle }
@@ -193,8 +217,8 @@ function* transitions(
 
 const noListeners: ReadonlyArray<(state: Tagged) => void> = []
 
-class Runner implements Actor<Tagged, Tagged> {
-  readonly machine: Definition
+class Runner implements Running<Tagged, Tagged> {
+  readonly machine: AnyMachine
   readonly options: ActorOptions
   state: Tagged
   stopped = false
@@ -205,20 +229,19 @@ class Runner implements Actor<Tagged, Tagged> {
   postponed: Array<Tagged | Owned> | undefined = undefined
   /** The Scope of the current state's work; none while it has none. */
   stateScope: Scope.Closeable | undefined = undefined
-  /** The Scope of background work and of the implicit actor system. */
+  /** The Scope of background work. */
   actorScope: Scope.Closeable | undefined = undefined
   /** Replaced, never mutated, so a notification iterates the listeners it started with. */
   listeners: ReadonlyArray<(state: Tagged) => void> = noListeners
-  stateRef: SubscriptionRef.SubscriptionRef<Tagged> | undefined = undefined
   services: Context.Context<never> | undefined = undefined
-  system: unknown = undefined
+  clock: Clock.Clock | undefined = undefined
   stopping: Fiber.Fiber<void> | undefined = undefined
-  ownSelf: object | undefined = undefined
+  ownSelf: Self<Tagged, Tagged> | undefined = undefined
 
-  constructor(machine: Definition, options: ActorOptions) {
+  constructor(machine: AnyMachine, options: ActorOptions) {
     this.machine = machine
     this.options = options
-    this.state = options.hydrate ?? machine._initial(options.input)
+    this.state = options.hydrate ?? machine.initialOf(options.input)
   }
 
   get stop(): Effect.Effect<void> {
@@ -234,37 +257,50 @@ class Runner implements Actor<Tagged, Tagged> {
   }
 
   subscribe(listener: (state: Tagged) => void): () => void {
-    const registration = (next: Tagged) => listener(next)
-    this.listeners = [...this.listeners, registration]
+    this.listeners = [...this.listeners, listener]
     return () => {
-      this.listeners = this.listeners.filter((other) => other !== registration)
+      const i = this.listeners.indexOf(listener)
+      if (i !== -1)
+        this.listeners = [
+          ...this.listeners.slice(0, i),
+          ...this.listeners.slice(i + 1),
+        ]
     }
   }
 
   context(): Context.Context<never> {
-    if (this.services !== undefined) return this.services
-    const base = this.options.services()
-    const inspector = this.options.inspector
-    return (this.services =
-      inspector === undefined
-        ? base
-        : Context.add(base, ActorInspection, inspector))
+    return (this.services ??= this.options.services())
   }
 
-  emit(make: (timestamp: number) => object): void {
+  /** Reports a defect that does not stop the actor (a subscriber or an inspector that threw). */
+  report(cause: Cause.Cause<unknown>): void {
+    const context = this.context()
+    if (Context.get(context, ErrorReporter.CurrentErrorReporters).size === 0)
+      return
+    Effect.runForkWith(context)(
+      ErrorReporter.report(cause).pipe(
+        Effect.annotateLogs({ "sigil.actor": this.options.id }),
+      ),
+    )
+  }
+
+  emit(make: (timestamp: number) => Inspection): void {
     const inspector = this.options.inspector
     if (inspector === undefined) return
+    const clock = (this.clock ??= Context.get(this.context(), Clock.Clock))
+    let result: void | Effect.Effect<void>
     try {
-      const result = inspector.onInspect(
-        make(Effect.runSyncWith(this.context())(Clock.currentTimeMillis)),
-      )
-      if (Effect.isEffect(result))
-        Effect.runForkWith(this.context())(
-          Effect.ignoreCause(result as Effect.Effect<unknown, unknown, never>),
-        )
-    } catch {
-      // An inspector's failure does not affect the machine.
+      result = inspector.onInspect(make(clock.currentTimeMillisUnsafe()))
+    } catch (defect) {
+      this.report(Cause.die(defect))
+      return
     }
+    if (result !== undefined)
+      Effect.runForkWith(this.context())(
+        Effect.catchCause(result, (cause) =>
+          Effect.sync(() => this.report(cause)),
+        ),
+      )
   }
 
   shutdown(): Effect.Effect<void> {
@@ -276,7 +312,6 @@ class Runner implements Actor<Tagged, Tagged> {
       this.emit((timestamp) => ({
         type: "@machine.stop",
         actorId: this.options.id,
-        generation: 0,
         finalState,
         timestamp,
       }))
@@ -295,32 +330,23 @@ class Runner implements Actor<Tagged, Tagged> {
   }
 
   /** Stops the actor after a defect, reporting it. */
-  fail(cause: Cause.Cause<unknown>, phase: string, event: Tagged): void {
+  fail(
+    cause: Cause.Cause<unknown>,
+    phase: "transition" | "spawn" | "task" | "background",
+    event: Tagged,
+  ): void {
     if (this.stopped) return
     const state = this.state
     this.emit((timestamp) => ({
       type: "@machine.error",
       actorId: this.options.id,
-      generation: 0,
       phase,
       state,
       event,
       error: Cause.pretty(cause),
       timestamp,
     }))
-    if (!Cause.hasInterruptsOnly(cause)) {
-      const reporters = Context.get(
-        this.context(),
-        ErrorReporter.CurrentErrorReporters,
-      )
-      if (reporters.size > 0)
-        Effect.runForkWith(this.context())(
-          ErrorReporter.report(cause).pipe(
-            Effect.annotateLogs({ "effect_machine.actor.id": this.options.id }),
-            Effect.ignoreCause,
-          ),
-        )
-    }
+    if (!Cause.hasInterruptsOnly(cause)) this.report(cause)
     Effect.runFork(this.shutdown())
   }
 
@@ -370,79 +396,99 @@ class Runner implements Actor<Tagged, Tagged> {
     }
   }
 
-  get self(): object {
-    if (this.ownSelf !== undefined) return this.ownSelf
-    const stateRef = () =>
-      (this.stateRef ??= Effect.runSync(SubscriptionRef.make(this.state)))
-    return (this.ownSelf = {
-      get state() {
-        return stateRef()
-      },
-      send: (event: Tagged) => Effect.sync(() => this.deliver(event)),
+  get self(): Self<Tagged, Tagged> {
+    return (this.ownSelf ??= {
+      send: (event) => Effect.sync(() => this.deliver(event)),
       client: {
-        send: (event: Tagged) => this.deliver(event),
+        send: (event) => this.deliver(event),
         getSnapshot: () => this.state,
-        subscribe: (listener: (state: Tagged) => void) =>
-          this.subscribe(listener),
+        subscribe: (listener) => this.subscribe(listener),
       },
-      spawn: (childId: string, child: unknown) =>
-        Effect.suspend(() => {
-          const actors = this.systemOf() as {
-            readonly spawn: (
-              id: string,
-              machine: unknown,
-            ) => Effect.Effect<unknown>
-          }
-          return actors
-            .spawn(`${this.options.id}/${childId}`, child)
-            .pipe(Effect.provideService(ActorSystemService, actors as never))
-        }),
-      _sendOwned: (owner: Scope.Scope, event: Tagged) =>
-        Effect.sync(() => {
-          if (this.stopped || owner !== this.stateScope) return
-          ;(this.queue ??= []).push(new Owned(owner, event))
-          if (!this.busy) this.drain()
-        }),
-      reply: () => Effect.succeed(false),
     })
   }
 
-  systemOf(): unknown {
-    if (this.system !== undefined) return this.system
-    const own = Context.getOption(this.context(), ActorSystemService)
-    if (own._tag === "Some") return (this.system = own.value)
-    const scope = (this.actorScope ??= Scope.makeUnsafe())
-    return (this.system = Context.get(
-      Effect.runSync(Layer.buildWithScope(ActorSystemDefault, scope)),
-      ActorSystemService,
-    ))
+  /** Queues a task's event, unless the state entry that ran it has ended. */
+  owned(owner: Scope.Scope, event: Tagged): void {
+    if (this.stopped || owner !== this.stateScope) return
+    ;(this.queue ??= []).push(new Owned(owner, event))
+    if (!this.busy) this.drain()
   }
 
-  /** Forks `effect` (state work, or background work) in `scope`; `exited` sees how it ended. */
+  /** A task: `run`, then its result or failure as an event owned by its state entry. */
+  task(
+    work: Work,
+    context: WorkContext<any, any, any>,
+    scope: Scope.Scope,
+  ): Effect.Effect<unknown, unknown, never> {
+    const task = work.task!
+    let ended = false
+    const inspect = (
+      phase: "start" | "success" | "failure" | "interrupt" | "defect",
+    ) => {
+      // An interrupt from outside is seen by both `onInterrupt` and `exit`: report the end once.
+      if (ended || task.timer) return
+      if (phase !== "start") ended = true
+      this.emit((timestamp) => ({
+        type: "@machine.task",
+        actorId: this.options.id,
+        state: context.state,
+        taskName: task.name,
+        phase,
+        timestamp,
+      }))
+    }
+    return Effect.suspend(() => {
+      inspect("start")
+      return work.run(context)
+    }).pipe(
+      Effect.onInterrupt(() => Effect.sync(() => inspect("interrupt"))),
+      Effect.exit,
+      Effect.flatMap((exit) => {
+        if (Exit.isSuccess(exit)) {
+          inspect("success")
+          // A run that returns nothing, without `onSuccess`, sends nothing.
+          const event =
+            task.onSuccess === undefined
+              ? (exit.value as Tagged | undefined)
+              : task.onSuccess(exit.value, context)
+          if (event !== undefined) this.owned(scope, event)
+          return Effect.void
+        }
+        const cause = exit.cause
+        if (Cause.hasInterruptsOnly(cause)) {
+          inspect("interrupt")
+          return Effect.void
+        }
+        const failure = Cause.findErrorOption(cause)
+        if (
+          failure._tag === "Some" &&
+          !Cause.hasDies(cause) &&
+          task.onFailure !== undefined
+        ) {
+          inspect("failure")
+          this.owned(scope, task.onFailure(failure.value, context))
+          return Effect.void
+        }
+        inspect("defect")
+        return Effect.failCause(cause)
+      }),
+    )
+  }
+
+  /** Forks `work` (state work, or background work) in `scope`; `exited` sees how it ended. */
   fork(
-    effect: StateEffect,
+    work: Work,
     state: Tagged,
-    event: Tagged,
     scope: Scope.Closeable,
     exited: (exit: Exit.Exit<unknown, unknown>) => void,
   ): void {
+    const context = { state, self: this.self }
     const fiber = Effect.runSyncWith(this.context())(
       Effect.forkIn(
         Effect.provideService(
-          Effect.suspend(() => {
-            const system = () => this.systemOf()
-            return effect.handler({
-              actorId: this.options.id,
-              generation: 0,
-              state,
-              event,
-              self: this.self,
-              // An actor system is made only for work that reads it.
-              get system() {
-                return system()
-              },
-            })
-          }),
+          work.task === undefined
+            ? Effect.suspend(() => work.run(context))
+            : this.task(work, context, scope),
           Scope.Scope,
           scope,
         ),
@@ -460,15 +506,20 @@ class Runner implements Actor<Tagged, Tagged> {
     entered: Tagged,
     failStart?: (cause: Cause.Cause<unknown>) => void,
   ): void {
-    const effects = this.machine._findSpawnEffects(entered._tag)
-    if (effects.length === 0) return
+    const works = this.machine.workOf(entered._tag)
+    if (works.length === 0) return
     const scope = (this.stateScope = Scope.makeUnsafe())
-    for (const effect of effects) {
+    for (const work of works) {
       if (this.stopped || this.stateScope !== scope) return
-      this.fork(effect, entered, enterEvent, scope, (exit) => {
+      this.fork(work, entered, scope, (exit) => {
         if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
           if (failStart !== undefined && !this.started) failStart(exit.cause)
-          else this.fail(exit.cause, "spawn", enterEvent)
+          else
+            this.fail(
+              exit.cause,
+              work.task === undefined ? "spawn" : "task",
+              enterEvent,
+            )
         }
       })
     }
@@ -478,9 +529,20 @@ class Runner implements Actor<Tagged, Tagged> {
     for (const listener of this.listeners)
       try {
         listener(next)
-      } catch {
-        // A subscriber's failure does not affect the machine.
+      } catch (defect) {
+        // A subscriber that throws (a view's watcher) does not stop the machine, but is reported.
+        this.report(Cause.die(defect))
       }
+  }
+
+  /** Closes the left state's Scope: its synchronous finalizers run now, before the next state is entered. */
+  leave(): void {
+    const left = this.stateScope
+    if (left === undefined) return
+    this.stateScope = undefined
+    // The work of the state left: Effect.runFork runs its finalizers now, up to the first that waits, so the
+    // synchronous releases (a focus trap, a scroll lock) happen before the next state's work acquires them.
+    Effect.runFork(Scope.close(left, Exit.void))
   }
 
   /** Writes what one event did. */
@@ -488,29 +550,22 @@ class Runner implements Actor<Tagged, Tagged> {
     const { steps, lifecycle } = processed
     if (steps.length === 0) return
     const next = steps[steps.length - 1]!.newState
-    if (lifecycle && this.stateScope !== undefined) {
-      const left = this.stateScope
-      this.stateScope = undefined
-      Effect.runFork(Scope.close(left, Exit.void))
-    }
+    if (lifecycle) this.leave()
     if (this.options.inspector !== undefined)
       for (const step of steps)
         this.emit((timestamp) => ({
           type: "@machine.transition",
           actorId: this.options.id,
-          generation: 0,
           fromState: step.previousState,
           toState: step.newState,
           event: step.event,
           timestamp,
         }))
     this.state = next
-    if (this.stateRef !== undefined)
-      Effect.runSync(SubscriptionRef.set(this.stateRef, next))
     if (lifecycle) this.enter(next)
     this.notify(next)
     if (!lifecycle) return
-    if (this.machine._isFinal(next._tag)) Effect.runFork(this.shutdown())
+    if (this.machine.isFinal(next._tag)) Effect.runFork(this.shutdown())
     else if (this.postponed !== undefined && this.postponed.length > 0)
       (this.queue ??= []).unshift(...this.postponed.splice(0))
   }
@@ -524,10 +579,7 @@ class Runner implements Actor<Tagged, Tagged> {
     } else event = queued
     const from = this.state
     const machine = this.machine
-    if (
-      machine._hasPostponeRules() &&
-      machine._shouldPostpone(from._tag, event._tag)
-    ) {
+    if (machine.postpones(from._tag, event._tag)) {
       ;(this.postponed ??= []).push(queued)
       return true
     }
@@ -535,12 +587,11 @@ class Runner implements Actor<Tagged, Tagged> {
       this.emit((timestamp) => ({
         type: "@machine.event",
         actorId: this.options.id,
-        generation: 0,
         state: from,
         event,
         timestamp,
       }))
-    const candidates = machine._findTransitions(from._tag, event._tag)
+    const candidates = machine.transitionsOf(from._tag, event._tag)
     if (candidates.length === 0) return true
     return this.drive(
       transitions(machine, from, event, candidates),
@@ -577,7 +628,6 @@ class Runner implements Actor<Tagged, Tagged> {
       this.emit((timestamp) => ({
         type: "@machine.spawn",
         actorId: this.options.id,
-        generation: 0,
         initialState,
         timestamp,
       }))
@@ -588,7 +638,7 @@ class Runner implements Actor<Tagged, Tagged> {
           machine,
           initialState,
           initEvent,
-          machine._findTransitions(initialState._tag, initEvent._tag),
+          machine.immediateOf(initialState._tag),
         ),
         ({ steps }) => {
           if (steps.length === 0) return
@@ -596,7 +646,6 @@ class Runner implements Actor<Tagged, Tagged> {
             this.emit((timestamp) => ({
               type: "@machine.transition",
               actorId: this.options.id,
-              generation: 0,
               fromState: step.previousState,
               toState: step.newState,
               event: initEvent,
@@ -612,15 +661,14 @@ class Runner implements Actor<Tagged, Tagged> {
       if (!settled)
         failure = Cause.die(
           new Error(
-            "useMachine: an initial transition suspended; make its guards and handlers synchronous.",
+            "an initial transition suspended; make its guards and handlers synchronous.",
           ),
         )
       if (failure === undefined)
-        for (const background of machine._backgroundEffectEntries())
+        for (const background of machine._background)
           this.fork(
             background,
             this.state,
-            initEvent,
             (this.actorScope ??= Scope.makeUnsafe()),
             (exit) => {
               if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
@@ -636,7 +684,7 @@ class Runner implements Actor<Tagged, Tagged> {
         return Effect.andThen(this.shutdown(), Effect.failCause(cause))
       }
       this.started = true
-      if (machine._isFinal(this.state._tag)) return this.shutdown()
+      if (machine.isFinal(this.state._tag)) return this.shutdown()
       this.drain()
       return Effect.void
     }).pipe(Effect.orDie)
@@ -648,9 +696,9 @@ class Runner implements Actor<Tagged, Tagged> {
  * when the Scope closes, after that work has been interrupted.
  */
 export const start = <S extends Tagged, E extends Tagged>(
-  machine: Definition,
+  machine: AnyMachine,
   options: ActorOptions,
-): Effect.Effect<Actor<S, E>, never, Scope.Scope> =>
+): Effect.Effect<Running<S, E>, never, Scope.Scope> =>
   Effect.suspend(() => {
     const runner = new Runner(machine, options)
     return Effect.as(
@@ -658,6 +706,6 @@ export const start = <S extends Tagged, E extends Tagged>(
         Effect.addFinalizer(() => runner.shutdown()),
         runner.begin(),
       ),
-      runner as unknown as Actor<S, E>,
+      runner as unknown as Running<S, E>,
     )
   })

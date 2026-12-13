@@ -12,15 +12,6 @@ const core: Plugin = {
         : { oxc: { jsx: { runtime: "automatic", importSource: "@sigil/jsx" } } }
     return mergeConfig(jsx, {
       resolve: { dedupe: ["effect"] },
-      build: {
-        rolldownOptions: {
-          treeshake: {
-            moduleSideEffects: [
-              { test: /[\\/]effect-machine[\\/]dist[\\/]/, sideEffects: false },
-            ],
-          },
-        },
-      },
     })
   },
 }
@@ -40,9 +31,6 @@ const stylePlugin = <P extends Preset>(css: Css<P>): Plugin =>
  *
  * - one copy of `effect`, or services and schemas from two copies stop matching;
  * - JSX compiled for `@sigil/jsx`, unless the app chose another runtime;
- * - `effect-machine` treated as side-effect free: it is, but its package.json
- *   does not say so, which kept unused modules such as its test harness.
- *
  * - with `style`, the app's css instance (`createCss(preset)` from
  *   `@sigil/style`): every static `css.class({ … })` becomes a class string
  *   and the atomic rules one stylesheet, added to the page without an import.

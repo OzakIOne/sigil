@@ -1,6 +1,12 @@
-import { Context, Effect, Schema, Stream, SubscriptionRef } from "effect"
-import { Event, Machine, State } from "effect-machine"
-import { anatomy, Elements, type Handle } from "sigil/machine"
+import { Context, Effect, Schema } from "effect"
+import {
+  anatomy,
+  Elements,
+  Event,
+  type Handle,
+  Machine,
+  State,
+} from "sigil/machine"
 import { type Binding, HostEffects } from "sigil/render"
 
 /**
@@ -31,7 +37,6 @@ export interface DialogInput {
   readonly closeOnOutsideClick?: boolean
   /** Closes the dialog on its own after this many milliseconds. */
   readonly autoCloseMs?: number
-  readonly onOpenChange?: (open: boolean) => void
 }
 
 /** The options a dialog actor reads while it runs; `current` reads the latest props. */
@@ -40,11 +45,14 @@ export class DialogOptions extends Context.Service<
   { readonly current: () => DialogInput }
 >()("@sigil/kit/DialogOptions") {}
 
-/** What every renderer's `useMachine` takes for a dialog actor, and what `connect` reads. */
+/**
+ * What every renderer's `useMachine` takes for a dialog actor, and what
+ * `connect` reads. To hear when it opens or closes, the renderer watches
+ * `api.open()`, as it sends a controlled `open` prop with `api.setOpen`.
+ */
 export const setup = (input: DialogInput | (() => DialogInput)) => {
   const current = typeof input === "function" ? input : () => input
   return {
-    name: "dialog",
     current,
     input: { open: current().defaultOpen ?? false },
     provide: Context.make(DialogOptions, { current }),
@@ -60,15 +68,16 @@ export const parts = anatomy("dialog", [
   "closeTrigger",
 ])
 
-const whileOpen = Effect.gen(function* () {
+const whileOpen = Effect.fnUntraced(function* (
+  send: (event: DialogEvent) => void,
+) {
   const options = (yield* DialogOptions).current()
   const elements = yield* Elements
   const host = yield* HostEffects
-  const actor = yield* OpenActor
   const content = elements.id("content")
   const trigger = elements.id("trigger")
   const dismiss = (reason: "escape" | "outside") =>
-    actor.send(DialogEvent.Dismiss({ reason }))
+    send(DialogEvent.Dismiss({ reason }))
   // Acquired first, so it is released last: focus goes back after the trap is gone.
   yield* host.restoreFocus(trigger)
   if (options.modal !== false) {
@@ -85,17 +94,12 @@ const whileOpen = Effect.gen(function* () {
   host.focus(content, { first: true })
   if (options.autoCloseMs !== undefined) {
     yield* Effect.sleep(options.autoCloseMs)
-    actor.send(DialogEvent.Close)
+    send(DialogEvent.Close)
   }
 })
 
-/** The running dialog's synchronous `send`, for listeners inside its `Open` work. */
-class OpenActor extends Context.Service<
-  OpenActor,
-  { readonly send: (event: DialogEvent) => void }
->()("@sigil/kit/DialogOpenActor") {}
-
 export const machine = Machine.make({
+  name: "dialog",
   state: DialogState,
   event: DialogEvent,
   initial: (input: { readonly open: boolean }) =>
@@ -106,22 +110,7 @@ export const machine = Machine.make({
   .on(DialogState.Open, DialogEvent.Close, () => DialogState.Closed)
   .on(DialogState.Open, DialogEvent.Toggle, () => DialogState.Closed)
   .on(DialogState.Open, DialogEvent.Dismiss, () => DialogState.Closed)
-  .spawn(DialogState.Open, ({ self }) =>
-    Effect.provideService(whileOpen, OpenActor, { send: self.client.send }),
-  )
-  // Reports each change of open/closed (not the initial state) for the actor's lifetime, so stopping the actor reports nothing.
-  .background(({ self }) =>
-    DialogOptions.use(({ current }) =>
-      SubscriptionRef.changes(self.state).pipe(
-        Stream.map((state) => state._tag === "Open"),
-        Stream.drop(1),
-        Stream.changes,
-        Stream.runForEach((open) =>
-          Effect.sync(() => current().onOpenChange?.(open)),
-        ),
-      ),
-    ),
-  )
+  .spawn(DialogState.Open, ({ self }) => whileOpen(self.client.send))
 
 /** Turns a running dialog into its API: values, commands and one binding per anatomy part. */
 export const connect = (

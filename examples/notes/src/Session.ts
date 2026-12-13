@@ -1,5 +1,6 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Actor, Event, Machine, State } from "sigil/machine"
+import type { Accessor } from "sigil/signal"
 
 export const SessionState = State({
   SignedOut: {},
@@ -12,6 +13,7 @@ export const SessionEvent = Event({
 
 /** Who is signed in: the only writer is this machine's actor. */
 export const sessionMachine = Machine.make({
+  name: "session",
   state: SessionState,
   event: SessionEvent,
   initial: SessionState.SignedOut,
@@ -21,11 +23,16 @@ export const sessionMachine = Machine.make({
   )
   .on(SessionState.SignedIn, SessionEvent.SignOut, () => SessionState.SignedOut)
 
-/** The session actor as a service: guards read it, pages send it events. */
+/**
+ * The session actor as a service: guards and views read `user`, pages send
+ * it events. Its actor is in the event log, the replay and WebMCP like any
+ * component's machine.
+ */
 export class Session extends Context.Service<
   Session,
   {
-    readonly user: () => Option.Option<string>
+    /** Who is signed in; a view that reads it updates when it changes. */
+    readonly user: Accessor<Option.Option<string>>
     readonly signIn: (name: string) => Effect.Effect<void>
     readonly signOut: Effect.Effect<void>
   }
@@ -34,18 +41,13 @@ export class Session extends Context.Service<
     Session,
     Effect.gen(function* () {
       // Stopped when the Layer's Scope closes.
-      const actor = yield* Machine.scoped(Machine.spawn(sessionMachine))
-      yield* actor.start
+      const session = yield* Actor.make(sessionMachine)
       return Session.of({
-        user: () => {
-          const state = actor.client.getSnapshot()
-          return state._tag === "SignedIn"
-            ? Option.some(state.user)
-            : Option.none()
-        },
-        signIn: (user) =>
-          Effect.asVoid(actor.call(SessionEvent.SignIn({ user }))),
-        signOut: Effect.asVoid(actor.call(SessionEvent.SignOut)),
+        user: session.select((state) =>
+          state._tag === "SignedIn" ? Option.some(state.user) : Option.none(),
+        ),
+        signIn: (user) => Effect.sync(() => session.send.SignIn({ user })),
+        signOut: Effect.sync(() => session.send.SignOut()),
       })
     }),
   )

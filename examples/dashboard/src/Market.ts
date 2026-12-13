@@ -8,7 +8,7 @@ import {
   Schema,
   Stream,
 } from "effect"
-import { Event, Machine, State } from "effect-machine"
+import { Event, Machine, State } from "sigil/machine"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import { events } from "sigil/sse"
 
@@ -131,6 +131,7 @@ export const QuotesEvent = Event({ Received: { update: QuoteUpdate } })
  * project `quotes`, so an update rewrites one row's two cells, not a table.
  */
 export const quotes = Machine.make({
+  name: "quotes",
   state: QuotesState,
   event: QuotesEvent,
   initial: QuotesState.Shown({
@@ -150,13 +151,10 @@ export const quotes = Machine.make({
       ticks: state.ticks + 1,
     }),
   )
-  .spawn(
-    QuotesState.Shown,
-    ({ self }) =>
-      Market.use((market) =>
-        Stream.runForEach(market.received, (update) =>
-          self.send(QuotesEvent.Received({ update })),
-        ),
+  .spawn(QuotesState.Shown, ({ self }) =>
+    Market.use((market) =>
+      Stream.runForEach(market.received, (update) =>
+        self.send(QuotesEvent.Received({ update })),
       ),
-    { name: "receive" },
+    ),
   )

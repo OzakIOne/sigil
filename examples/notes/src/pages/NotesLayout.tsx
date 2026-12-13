@@ -12,6 +12,7 @@ import { styles } from "../styles.ts"
  * the "notes" key: the list reloads in place.
  */
 const addNote = valueMachine({
+  name: "add-note",
   schema: Schema.Void,
   initial: undefined,
   task: {
@@ -25,7 +26,6 @@ export default Effect.fnUntraced(function* (
   notes: Route.MatchHandle<typeof notesRoute>,
 ) {
   const add = yield* useMachine(addNote, {
-    name: "add-note",
     tools: {
       run: "Adds a note with this title; the list shows it once saved.",
     },

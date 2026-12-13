@@ -23,7 +23,7 @@ const button = css.class({
 })
 
 const Counter = () => {
-  const counter = useMachine(clicksMachine, { name: "clicks" })
+  const counter = useMachine(clicksMachine)
   const count = counter.state().value
   useEffect(() => {
     document.title = `${count} clicks · sigil kit in React`
@@ -50,6 +50,7 @@ const Counter = () => {
 
 /** Whether the account is deleted. */
 const accountDeleted = valueMachine({
+  name: "account",
   schema: Schema.Boolean,
   initial: false,
   events: { Delete: {} },
@@ -57,7 +58,7 @@ const accountDeleted = valueMachine({
 })
 
 const DeleteDialog = () => {
-  const account = useMachine(accountDeleted, { name: "account" })
+  const account = useMachine(accountDeleted)
   const deleted = account.state().value
   const [setup] = useState(() => Dialog.setup({ autoCloseMs: 10_000 }))
   const dialog = Dialog.connect(useMachine(Dialog.machine, setup), setup)

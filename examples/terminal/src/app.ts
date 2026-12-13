@@ -1,9 +1,8 @@
 import { Effect, Random, Schedule, Schema, Stream } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { box, text } from "@sigil/design/terminal"
 import { Tabs } from "@sigil/kit"
 import { type KeyPress, t } from "@sigil/terminal"
-import { type Senders, useMachine } from "sigil/machine"
+import { Event, Machine, type Senders, State, useMachine } from "sigil/machine"
 import { component, For } from "sigil/render"
 import { fromStream, selector } from "sigil/signal"
 
@@ -48,6 +47,7 @@ const at = (state: Shown, index: number) =>
 
 /** The Todos panel: the list and the selection are one machine's state. */
 const todosMachine = Machine.make({
+  name: "todos",
   state: TodosState,
   event: TodosEvent,
   initial: TodosState.Shown({
@@ -124,7 +124,7 @@ export const App = component(
         ),
         wave,
       )
-      const list = yield* useMachine(todosMachine, { name: "todos" })
+      const list = yield* useMachine(todosMachine)
       const todos = list.project((s) => s.todos)
       const selected = selector(list.select((s) => s.selected))
       yield* Effect.forkScoped(

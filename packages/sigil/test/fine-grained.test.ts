@@ -1,9 +1,8 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { component, For, h, render } from "sigil/dom"
-import { type Senders, useMachine } from "sigil/machine"
+import { Event, Machine, type Senders, State, useMachine } from "sigil/machine"
 
 /**
  * Machines are the only writers of app state; views read it through
@@ -35,6 +34,7 @@ const CounterState = State({
 })
 const CounterEvent = Event({ Increment: {}, Rename: { label: Schema.String } })
 const counterMachine = Machine.make({
+  name: "counter",
   state: CounterState,
   event: CounterEvent,
   initial: CounterState.Counting({ count: 0, label: "clicks" }),
@@ -92,6 +92,7 @@ const ListEvent = Event({
   Prepend: { row: Row },
 })
 const listMachine = Machine.make({
+  name: "list",
   state: ListState,
   event: ListEvent,
   initial: (input: { readonly size: number }) =>

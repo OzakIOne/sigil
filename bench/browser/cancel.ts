@@ -43,6 +43,7 @@ const ResourceReader = component(() =>
 )
 
 const save = valueMachine({
+  name: "save",
   schema: Schema.String,
   initial: "task",
   task: { success: Schema.String, run: ({ value }) => getText(value) },
@@ -69,6 +70,7 @@ const leafRoute = Route.make(layoutRoute, {
 
 const parts = ["query", "resource", "task"] as const
 const shown = valueMachine({
+  name: "shown",
   schema: Schema.Struct({
     query: Schema.Boolean,
     resource: Schema.Boolean,

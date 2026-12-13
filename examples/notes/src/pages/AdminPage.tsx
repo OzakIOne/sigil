@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import { valueMachine, useMachine } from "sigil/machine"
 import { type Route, Router } from "sigil/router"
 import { Session } from "../Session.ts"
@@ -7,8 +7,7 @@ import { styles } from "../styles.ts"
 
 /** Signing out drops the session, then reruns the guard, which redirects to the login page. */
 const signOut = valueMachine({
-  schema: Schema.Void,
-  initial: undefined,
+  name: "sign-out",
   task: {
     run: Effect.fnUntraced(function* () {
       yield* (yield* Session).signOut
@@ -21,7 +20,6 @@ export default Effect.fnUntraced(function* (
   match: Route.MatchHandle<typeof adminRoute>,
 ) {
   const session = yield* useMachine(signOut, {
-    name: "sign-out",
     tools: { run: "Signs the user out." },
   })
   return (

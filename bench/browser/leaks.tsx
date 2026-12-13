@@ -8,10 +8,9 @@
 // @effect-diagnostics asyncFunction:skip-file
 import { Dialog } from "@sigil/kit"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
-import { Event, Machine, State } from "effect-machine"
 import { Reactivity } from "effect/reactivity"
 import { component, For, h, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine } from "sigil/machine"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 
 const ListState = State({
@@ -23,6 +22,7 @@ const ListState = State({
 })
 const ListEvent = Event({ Shout: { id: Schema.Number } })
 const listMachine = Machine.make({
+  name: "list",
   state: ListState,
   event: ListEvent,
   initial: ListState.Shown({

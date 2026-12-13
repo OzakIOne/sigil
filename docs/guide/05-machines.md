@@ -1,9 +1,8 @@
 # Machines
 
-Machines are the only writers of app state. They are
-[`effect-machine`](https://github.com/cevr/effect-machine) machines: states and events are Schema tagged
-unions, and work that belongs to a state (`.spawn`, `.task`, `.timeout`) is interrupted when the state is
-left. sigil adds what a UI needs around them: element ids, an anatomy, and a handle every renderer can read.
+Machines are the only writers of app state. `sigil/machine` defines them (`Machine.make`, `State`, `Event`)
+and runs them: states and events are Schema tagged unions, and work that belongs to a state (`.spawn`,
+`.task`, `.timeout`) is interrupted when the state is left. sigil adds what a UI needs around them: element ids, an anatomy, and a handle every renderer can read.
 
 There are two ways to write one. One value, with or without the work that submits it, is a `valueMachine` (see
 [State](01-state.md)). States that carry different data, such as a dialog, a wizard or a connection that
@@ -18,6 +17,7 @@ const TimerState = State({
 const TimerEvent = Event({ Start: {}, Stop: {} })
 
 const timer = Machine.make({
+  name: "timer",
   state: TimerState,
   event: TimerEvent,
   initial: TimerState.Idle,
@@ -55,14 +55,14 @@ assert.deepStrictEqual(
 )
 ```
 
-An **actor** is a running machine. Timeouts are tested with `TestClock`:
+An **actor** is a running machine. `useMachine` runs one for a component; `Actor.make` runs one for whatever
+Scope it is given (a service's Layer, a test), with the same handle. Timeouts are tested with `TestClock`:
 
 ```ts snippets/machines.test.ts
-const actor = yield* Machine.spawn(timer)
-yield* actor.start
-yield* actor.call(TimerEvent.Start)
+const actor = yield* Actor.make(timer)
+actor.send.Start()
 yield* TestClock.adjust(499)
-assert.isTrue(actor.client.matches("Running"))
+assert.isTrue(actor.matches("Running"))
 ```
 
 ## connect and bind
@@ -92,7 +92,7 @@ the DOM's are `aria-pressed`, `data-part`, `onClick` and `tabindex`, a terminal'
 for its focus model:
 
 ```ts snippets/machines.test.ts
-const api = connect(yield* useMachine(timer, { name: "timer" }))
+const api = connect(yield* useMachine(timer))
 return h.div({ bind: api.root }, h.button({ bind: api.toggle }, "toggle"))
 ```
 

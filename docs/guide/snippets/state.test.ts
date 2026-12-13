@@ -13,6 +13,7 @@ import {
 } from "sigil/signal"
 
 const counter = valueMachine({
+  name: "counter",
   schema: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
   initial: { count: 0, step: 1 },
   events: { Increment: {}, SetStep: { step: Schema.Number } },
@@ -25,7 +26,7 @@ const counter = valueMachine({
 const Counter = component(() =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const count = handle.select((state) => state.value.count)
+    const count = handle.select((value) => value.count)
     return h.button(
       { onClick: () => handle.send.Increment() },
       "clicked ",
@@ -48,6 +49,7 @@ it.effect("a machine holds the state, an event changes it", () =>
 )
 
 const titleForm = valueMachine({
+  name: "titleForm",
   schema: Schema.String,
   initial: "",
   events: { Typed: { title: Schema.String } },
@@ -99,7 +101,7 @@ it.live("a value machine with run submits the current value once", () =>
 it.effect("select notifies only when its value changes", () =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const count = handle.select((state) => state.value.count)
+    const count = handle.select((value) => value.count)
     const seen: Array<number> = []
     owner(() => watch(() => seen.push(count())))
 
@@ -111,28 +113,30 @@ it.effect("select notifies only when its value changes", () =>
 )
 
 const nameField = valueMachine({
+  name: "nameField",
   schema: Schema.String,
   initial: "",
   events: { Typed: { name: Schema.String } },
   on: { Typed: (_, { name }) => name },
-  computed: { canSubmit: (name) => name.trim().length > 0 },
 })
 
 const NameField = component(() =>
   Effect.gen(function* () {
     const field = yield* useMachine(nameField)
+    // Derived from the value: notified only when the answer changes.
+    const canSubmit = field.select((name) => name.trim().length > 0)
     return h.form(
       h.input({
         value: field.value,
         onInput: (event) =>
           field.send.Typed({ name: (event.target as HTMLInputElement).value }),
       }),
-      h.button({ disabled: () => !field.computed.canSubmit() }, "Save"),
+      h.button({ disabled: () => !canSubmit() }, "Save"),
     )
   }),
 )
 
-it.effect("a computed value is derived from the value", () =>
+it.effect("a value derived with select updates when its answer changes", () =>
   Effect.gen(function* () {
     const container = document.createElement("div")
     yield* render(NameField(), container)
@@ -151,6 +155,7 @@ const Todo = Schema.Struct({
   done: Schema.Boolean,
 })
 const todos = valueMachine({
+  name: "todos",
   schema: Schema.Array(Todo),
   initial: [
     { id: 1, title: "write", done: false },
@@ -171,7 +176,7 @@ let classRuns = 0
 const TodoList = component(() =>
   Effect.gen(function* () {
     const list = yield* useMachine(todos)
-    const items = list.project((state) => state.value)
+    const items = list.project()
     return h.ul(
       For({
         each: items,
@@ -207,7 +212,7 @@ it.effect("a projection updates the property that changed", () =>
 it.effect("a projection is read-only", () =>
   Effect.gen(function* () {
     const list = yield* useMachine(todos)
-    const items = list.project((state) => state.value)
+    const items = list.project()
 
     expect(() => {
       ;(items()[0] as { done: boolean }).done = true
@@ -222,7 +227,7 @@ it.effect("computed derives, watch reacts, owners clean up", () =>
     const log: Array<string> = []
     const handle = yield* useMachine(counter)
 
-    const count = handle.select((state) => state.value.count)
+    const count = handle.select((value) => value.count)
     const double = computed(() => count() * 2)
     const dispose = owner((dispose) => {
       watch(() => {
@@ -244,8 +249,8 @@ it.effect("computed derives, watch reacts, owners clean up", () =>
 it.effect("untrack reads without subscribing", () =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const count = handle.select((state) => state.value.count)
-    const step = handle.select((state) => state.value.step)
+    const count = handle.select((value) => value.count)
+    const step = handle.select((value) => value.step)
     let runs = 0
     owner(() =>
       watch(() => {
@@ -264,7 +269,7 @@ it.effect("untrack reads without subscribing", () =>
 it.effect("selector notifies only the keys whose answer changed", () =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const isSelected = selector(handle.select((state) => state.value.count))
+    const isSelected = selector(handle.select((value) => value.count))
     const runs = [0, 0, 0]
     owner(() => {
       for (const id of [0, 1, 2])

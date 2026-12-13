@@ -1,10 +1,15 @@
 import { it } from "@effect/vitest"
 import { Clock, Deferred, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { Event as MachineEvent, Machine, State } from "effect-machine"
 import { describe, expect } from "vitest"
 import { component, h, render } from "sigil/dom"
-import { useMachine, valueMachine } from "sigil/machine"
+import {
+  Event as MachineEvent,
+  Machine,
+  State,
+  useMachine,
+  valueMachine,
+} from "sigil/machine"
 import { Link, Outlet, Route, Router, RouterView } from "sigil/router"
 import { resource } from "sigil/signal"
 import { check, label, role, Scene, text } from "sigil/test"
@@ -45,6 +50,7 @@ const routed = { layers: [Router.layer({ root, pages })] }
 
 /** Saving takes 2 s; the button says so. */
 const save = valueMachine({
+  name: "save",
   schema: Schema.String,
   initial: "",
   events: { Typed: { text: Schema.String } },
@@ -57,7 +63,7 @@ const save = valueMachine({
 
 const Editor = component(() =>
   Effect.gen(function* () {
-    const form = yield* useMachine(save, { name: "save" })
+    const form = yield* useMachine(save)
     return (
       <form onSubmit={(event) => event.preventDefault()}>
         <label for="note">Note</label>
@@ -160,13 +166,14 @@ describe("settling", () => {
     Effect.gen(function* () {
       const never = yield* Deferred.make<string>()
       const stuck = valueMachine({
+        name: "stuck",
         schema: Schema.Void,
         initial: undefined,
         task: { run: () => Deferred.await(never) },
       })
       const Stuck = component(() =>
         Effect.gen(function* () {
-          const work = yield* useMachine(stuck, { name: "stuck" })
+          const work = yield* useMachine(stuck)
           return <button onClick={() => work.run()}>Go</button>
         }),
       )
@@ -184,13 +191,14 @@ describe("settling", () => {
   it.effect("fails when work outlasts an hour of TestClock time", () =>
     Effect.gen(function* () {
       const forever = valueMachine({
+        name: "forever",
         schema: Schema.Void,
         initial: undefined,
         task: { run: () => Effect.sleep("2 hours") },
       })
       const Forever = component(() =>
         Effect.gen(function* () {
-          const work = yield* useMachine(forever, { name: "forever" })
+          const work = yield* useMachine(forever)
           return <button onClick={() => work.run()}>Go</button>
         }),
       )
@@ -264,6 +272,7 @@ describe("failures", () => {
       const State_ = State({ Idle: {} })
       const Event_ = MachineEvent({ Poke: {} })
       const touchy = Machine.make({
+        name: "touchy",
         state: State_,
         event: Event_,
         initial: State_.Idle,
@@ -272,7 +281,7 @@ describe("failures", () => {
       })
       const Touchy = component(() =>
         Effect.gen(function* () {
-          const machine = yield* useMachine(touchy, { name: "touchy" })
+          const machine = yield* useMachine(touchy)
           return <button onClick={() => machine.send.Poke()}>Poke</button>
         }),
       )
@@ -447,6 +456,7 @@ it.effect("advance runs the timers the test asks for", () =>
 describe("property checks", () => {
   const counter = (floor: boolean) =>
     valueMachine({
+      name: "scene",
       schema: Schema.Number,
       initial: 0,
       events: { Inc: {}, Dec: {}, Set: { to: Schema.Int } },

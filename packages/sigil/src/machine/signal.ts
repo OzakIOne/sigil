@@ -1,16 +1,7 @@
 import { Context, Effect, Equal, Option, type Scope } from "effect"
-import {
-  combineInspectors,
-  InspectorService,
-  type MachineType,
-} from "effect-machine"
 import { HostEffects, inertEffects } from "../render/platform.ts"
 import { track } from "../replay/replay.ts"
-import {
-  type MachineClient,
-  type ToolsOptions,
-  WebMcp,
-} from "../webmcp/service.ts"
+import { type ToolsOptions, WebMcp } from "../webmcp/service.ts"
 import {
   type Accessor,
   computed,
@@ -21,14 +12,14 @@ import {
   signal,
   untrack,
 } from "../signal/core.ts"
-import { type Actor, type Definition, start } from "./actor.ts"
-import {
-  type ComputedAccessors,
-  type ComputedOf,
-  computedOf,
-  type HasComputed,
-  original,
-} from "./computed.ts"
+import { combine, Inspector, start } from "./actor.ts"
+import type {
+  AnyMachine,
+  EventOf,
+  InputOf,
+  Machine,
+  ServicesOf,
+} from "./definition.ts"
 import { defaultKey, type KeyOf, project, type Projected } from "./project.ts"
 import { type ValueMachine, valueInfo } from "./constructors.ts"
 import {
@@ -37,78 +28,56 @@ import {
   makeElements,
   makeSenders,
   reserveElements,
-  type Senders,
   type Tagged,
 } from "./machine.ts"
 
-/** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
-/* eslint-disable typescript/no-explicit-any -- the schema-definition and output slots are invariant (Schema
-   brands); effect-machine's own `AnyMachine` uses `any` for them too */
-type AnyMachine<S extends Tagged, E extends Tagged, R, I> = MachineType<
-  S,
-  E,
-  R,
-  any,
-  any,
-  I,
-  any
->
-
-/** The states, events, services and input of a machine `M`. */
-type Parts<M> =
-  M extends MachineType<infer S, infer E, infer R, any, any, infer I, any>
-    ? {
-        readonly state: S & Tagged
-        readonly event: E & Tagged
-        readonly services: R
-        readonly input: I
-      }
-    : never
-/* eslint-enable typescript/no-explicit-any */
-
 /**
- * sigil's handle: the renderer-neutral `Handle`, plus fine-grained readers of
- * the actor's state and of the machine's computed values `C`. The actor is
- * the only writer; these only read.
+ * Whether each event would be taken now: one accessor per event of `E`
+ * (but the machine's own `$` events), notified only when its answer changes.
  */
-export interface MachineHandle<
-  S extends Tagged,
-  E extends Tagged,
-  C = {},
-> extends Handle<S, E> {
+export type Can<E extends Tagged> = {
+  readonly [
+    K in E["_tag"] as K extends `$${string}` ? never : K
+  ]: Accessor<boolean>
+}
+
+/** Fine-grained readers of `From`: the state of a machine, the value of a value machine. */
+export interface Readers<From> {
   /**
-   * `f` of the state, as an accessor that notifies only when its value
-   * changes (`Equal.equals` by default: structurally equal data is equal).
-   * For a few values: a count, a flag, a title.
+   * `f` of it, as an accessor that notifies only when its value changes
+   * (`Equal.equals` by default: structurally equal data is equal). For a few
+   * values: a count, a flag, a title.
    */
   readonly select: <A>(
-    f: (state: S) => A,
+    f: (from: From) => A,
     equals?: (a: A, b: A) => boolean,
   ) => Accessor<A>
   /**
-   * `f` of the state (the whole state by default) as a projection: a
-   * read-only tree whose every property read subscribes to that property
-   * alone, arrays matched by `key` (an item's `id`, else its index). For
-   * large state: a transition that changes one row writes one row.
+   * `f` of it (all of it by default) as a projection: a read-only tree whose
+   * every property read subscribes to that property alone, arrays matched by
+   * `key` (an item's `id`, else its index). For large state: a transition
+   * that changes one row writes one row.
    */
-  readonly project: <A = S>(
-    f?: (state: S) => A,
+  readonly project: <A = From>(
+    f?: (from: From) => A,
     options?: { readonly key?: KeyOf },
   ) => Accessor<Projected<A>>
-  /**
-   * The machine's computed values (`valueMachine({ computed })`,
-   * `withComputed`), one accessor each, notified only when it changes.
-   */
-  readonly computed: ComputedAccessors<C>
 }
 
-/** The handle of a value machine: the machine's handle, and its value. */
-export interface ValueHandle<
-  S extends Tagged,
-  E extends Tagged,
-  V,
-  C = {},
-> extends MachineHandle<S, E, C> {
+/**
+ * sigil's handle: the renderer-neutral `Handle`, plus fine-grained readers of
+ * the actor's state and `can`. The actor is the only writer; these only read.
+ */
+export interface MachineHandle<S extends Tagged, E extends Tagged>
+  extends Handle<S, E>, Readers<S> {
+  /** Whether each event would be taken in the current state: `disabled={() => !chat.can.Say()}`. */
+  readonly can: Can<E>
+}
+
+/** The handle of a value machine: `select` and `project` read its value, and `value` is it. */
+export interface ValueHandle<S extends Tagged, E extends Tagged, V>
+  extends Handle<S, E>, Readers<V> {
+  readonly can: Can<E>
   /** The value, notified only when it changes. */
   readonly value: Accessor<V>
 }
@@ -121,8 +90,7 @@ export interface WorkingValueHandle<
   In,
   A,
   Err,
-  C = {},
-> extends ValueHandle<S, E, V, C> {
+> extends ValueHandle<S, E, V> {
   /** Whether the task runs (the state is `Running`). */
   readonly running: Accessor<boolean>
   /** What the last run returned, while `Done`. */
@@ -135,77 +103,96 @@ export interface WorkingValueHandle<
   readonly reset: () => void
 }
 
-/** The handle `useMachine` returns for a value machine. */
-export type ValueHandleOf<S extends Tagged, E extends Tagged, V, W, C = {}> = [
+/** The handle of a value machine of `V` whose task is `W` (`never` without one). */
+export type ValueHandleOf<S extends Tagged, E extends Tagged, V, W> = [
   W,
 ] extends [never]
-  ? ValueHandle<S, E, V, C>
+  ? ValueHandle<S, E, V>
   : W extends {
         readonly input: infer In
         readonly result: infer A
         readonly error: infer Err
       }
-    ? WorkingValueHandle<S, E, V, In, A, Err, C>
+    ? WorkingValueHandle<S, E, V, In, A, Err>
     : never
+
+/* eslint-disable typescript/no-explicit-any -- matching any machine's slots */
+/** The handle `Actor.make` and `useMachine` return for a machine `M`. */
+export type HandleOf<M> =
+  M extends ValueMachine<infer S, infer E, any, any, infer V, infer W>
+    ? ValueHandleOf<S, E, V, W>
+    : M extends Machine<infer S, infer E, any, any>
+      ? MachineHandle<S, E>
+      : never
+/* eslint-enable typescript/no-explicit-any */
 
 export interface UseMachineOptions<I, P = never, Tag extends string = string> {
   /** The machine's input, when its `initial` takes one. */
   readonly input?: I
-  /** Services the actor needs beyond the owner's, such as a component's options. */
+  /** Services the actor needs beyond the ones it is started with, such as a component's options. */
   readonly provide?: Context.Context<P>
-  /** Base for element ids; defaults to a unique `<name>-<n>`. */
+  /** Base for element ids; defaults to a unique `<machine name>-<n>`. */
   readonly id?: string
-  /** Name used in element ids, inspection and WebMCP tool names. */
-  readonly name?: string
   /**
    * How its WebMCP tools are described to agents, or `false` for none. With
-   * `WebMcp.layer` provided, every mounted machine's events are tools.
+   * `WebMcp.layer` provided, every running machine's events are tools.
    */
   readonly tools?: ToolsOptions<Exclude<Tag, `$${string}`>> | false
 }
 
-type Derive = (state: unknown) => unknown
+/** Whether `event` would be taken in `state`: a transition for it, and a guard that passes where it is cheap to ask. */
+const takes = (machine: AnyMachine, state: Tagged, tag: string): boolean => {
+  const candidates = machine.transitionsOf(state._tag, tag)
+  // A variant with fields is a constructor: its guard reads fields this question does not have.
+  const variant = (machine.eventSchema as unknown as Record<string, unknown>)[
+    tag
+  ]
+  for (const candidate of candidates) {
+    if (candidate.guard === undefined || typeof variant === "function")
+      return true
+    try {
+      const passed = candidate.guard({ state, event: variant })
+      if (passed === true || Effect.isEffect(passed)) return true
+    } catch {
+      return true
+    }
+  }
+  return false
+}
 
-/**
- * A handle's computed accessors, made on first read: the prototype for a
- * machine's computed values has a getter per name that makes the accessor
- * and keeps it on the instance.
- */
-const computedPrototypes = new WeakMap<object, object>()
-const noComputed = Object.freeze({})
-
-const computedAccessors = (
-  computed: Readonly<Record<string, Derive>> | undefined,
-  handle: { readonly _own: (f: Derive) => Accessor<unknown> },
-): object => {
-  if (computed === undefined) return noComputed
-  let prototype = computedPrototypes.get(computed)
+/** `can`'s accessors, made on first read: one prototype per machine, a getter per event. */
+const canPrototypes = new WeakMap<object, object>()
+const canOf = (handle: LiveBase<Tagged, Tagged>): object => {
+  const machine = handle._machine
+  let prototype = canPrototypes.get(machine)
   if (prototype === undefined) {
     prototype = {}
-    for (const name of Object.keys(computed))
-      Object.defineProperty(prototype, name, {
-        get(this: { readonly handle: typeof handle }) {
-          const accessor = this.handle._own(computed[name]!)
-          Object.defineProperty(this, name, { value: accessor })
+    for (const tag of Object.keys(machine.eventSchema.variants)) {
+      if (tag.startsWith("$")) continue
+      Object.defineProperty(prototype, tag, {
+        get(this: { readonly handle: LiveBase<Tagged, Tagged> }) {
+          const accessor = this.handle._own((state) =>
+            takes(machine, state, tag),
+          )
+          Object.defineProperty(this, tag, { value: accessor })
           return accessor
         },
       })
-    computedPrototypes.set(computed, prototype)
+    }
+    canPrototypes.set(machine, prototype)
   }
   return Object.assign(Object.create(prototype) as object, { handle })
 }
 
 /**
  * The handle's methods live on a prototype, and what it makes for a reader
- * (`elements`, `send`, `computed`, a value machine's accessors) is made on
- * first read: a live machine holds its state signal and little else.
+ * (`elements`, `send`, `can`, a value machine's accessors) is made on first
+ * read: a live machine holds its state signal and little else.
  */
-class LiveHandle<S extends Tagged, E extends Tagged> {
+class LiveBase<S extends Tagged, E extends Tagged> {
   /** @internal */ readonly _state: Signal<S>
   /** @internal */ readonly _send: (event: E) => void
-  /** @internal */ readonly _machine: {
-    readonly eventSchema: { readonly variants: object }
-  }
+  /** @internal */ readonly _machine: AnyMachine
   /** @internal */ readonly _elements: () => Elements["Service"]
   /** @internal */ _projections: Set<(next: S) => void> | undefined
   /** @internal The owner of the component that made the handle: accessors made on first read belong to it. */
@@ -213,7 +200,7 @@ class LiveHandle<S extends Tagged, E extends Tagged> {
   constructor(
     state: Signal<S>,
     send: (event: E) => void,
-    machine: { readonly eventSchema: { readonly variants: object } },
+    machine: AnyMachine,
     elements: () => Elements["Service"],
   ) {
     this._state = state
@@ -223,46 +210,42 @@ class LiveHandle<S extends Tagged, E extends Tagged> {
     this._projections = undefined
     this._owner = ownerNow()
   }
-  /** @internal `select`, owned by the handle's component rather than by whatever first read it. */
-  _own<A>(f: (state: S) => A): Accessor<A> {
-    return runWithOwner(this._owner, () => untrack(() => this.select(f)))
-  }
-  declare readonly state: () => S
-  select<A>(
+  /** @internal `f` of the state, as an accessor notified when its value changes. */
+  _select<A>(
     f: (state: S) => A,
     equals: (a: A, b: A) => boolean = Equal.equals,
   ): Accessor<A> {
     const state = this._state
     return computed(() => f(state()), { equals })
   }
-  project<A = S>(
-    f: (state: S) => A = (s) => s as unknown as A,
-    options: { readonly key?: KeyOf } = {},
-  ): Accessor<Projected<A>> {
-    const projection = project(f(this._state.peek()), options.key ?? defaultKey)
+  /** @internal `_select`, owned by the handle's component rather than by whatever first read it. */
+  _own<A>(f: (state: S) => A): Accessor<A> {
+    return runWithOwner(this._owner, () => untrack(() => this._select(f)))
+  }
+  /** @internal */
+  _project<A>(f: (state: S) => A, key: KeyOf): Accessor<Projected<A>> {
+    const projection = project(f(this._state.peek()), key)
     ;(this._projections ??= new Set()).add((next) => projection.show(f(next)))
     return projection.value
   }
-  matches(...tags: ReadonlyArray<S["_tag"]>): boolean {
-    return tags.includes(this._state()._tag as S["_tag"])
+  declare readonly state: () => S
+  matches(tag: S["_tag"]): boolean {
+    return this._state()._tag === tag
   }
-  get send(): Senders<E> {
+  get send(): object {
     const send = makeSenders<E>(this._machine.eventSchema, this._send)
     Object.defineProperty(this, "send", { value: send })
     return send
+  }
+  get can(): object {
+    const can = canOf(this as unknown as LiveBase<Tagged, Tagged>)
+    Object.defineProperty(this, "can", { value: can })
+    return can
   }
   get elements(): Elements["Service"] {
     const elements = this._elements()
     Object.defineProperty(this, "elements", { value: elements })
     return elements
-  }
-  get computed(): object {
-    const accessors = computedAccessors(
-      computedOf(this._machine),
-      this as unknown as { readonly _own: (f: Derive) => Accessor<unknown> },
-    )
-    Object.defineProperty(this, "computed", { value: accessors })
-    return accessors
   }
   /** @internal Shows `next` through the handle. */
   _show(next: S): void {
@@ -272,14 +255,27 @@ class LiveHandle<S extends Tagged, E extends Tagged> {
   }
 }
 // `state` is called detached (`const { state } = handle`): it reads through the handle it was taken from.
-Object.defineProperty(LiveHandle.prototype, "state", {
-  get(this: LiveHandle<Tagged, Tagged>) {
+Object.defineProperty(LiveBase.prototype, "state", {
+  get(this: LiveBase<Tagged, Tagged>) {
     const state = this._state
     const read = () => state()
     Object.defineProperty(this, "state", { value: read })
     return read
   },
 })
+
+/** A machine's handle: `select` and `project` read the state. */
+class LiveHandle<S extends Tagged, E extends Tagged> extends LiveBase<S, E> {
+  select<A>(f: (state: S) => A, equals?: (a: A, b: A) => boolean): Accessor<A> {
+    return this._select(f, equals)
+  }
+  project<A = S>(
+    f: (state: S) => A = (s) => s as unknown as A,
+    options: { readonly key?: KeyOf } = {},
+  ): Accessor<Projected<A>> {
+    return this._project(f, options.key ?? defaultKey)
+  }
+}
 
 type Valued = Tagged & {
   readonly value: unknown
@@ -292,13 +288,24 @@ const lazy = <A>(self: object, name: string, value: A): A => {
   return value
 }
 
-class LiveValueHandle extends LiveHandle<Valued, Tagged> {
+const valueOf = (state: Valued) => state.value
+
+/** A value machine's handle: `select` and `project` read the value. */
+class LiveValueHandle extends LiveBase<Valued, Tagged> {
+  select<A>(
+    f: (value: unknown) => A,
+    equals?: (a: A, b: A) => boolean,
+  ): Accessor<A> {
+    return this._select((state) => f(state.value), equals)
+  }
+  project<A>(
+    f: (value: unknown) => A = (value) => value as A,
+    options: { readonly key?: KeyOf } = {},
+  ): Accessor<Projected<A>> {
+    return this._project((state) => f(state.value), options.key ?? defaultKey)
+  }
   get value(): Accessor<unknown> {
-    return lazy(
-      this,
-      "value",
-      this._own((s) => s.value),
-    )
+    return lazy(this, "value", this._own(valueOf))
   }
 }
 
@@ -337,146 +344,102 @@ class LiveWorkingHandle extends LiveValueHandle {
 }
 
 /**
- * Starts an actor for `machine` in the current component, the analogue of
- * zag's `useMachine`; yield it in a component body. The actor runs with the
- * component's services, its own `Elements`, the renderer's `HostEffects`
- * and `options.provide`, so the
- * machine's other services become the component's. Its state is mirrored
- * into a signal. It belongs to the component's Scope: removing the
- * component stops it, and closing the render's Scope waits until the current
- * state's work has been interrupted. A send is processed before it returns.
+ * Starts an actor for `machine`, owned by the current Scope, and returns its
+ * handle. The actor runs with the services it is started with, its own
+ * `Elements`, the renderer's `HostEffects` (none outside a view) and
+ * `options.provide`, so the machine's other services become the caller's.
+ * Its state is mirrored into a signal behind the handle's readers. The event
+ * log records it (start, each transition, stop) under the machine's name, the
+ * replay can show its past states, and with `WebMcp.layer` its events are
+ * tools. Closing the Scope stops it and waits until the current state's
+ * work has been interrupted. A send is processed before it returns.
+ *
+ * In a component body, `useMachine` is the same thing with the component's
+ * Scope. Outside one, a service runs its machine with it:
+ *
+ * ```ts
+ * const session = yield* Actor.make(sessionMachine)
+ * const user = session.select((state) => state._tag === "SignedIn" ? state.user : undefined)
+ * ```
  */
-export function useMachine<
-  S extends Tagged,
-  E extends Tagged,
-  R,
-  V,
-  W,
-  C,
-  I = void,
-  P = never,
->(
-  machine: ValueMachine<S, E, I, R, V, W, C>,
-  options?: UseMachineOptions<I, P, E["_tag"]>,
-): Effect.Effect<
-  ValueHandleOf<S, E, V, W, C>,
-  never,
-  Exclude<R, Elements | HostEffects | P> | Scope.Scope
->
-export function useMachine<
-  M extends HasComputed<unknown> & {
-    readonly eventSchema: { readonly variants: object }
-  },
-  P = never,
->(
+export const make: <M extends AnyMachine, P = never>(
   machine: M,
-  options?: UseMachineOptions<Parts<M>["input"], P, Parts<M>["event"]["_tag"]>,
-): Effect.Effect<
-  MachineHandle<Parts<M>["state"], Parts<M>["event"], ComputedOf<M>>,
+  options?: UseMachineOptions<InputOf<M>, P, EventOf<M>["_tag"]>,
+) => Effect.Effect<
+  HandleOf<M>,
   never,
-  Exclude<Parts<M>["services"], Elements | P> | Scope.Scope
->
-export function useMachine<
-  S extends Tagged,
-  E extends Tagged,
-  R,
-  I = void,
-  P = never,
->(
-  machine: AnyMachine<S, E, R, I>,
-  options?: UseMachineOptions<I, P, E["_tag"]>,
-): Effect.Effect<
-  MachineHandle<S, E>,
-  never,
-  Exclude<R, Elements | HostEffects | P> | Scope.Scope
->
-export function useMachine<
-  S extends Tagged,
-  E extends Tagged,
-  R,
-  I = void,
-  P = never,
->(
-  machine: AnyMachine<S, E, R, I>,
-  options: UseMachineOptions<I, P, E["_tag"]> = {},
-): Effect.Effect<
-  MachineHandle<S, E>,
-  never,
-  Exclude<R, Elements | HostEffects | P> | Scope.Scope
-> {
-  return Effect.gen(function* () {
-    // The renderer's platform work; none without one (a test that runs the machine alone).
-    const host = Option.getOrElse(
-      yield* Effect.serviceOption(HostEffects),
-      () => inertEffects,
-    )
-    const name = options.name ?? "machine"
-    const base = reserveElements(name, options.id)
-    let elements: Elements["Service"] | undefined
-    const elementsOf = () => (elements ??= makeElements(name, base))
-    // Records the actor in the event log and lets the replay show its past states.
-    const tracked = yield* track(machine, name)
-    const ambient = yield* Effect.serviceOption(InspectorService)
-    const inspector =
-      tracked.inspector === undefined || ambient._tag === "None"
-        ? (tracked.inspector ?? Option.getOrUndefined(ambient))
-        : combineInspectors(ambient.value, tracked.inspector)
-    const owner = yield* Effect.context<never>()
-    // While travelling, the handle shows the past: the actor's changes wait, sends are ignored.
-    let travelling = (): boolean => false
-    const actor: Actor<S, E> = yield* start<S, E>(
-      original(machine) as unknown as Definition,
-      {
-        id: tracked.id,
-        input: options.input,
-        hydrate: tracked.hydrate as S | undefined,
-        services: () =>
-          Context.merge(
-            Context.add(
-              Context.add(owner, Elements, elementsOf()),
-              HostEffects,
-              host,
-            ),
-            (options.provide ?? Context.empty()) as Context.Context<never>,
-          ),
-        inspector,
-        blocked: () => travelling(),
-      },
-    )
-    const state = signal(actor.getSnapshot())
-    const send = (event: E) => actor.send(event)
-    const value = valueInfo(machine)
-    const handle =
-      value === undefined
-        ? new LiveHandle<S, E>(state, send, machine, elementsOf)
-        : new (value.working ? LiveWorkingHandle : LiveValueHandle)(
-            state as never,
-            send as never,
-            machine,
-            elementsOf,
-          )
-    const attached = yield* tracked.attach({
-      snapshot: () => actor.getSnapshot(),
-      show: (next: unknown) => handle._show(next as never),
-    })
-    travelling = attached.travelling
-    // Before any view reads it: while travelling, the handle starts at the recorded state.
-    state.set(attached.shown as S)
-    // A stopped actor tells nothing, so this subscription ends with it.
-    actor.subscribe((next) => {
-      if (!travelling()) handle._show(next as never)
-    })
-    // WebMCP tools send through the same gate: a tool call while travelling is ignored like a click.
-    yield* (yield* WebMcp).machine(
-      machine,
-      actor as unknown as MachineClient,
-      name,
-      options.tools,
-    )
-    return handle as unknown as MachineHandle<S, E>
-  }) as Effect.Effect<
-    MachineHandle<S, E>,
-    never,
-    Exclude<R, Elements | HostEffects | P> | Scope.Scope
-  >
-}
+  Exclude<ServicesOf<M>, Elements | HostEffects | P> | Scope.Scope
+> = Effect.fnUntraced(function* (
+  machine: AnyMachine,
+  options: UseMachineOptions<unknown, unknown> = {},
+) {
+  // The renderer's platform work; none without one (a service, or a test that runs the machine alone).
+  const host = Option.getOrElse(
+    yield* Effect.serviceOption(HostEffects),
+    () => inertEffects,
+  )
+  const name = machine.name
+  const base = reserveElements(name, options.id)
+  let elements: Elements["Service"] | undefined
+  const elementsOf = () => (elements ??= makeElements(name, base))
+  // Records the actor in the event log and lets the replay show its past states.
+  const tracked = yield* track(machine, name)
+  const ambient = yield* Effect.serviceOption(Inspector)
+  const inspector =
+    tracked.inspector === undefined || ambient._tag === "None"
+      ? (tracked.inspector ?? Option.getOrUndefined(ambient))
+      : combine(ambient.value, tracked.inspector)
+  const owner = yield* Effect.context<never>()
+  // While travelling, the handle shows the past: the actor's changes wait, sends are ignored.
+  let travelling = (): boolean => false
+  const actor = yield* start<Tagged, Tagged>(machine, {
+    id: tracked.id,
+    input: options.input,
+    hydrate: tracked.hydrate as Tagged | undefined,
+    services: () =>
+      Context.merge(
+        Context.add(
+          Context.add(owner, Elements, elementsOf()),
+          HostEffects,
+          host,
+        ),
+        (options.provide ?? Context.empty()) as Context.Context<never>,
+      ),
+    inspector,
+    blocked: () => travelling(),
+  })
+  const state = signal(actor.getSnapshot())
+  const send = (event: Tagged) => actor.send(event)
+  const value = valueInfo(machine)
+  const handle =
+    value === undefined
+      ? new LiveHandle<Tagged, Tagged>(state, send, machine, elementsOf)
+      : new (value.working ? LiveWorkingHandle : LiveValueHandle)(
+          state as unknown as Signal<Valued>,
+          send,
+          machine,
+          elementsOf,
+        )
+  const attached = yield* tracked.attach({
+    snapshot: () => actor.getSnapshot(),
+    show: (next: unknown) => handle._show(next as Valued),
+  })
+  travelling = attached.travelling
+  // Before any view reads it: while travelling, the handle starts at the recorded state.
+  state.set(attached.shown as Tagged)
+  // A stopped actor tells nothing, so this subscription ends with it.
+  actor.subscribe((next) => {
+    if (!travelling()) handle._show(next as Valued)
+  })
+  // WebMCP tools send through the same gate: a tool call while travelling is ignored like a click.
+  yield* (yield* WebMcp).machine(machine, actor, name, options.tools)
+  return handle
+}) as never
+
+/**
+ * `Actor.make` in a component body, the analogue of zag's `useMachine`: the
+ * actor belongs to the component's Scope (removing the component stops it),
+ * runs with the component's services and the renderer's `HostEffects`, and
+ * accessors the handle makes on first read belong to the component.
+ */
+export const useMachine = make
