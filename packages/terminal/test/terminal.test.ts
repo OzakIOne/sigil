@@ -9,8 +9,8 @@ import {
   t,
   type TerminalInput,
 } from "@sigil/terminal"
-import { useMachine, valueMachine } from "sigil/machine"
-import { component, type View } from "sigil/render"
+import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine"
+import { component, HostEffects, type View } from "sigil/render"
 import { renderTree, renderTreeUnsafe } from "sigil/tree"
 
 const fakeStdin = () => {
@@ -188,6 +188,48 @@ describe("kit machines in the terminal", () => {
       yield* Effect.sleep("1 millis")
       expect(terminal.frame()[1]).toBe("panel Three ")
       expect(terminal.focused()).toMatch(/:trigger-Three$/)
+    }),
+  )
+
+  it.live("a key a global handler handles skips the host's default", () =>
+    Effect.gen(function* () {
+      const { stdin, type } = fakeStdin()
+      let trapped = false
+      const Trap = State({ On: {} })
+      const trap = Machine.make({
+        name: "trap",
+        state: Trap,
+        event: Event({ Noop: {} }),
+        initial: Trap.On,
+      }).background(() =>
+        Effect.gen(function* () {
+          const host = yield* HostEffects
+          // While trapped, Tab is handled here: the focus must not move.
+          yield* host.keys((key) => trapped && key.key === "Tab")
+          return yield* Effect.never
+        }),
+      )
+      const Trapping = component(() =>
+        Effect.gen(function* () {
+          yield* useMachine(trap)
+          return App()
+        }),
+      )
+      const terminal = yield* renderTerminal(Trapping(), {
+        stdout: { write: () => undefined },
+        stdin,
+        width: 12,
+      })
+      yield* Effect.sleep("1 millis")
+      const first = terminal.focused()
+      type("\t")
+      yield* Effect.sleep("1 millis")
+      const second = terminal.focused()
+      expect(second).not.toBe(first)
+      trapped = true
+      type("\t")
+      yield* Effect.sleep("1 millis")
+      expect(terminal.focused()).toBe(second)
     }),
   )
 

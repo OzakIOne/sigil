@@ -90,9 +90,14 @@ export interface HostEffectsShape {
   readonly restoreFocus: (
     fallback: string,
   ) => Effect.Effect<void, never, Scope.Scope>
-  /** `handler` sees every key press, after the focused part's `onKey`. */
+  /**
+   * `handler` sees every key press, after the focused part's `onKey`. It
+   * returns whether it handled the key: the host then cancels the key's
+   * default (the browser's `preventDefault()`, so an arrow key does not
+   * scroll the page; a terminal's Tab or Enter).
+   */
   readonly keys: (
-    handler: (key: KeyPress) => void,
+    handler: (key: KeyPress) => boolean,
   ) => Effect.Effect<void, never, Scope.Scope>
   /** `handler` runs when a pointer goes down outside every element of `ids`. */
   readonly outsidePress: (

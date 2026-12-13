@@ -104,8 +104,10 @@ export const domEffects: HostEffectsShape = {
           target?.focus()
         }),
     ),
-  keys: (handler: (key: KeyPress) => void) =>
-    listen("keydown", (event) => handler(keyPress(event))),
+  keys: (handler: (key: KeyPress) => boolean) =>
+    listen("keydown", (event) => {
+      if (handler(keyPress(event))) event.preventDefault()
+    }),
   outsidePress: (ids, handler) =>
     listen("pointerdown", (event) => {
       const target = event.target as Node | null

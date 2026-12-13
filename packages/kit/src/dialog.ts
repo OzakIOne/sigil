@@ -86,7 +86,9 @@ const whileOpen = Effect.fnUntraced(function* (
   }
   if (options.closeOnEscape !== false)
     yield* host.keys((key) => {
-      if (key.key === "Escape") dismiss("escape")
+      if (key.key !== "Escape") return false
+      dismiss("escape")
+      return true
     })
   if (options.closeOnOutsideClick !== false)
     yield* host.outsidePress([content, trigger], () => dismiss("outside"))

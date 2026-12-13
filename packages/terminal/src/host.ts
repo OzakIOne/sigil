@@ -19,7 +19,7 @@ import { treeHost, type TreeElement, type TreeNode } from "sigil/tree"
 export interface TerminalHost {
   readonly host: Host
   readonly effects: HostEffectsShape
-  /** Dispatches one key press: the focused element's `onKey` and its ancestors', then the global listeners, then the host's default. */
+  /** Dispatches one key press: the focused element's `onKey` and its ancestors', then the global listeners, then the host's default unless one of them handled it. */
   readonly press: (key: KeyPress) => void
   /** The id of the focused element. */
   readonly focused: () => string | undefined
@@ -72,7 +72,7 @@ export const terminalHost = (
 ): TerminalHost => {
   let focusedNode: TreeElement | undefined
   const traps: Array<string> = []
-  const listeners = new Set<(key: KeyPress) => void>()
+  const listeners = new Set<(key: KeyPress) => boolean>()
 
   const byId = (id: string): TreeElement | undefined =>
     elementsOf(root).find(
@@ -158,7 +158,7 @@ export const terminalHost = (
       const onKey = node.props.get("onKey") as Binding["onKey"]
       if (onKey !== undefined) handled = onKey(key)
     }
-    for (const listener of listeners) listener(key)
+    for (const listener of listeners) if (listener(key)) handled = true
     if (handled) return
     if (key.key === "Tab") return move(key.shift)
     if ((key.key === "Enter" || key.key === " ") && focused !== undefined)
