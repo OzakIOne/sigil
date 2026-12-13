@@ -151,9 +151,16 @@ const make = <
       method: "post",
       action: `${fnPath}/${name}`,
       onSubmit: (event) => {
+        const form = event.currentTarget as HTMLFormElement
+        // The button's own `name=value` counts, as in a post; Enter in a field has none.
+        const submitter = event.submitter
         const fields = new FormData(
-          event.currentTarget as HTMLFormElement,
-          event.submitter,
+          form,
+          (submitter instanceof HTMLButtonElement ||
+            submitter instanceof HTMLInputElement) &&
+            submitter.type === "submit"
+            ? submitter
+            : null,
         )
         const decoded = decodeFields(
           formFields(

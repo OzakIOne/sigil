@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Effect, Exit, Fiber, Layer, Ref, Stream } from "effect"
+import { Effect, Exit, Fiber, Layer, Ref, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
@@ -156,4 +156,29 @@ it("with JavaScript, a submit the payload decodes sends it to the machine; one i
   expect(sent).toHaveLength(1)
   expect(props.action).toBe("/_sigil/fn/addNote")
   expect(props.method).toBe("post")
+})
+
+it("the submit button's name and value are fields; Enter in a field has no button", () => {
+  const vote = ServerFn.make("vote", {
+    payload: { intent: Schema.Literals(["up", "down"]) },
+  })
+  const sent: Array<unknown> = []
+  const form = document.createElement("form")
+  form.innerHTML = `<input name="note"><button name="intent" value="up">Up</button><button name="intent" value="down">Down</button>`
+  const props = vote.form((input) => sent.push(input))
+  form.addEventListener("submit", (event) =>
+    props.onSubmit(event as SubmitEvent),
+  )
+  document.body.append(form)
+  const [up, down] = Array.from(form.querySelectorAll("button"))
+  const submit = (submitter: HTMLElement | null) =>
+    form.dispatchEvent(
+      new SubmitEvent("submit", { cancelable: true, submitter }),
+    )
+  expect(submit(down!)).toBe(false)
+  expect(submit(up!)).toBe(false)
+  expect(sent).toEqual([{ intent: "down" }, { intent: "up" }])
+  // Enter in the field: no button, no `intent`: the payload refuses it, the form posts.
+  expect(submit(form.querySelector("input"))).toBe(true)
+  form.remove()
 })
