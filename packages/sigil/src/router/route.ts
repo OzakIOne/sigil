@@ -1,11 +1,4 @@
-import {
-  type Cause,
-  Data,
-  type Effect,
-  Option,
-  Schema,
-  type Scope,
-} from "effect"
+import { type Cause, Data, Effect, Option, Schema, type Scope } from "effect"
 import type { Accessor } from "../signal/core.ts"
 import { type HrefOptions, printHref } from "./url.ts"
 import type {
@@ -95,6 +88,17 @@ export const lazy = <F>(
 })
 
 type StructFields = Schema.Struct.Fields
+
+/**
+ * A search field with a default: `search: { page: Route.withDefault(Schema.Int,
+ * 1) }`. A URL without it, or with a value that does not decode, reads
+ * `value`; `href` leaves it out of URLs when it equals `value`.
+ */
+export const withDefault = <S extends Schema.Top>(
+  schema: S,
+  value: S["Type"],
+): Schema.withDecodingDefaultTypeKey<S> =>
+  schema.pipe(Schema.withDecodingDefaultTypeKey(Effect.succeed(value)))
 
 type Merge<A, B> = [keyof B] extends [never] ? A : Omit<A, keyof B> & B
 type Simplify<A> = { [K in keyof A]: A[K] } & {}

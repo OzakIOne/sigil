@@ -15,9 +15,7 @@ export const noteRoute = Route.make(rootRoute, {
   path: "notes/:id",
   params: { id: Schema.FiniteFromString },
   search: {
-    tab: Schema.String.pipe(
-      Schema.withDecodingDefaultKey(Effect.succeed("info")),
-    ),
+    tab: Route.withDefault(Schema.String, "info"),
   },
   loader: ({ params }) => Effect.succeed({ title: `Note ${params.id}` }),
 })

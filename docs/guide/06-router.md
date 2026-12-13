@@ -8,7 +8,7 @@ what it renders is its **page**.
 const postsRoute = Route.make(rootRoute, {
   path: "posts",
   search: {
-    page: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
+    page: Route.withDefault(Schema.Int, 1),
   },
   loaderDeps: ({ search }) => ({ page: search.page }),
   loader: ({ deps }) =>
@@ -16,8 +16,8 @@ const postsRoute = Route.make(rootRoute, {
 })
 ```
 
-- **params** and **search** are decoded field by field with Schema. A bad search value falls back to its
-  default, and defaults are left out of URLs.
+- **params** and **search** are decoded field by field with Schema. `Route.withDefault(schema, value)` gives a
+  search field a default: a missing or bad value reads it, and it is left out of URLs.
 - **loaderDeps** names the search fields the loader depends on; other search changes never reload.
 
 ## Pages

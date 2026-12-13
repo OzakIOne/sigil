@@ -35,9 +35,7 @@ export const itemRoute = Route.make(rootRoute, {
   path: "items/:id",
   params: { id: Schema.FiniteFromString },
   search: {
-    tab: Schema.String.pipe(
-      Schema.withDecodingDefaultKey(Effect.succeed("info")),
-    ),
+    tab: Route.withDefault(Schema.String, "info"),
   },
   loader: ({ params }) =>
     Effect.suspend(() => {

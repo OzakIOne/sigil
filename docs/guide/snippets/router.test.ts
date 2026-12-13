@@ -12,7 +12,7 @@ const rootRoute = Route.root<{ readonly user: string | undefined }>({
 const postsRoute = Route.make(rootRoute, {
   path: "posts",
   search: {
-    page: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
+    page: Route.withDefault(Schema.Int, 1),
   },
   loaderDeps: ({ search }) => ({ page: search.page }),
   loader: ({ deps }) =>

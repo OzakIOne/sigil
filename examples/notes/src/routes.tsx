@@ -67,8 +67,8 @@ export const noteRoute = Route.make(notesRoute, {
 export const searchRoute = Route.make(rootRoute, {
   path: "search",
   search: {
-    q: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
-    page: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
+    q: Route.withDefault(Schema.String, ""),
+    page: Route.withDefault(Schema.Int, 1),
   },
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: ({ deps }) => Notes.use((notes) => notes.list(deps.q)),

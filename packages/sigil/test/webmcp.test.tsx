@@ -426,7 +426,7 @@ const noteRoute = Route.make(rootRoute, {
 const searchRoute = Route.make(rootRoute, {
   path: "search",
   search: {
-    q: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+    q: Route.withDefault(Schema.String, ""),
   },
 })
 const pages = [

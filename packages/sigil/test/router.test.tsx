@@ -64,7 +64,7 @@ const searchRoute = Route.make(rootRoute, {
   path: "search",
   search: {
     q: Schema.optional(Schema.String),
-    page: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
+    page: Route.withDefault(Schema.Int, 1),
   },
 })
 
@@ -516,6 +516,26 @@ describe("router lifetime, errors, links and traces", () => {
         yield* Scope.close(scope, Exit.void)
       }),
   )
+
+  it("withDefault takes the decoded value and leaves it out of URLs", () => {
+    const root = Route.root()
+    const from = DateTime.makeUnsafe("2026-01-01T00:00:00Z")
+    const day = Route.make(root, {
+      path: "day",
+      search: { from: Route.withDefault(Schema.DateTimeUtcFromString, from) },
+    })
+    expect(day.href({ search: { from } })).toBe("/day")
+    expect(
+      day.href({
+        search: { from: DateTime.makeUnsafe("2026-01-02T00:00:00Z") },
+      }),
+    ).toBe("/day?from=2026-01-02T00%3A00%3A00.000Z")
+    // A URL without it, or with a value that does not decode, reads the default.
+    for (const raw of [{}, { from: "not a date" }])
+      expect(
+        DateTime.formatIso(day.decodeSearch(raw)["from"] as DateTime.Utc),
+      ).toBe("2026-01-01T00:00:00.000Z")
+  })
 
   it.live("href encodes params and search with their Schema", () =>
     Effect.gen(function* () {

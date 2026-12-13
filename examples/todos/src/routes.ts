@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Schema } from "effect"
 import { Route } from "sigil/router"
 import { load } from "./Todos.ts"
 
@@ -14,9 +14,7 @@ export const rootRoute = Route.root()
 export const todosRoute = Route.make(rootRoute, {
   path: "/",
   search: {
-    filter: Filter.pipe(
-      Schema.withDecodingDefaultKey(Effect.succeed("all" as const)),
-    ),
+    filter: Route.withDefault(Filter, "all"),
   },
   loader: () => load,
   meta: () => ({ title: "sigil todos" }),
