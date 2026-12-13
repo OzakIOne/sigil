@@ -1,4 +1,5 @@
-import { Effect, Layer } from "effect"
+import { BrowserRuntime } from "@effect/platform-browser"
+import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { render } from "sigil/dom"
 import { Port } from "sigil/port"
@@ -15,4 +16,4 @@ Layer.launch(
       ),
     ),
   ),
-).pipe(Effect.runFork)
+).pipe(BrowserRuntime.runMain)

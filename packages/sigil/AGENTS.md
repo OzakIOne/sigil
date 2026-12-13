@@ -176,7 +176,7 @@ const App = Layer.effectDiscard(
   Layer.provide([History.layerBrowser, Notes.layer]),
   Layer.provide(Reactivity.layer), // the router and Notes share it
 )
-Layer.launch(App).pipe(Effect.runFork)
+Layer.launch(App).pipe(BrowserRuntime.runMain) // from @effect/platform-browser: reports defects, stops on unload
 ```
 
 ## Route options
@@ -321,7 +321,7 @@ A tool the browser refuses is reported as `SIGIL_TOOL_REJECTED`.
 Every report starts with its code, then says where it happened (`in:`) and what to do (`fix:`), such as
 `[SIGIL_NO_ROUTER] A Link or an Outlet was rendered where no Router service is.` Logged reports carry the
 `sigil.code` log annotation. `sigil/diagnostics` exports each code as a constant (`SIGIL_NO_ROUTER`, …),
-`report`, `SigilError` (what is thrown), `diagnose` (logs one) and the type `Diagnostic`.
+`report`, `SigilError` (what is thrown: a `Data.TaggedError`, `_tag: "SigilError"`, with `code`), `diagnose` (logs one) and the type `Diagnostic`.
 
 <!-- diagnostics: written by `node scripts/check-docs.mjs --write` from src/diagnostics/codes.ts -->
 

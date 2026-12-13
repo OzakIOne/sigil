@@ -9,11 +9,12 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "sigil": "workspace:*",
+    "@effect/platform-browser": "4.2.0",
+    "@sigil/design": "workspace:*",
+    "@sigil/jsx": "workspace:*",
     "@sigil/kit": "workspace:*",
     "effect": "4.2.0",
-    "@sigil/jsx": "workspace:*",
-    "@sigil/design": "workspace:*"
+    "sigil": "workspace:*"
   },
   "devDependencies": {
     "@sigil/vite": "workspace:*"

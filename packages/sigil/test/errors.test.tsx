@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Schema, type Scope } from "effect"
 import {
   report,
+  SigilError,
   SIGIL_NO_ROUTER,
   SIGIL_UNCHECKED_LOADER,
 } from "sigil/diagnostics"
@@ -114,5 +115,27 @@ describe("mistakes", () => {
         ),
       ),
     ).toThrow(report(SIGIL_NO_ROUTER, "Link"))
+  })
+})
+
+describe("SigilError", () => {
+  it("is a tagged error: a defect sigil throws is caught by its tag in Effect", () => {
+    const thrown = Effect.runSync(
+      Effect.scoped(
+        render(
+          Link({ to: rootRoute, children: "home" }),
+          document.createElement("div"),
+        ),
+      ).pipe(
+        Effect.catchDefect((defect) => Effect.fail(defect as SigilError)),
+        Effect.catchTag("SigilError", (error) =>
+          Effect.succeed(`${error._tag} ${error.code}`),
+        ),
+      ),
+    )
+    expect(thrown).toBe("SigilError SIGIL_NO_ROUTER")
+    const error = new SigilError(SIGIL_NO_ROUTER, "Link")
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toBe(report(SIGIL_NO_ROUTER, "Link"))
   })
 })

@@ -289,6 +289,9 @@ importers:
 
   examples/dashboard:
     dependencies:
+      '@effect/platform-browser':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)(redis@6.4.0)
@@ -311,6 +314,9 @@ importers:
 
   examples/effect-ui-kit:
     dependencies:
+      '@effect/platform-browser':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@sigil/design':
         specifier: workspace:*
         version: link:../../packages/design
@@ -333,6 +339,9 @@ importers:
 
   examples/notes:
     dependencies:
+      '@effect/platform-browser':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@sigil/design':
         specifier: workspace:*
         version: link:../../packages/design
@@ -401,6 +410,9 @@ importers:
 
   examples/todos:
     dependencies:
+      '@effect/platform-browser':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@sigil/design':
         specifier: workspace:*
         version: link:../../packages/design
@@ -533,6 +545,11 @@ packages:
 
   '@dunky.dev/state-machine@0.3.4':
     resolution: {integrity: sha512-nUXH8xZBePEa/WvNBCt73Z9mkRdMV5LU4cM1KXfXhHdHfYiLIJslLYJETp1aBnIMn64gadpJQamX1S8RHw48rg==}
+
+  '@effect/platform-browser@4.2.0':
+    resolution: {integrity: sha512-9rU28t5eEv7tJR+NMIZc6NlrCTtflaKtK2Jnfffkz7LU10Z0ZSI204q3O4R8lyLjRl3OmIyz7g+xXSoM1TcglQ==}
+    peerDependencies:
+      effect: ^4.2.0
 
   '@effect/platform-node-shared@4.2.0':
     resolution: {integrity: sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg==}
@@ -2048,6 +2065,10 @@ snapshots:
   '@bcoe/v8-coverage@1.0.2': {}
 
   '@dunky.dev/state-machine@0.3.4': {}
+
+  '@effect/platform-browser@4.2.0(effect@4.2.0)':
+    dependencies:
+      effect: 4.2.0
 
   '@effect/platform-node-shared@4.2.0(effect@4.2.0)':
     dependencies:

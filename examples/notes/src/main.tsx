@@ -1,4 +1,5 @@
-import { Effect, Layer } from "effect"
+import { BrowserRuntime } from "@effect/platform-browser"
+import { Layer } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { render } from "sigil/dom"
 import { EventLog } from "sigil/log"
@@ -41,4 +42,4 @@ const App = Layer.effectDiscard(
   Layer.provide(WebMcp.layer),
 )
 
-Layer.launch(App).pipe(Effect.runFork)
+Layer.launch(App).pipe(BrowserRuntime.runMain)

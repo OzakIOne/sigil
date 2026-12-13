@@ -8,11 +8,12 @@
     "build": "vite build"
   },
   "dependencies": {
-    "sigil": "workspace:*",
-    "@sigil/kit": "workspace:*",
+    "@effect/platform-browser": "4.2.0",
+    "@sigil/design": "workspace:*",
     "@sigil/effect-ui": "workspace:*",
+    "@sigil/kit": "workspace:*",
     "effect": "4.2.0",
-    "@sigil/design": "workspace:*"
+    "sigil": "workspace:*"
   },
   "devDependencies": {
     "@sigil/vite": "workspace:*"

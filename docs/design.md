@@ -335,7 +335,7 @@ const App = Layer.effectDiscard(
   Layer.provide([History.layerBrowser, Notes.layer, Session.layer]),
 )
 
-Layer.launch(App).pipe(Effect.runFork)
+Layer.launch(App).pipe(BrowserRuntime.runMain) // from @effect/platform-browser: reports defects, stops on unload
 ```
 
 One Layer is the only wiring. Loaders, guards, component bodies, queries and machine work run

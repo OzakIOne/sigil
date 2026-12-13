@@ -1,12 +1,15 @@
 /**
  * Every mistake sigil reports, by code: what happened and what to do. Plain
- * data with no imports, so `scripts/check-docs.mjs` reads it to write the
+ * data (and `SigilError`, from `effect`'s `Data`), so `scripts/check-docs.mjs` reads it to write the
  * errors table of `packages/sigil/AGENTS.md`. Each code is its own export, so
  * a bundle carries only the reports it can make.
  *
  * `kind` says when it is reported: `types` by tsc, `run` as a thrown error or
  * a logged failure, `warning` as a logged warning that changes nothing.
  */
+
+import { Data } from "effect"
+
 export interface Diagnostic {
   readonly code: string
   readonly kind: "types" | "run" | "warning"
@@ -138,14 +141,15 @@ export const report = (diagnostic: Diagnostic, where?: string): string =>
 
 /**
  * A mistake sigil throws, while a view is built or a router is made: a
- * defect, never a typed failure. Its message is the report of `code`.
+ * defect, never a typed failure. Its message is the report of `code`. It is
+ * a `Data.TaggedError`, so Effect code that sees it (a defect it catches, a
+ * test) tells it apart with `_tag` and `Effect.catchTag("SigilError")`.
  */
-// @effect-diagnostics-next-line extendsNativeError:off
-export class SigilError extends Error {
+export class SigilError extends Data.TaggedError("SigilError")<{
   readonly code: string
+  readonly message: string
+}> {
   constructor(diagnostic: Diagnostic, where?: string) {
-    super(report(diagnostic, where))
-    this.name = "SigilError"
-    this.code = diagnostic.code
+    super({ code: diagnostic.code, message: report(diagnostic, where) })
   }
 }
