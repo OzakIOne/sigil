@@ -319,6 +319,8 @@ export interface Route<
  * page is mounted. To give it to a child component, pass it as a prop.
  */
 export interface MatchHandle<T extends AnyTypedRoute> {
+  /** @internal The route it is a match of: one route's match is not another's. */
+  readonly "~route"?: T
   readonly data: Accessor<DataOf<T>>
   readonly params: ParamsOf<T>
   readonly search: Accessor<SearchOf<T>>
@@ -434,22 +436,25 @@ export interface Parsed<T extends AnyTypedRoute = AnyTypedRoute> {
 }
 
 export type AnyTypedRoute = Route<any, any, any, any, any, any>
-export type ParamsOf<T> =
-  T extends Route<infer P, any, any, any, any, any> ? P : never
+/** What a route carries, read from `~types` (inferring `Route<infer P, …>` would mix `params` with `paramsIn`). */
+export type ParamsOf<T> = T extends AnyTypedRoute
+  ? T["~types"]["params"]
+  : never
 /** The params a URL of `T` is printed from: a param with a default is optional. */
 export type ParamsInOf<T> = T extends AnyTypedRoute
   ? T["~types"]["paramsIn"]
   : never
-export type SearchOf<T> =
-  T extends Route<any, infer S, any, any, any, any> ? S : never
-export type DataOf<T> =
-  T extends Route<any, any, any, infer D, any, any> ? D : never
-export type ContextOf<T> =
-  T extends Route<any, any, infer C, any, any, any> ? C : never
-export type ServicesOf<T> =
-  T extends Route<any, any, any, any, any, infer R> ? R : never
-export type ErrorOf<T> =
-  T extends Route<any, any, any, any, infer E, any> ? E : never
+export type SearchOf<T> = T extends AnyTypedRoute
+  ? T["~types"]["search"]
+  : never
+export type DataOf<T> = T extends AnyTypedRoute ? T["~types"]["data"] : never
+export type ContextOf<T> = T extends AnyTypedRoute
+  ? T["~types"]["context"]
+  : never
+export type ServicesOf<T> = T extends AnyTypedRoute
+  ? T["~types"]["services"]
+  : never
+export type ErrorOf<T> = T extends AnyTypedRoute ? T["~types"]["error"] : never
 
 const joinPath = (parent: string, segment: string | undefined): string => {
   if (segment === undefined || segment === "" || segment === "/")

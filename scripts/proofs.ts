@@ -302,7 +302,7 @@ const proofs: ReadonlyArray<Proof> = [
     errors: [
       {
         code: "TS2345",
-        text: "Type 'undefined' is not assignable to type '{ title: string; }'.",
+        text: "Types of parameters 'match' and 'match' are incompatible.",
       },
     ],
   },

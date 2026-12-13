@@ -14,7 +14,7 @@ import {
 import { Reactivity } from "effect/reactivity"
 import { TestClock } from "effect/testing"
 import { it } from "@effect/vitest"
-import { afterEach, describe, expect } from "vitest"
+import { afterEach, describe, expect, expectTypeOf } from "vitest"
 import { component, For, h, provideService, render } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
@@ -364,6 +364,10 @@ describe("router", () => {
       expect(news.href({ params: { feed: "top" } })).toBe("/news")
       expect(news.href({ params: { feed: "new" } })).toBe("/news/new")
       void Link({ to: news, children: "news" })
+      // Decoded, the param always has a value: the page reads it without `undefined`.
+      expectTypeOf<Route.MatchHandle<typeof news>["params"]>().toEqualTypeOf<{
+        readonly feed: "top" | "new"
+      }>()
       const scene = yield* Scene.make(RouterView(), {
         url: "/news",
         layers: [
