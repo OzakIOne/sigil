@@ -71,38 +71,49 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 
 ✅ yes · ❌ no · 🟡 partly, or not sure (see the note)
 
-|                                                                  | effect/ui | TanStack Start | Solid (SolidStart) | sigil |
-| ---------------------------------------------------------------- | :-------: | :------------: | :----------------: | :---: |
-| Fine-grained updates (no virtual DOM)                            |    ❌     |       ❌       |         ✅         |  ✅   |
-| Server rendering with hydration                                  |    ✅     |       ✅       |         ✅         |  ✅   |
-| Streaming server rendering                                       |    ❌     |       ✅       |         ✅         |  ❌   |
-| Layout router (nested routes, outlets)                           |    ❌     |       ✅       |         ✅         |  ✅   |
-| Route loaders before render                                      |    ❌     |       ✅       |         ✅         |  ✅   |
-| Typed route params and search                                    |    ✅     |       ✅       |         ✅         |  ✅   |
-| Preloading on hover                                              |    ✅     |       ✅       |         ✅         |  ✅   |
-| Typed errors                                                     |    ✅     |       ❌       |         ❌         |  ✅   |
-| Missing dependencies caught at compile time                      |    ✅     |       ❌       |         ❌         |  ✅   |
-| End-to-end cancellation (leaving a page stops the server work)   |    🟡¹    |      🟡²       |         ❌         |  ✅   |
-| Typed composition (which children a component accepts)           |    ❌     |       ❌       |         ❌         |  ✅   |
-| Replayable sessions (time travel)                                |    ✅     |       ❌       |         ❌         |  ✅   |
-| Statecharts for component state                                  |    ❌     |       ❌       |         ❌         |  ✅   |
-| Headless accessible components                                   |    ✅     |       ❌       |         ❌         |  ✅   |
-| One typed design system for web, terminal and React Native hosts |    ❌     |       ❌       |         ❌         |  ✅   |
-| Renderer adapters (DOM, server, terminal, other UI libs)         |    ✅     |       ❌       |         ✅         |  ✅   |
-| Testable without a browser                                       |    ✅     |       ❌       |         ❌         |  ✅   |
-| Live queries (the server pushes changes)                         |    🟡³    |       ❌       |         ❌         |  ✅   |
-| Cross-tab sync                                                   |    🟡⁴    |      🟡⁵       |        🟡⁴         |  ✅   |
-| Offline-first writes                                             |    🟡⁴    |      🟡⁵       |        🟡⁴         |  ✅   |
-| Event log readable by AI agents (MCP)                            |    ✅     |       ❌       |         ❌         |  ✅   |
-| WebMCP tools for every action                                    |    🟡⁴    |       ❌       |         ❌         |  ✅   |
-| In-page devtools                                                 |    ✅     |       ✅       |         ✅         |  ❌   |
-| Hot module replacement                                           |    ❌     |       ✅       |         ✅         |  ❌   |
+|                                          | effect/ui | TanStack Start | Solid (SolidStart) | sigil |
+| ---------------------------------------- | :-------: | :------------: | :----------------: | :---: |
+| Fine-grained updates                     |    ❌     |       ❌       |         ✅         |  ✅   |
+| SSR + hydration                          |    ✅     |       ✅       |         ✅         |  ✅   |
+| Streaming SSR                            |    ❌     |       ✅       |         ✅         |  ❌   |
+| Layout router                            |    ❌     |       ✅       |         ✅         |  ✅   |
+| Loaders before render                    |    ❌     |       ✅       |         ✅         |  ✅   |
+| Typed params and search                  |    ✅     |       ✅       |         ✅         |  ✅   |
+| Hover preloading                         |    ✅     |       ✅       |         ✅         |  ✅   |
+| Typed errors                             |    ✅     |       ❌       |         ❌         |  ✅   |
+| Compile-time dependency check            |    ✅     |       ❌       |         ❌         |  ✅   |
+| Typed context                            |    ✅¹    |       ❌       |         ❌         |  ✅   |
+| Typed composition                        |    ❌     |       ❌       |         ❌         |  ✅   |
+| End-to-end cancellation                  |    🟡²    |      🟡³       |         ❌         |  ✅   |
+| Double-submit guard                      |    🟡⁴    |       ❌       |         ❌         |  ✅   |
+| Statecharts                              |    ❌     |       ❌       |         ❌         |  ✅   |
+| Time travel and replay                   |    ✅     |       ❌       |         ❌         |  ✅   |
+| W3C-tested accessible components         |    🟡⁵    |       ❌       |         ❌         |  ✅   |
+| Components on every host                 |    🟡⁶    |       ❌       |         ❌         |  ✅   |
+| One design system: web, terminal, native |    ❌     |       ❌       |         ❌         |  ✅   |
+| Renderer adapters                        |    ✅     |       ❌       |         ✅         |  ✅   |
+| App tests at unit speed                  |    ✅     |       ❌       |         ❌         |  ✅   |
+| Property tests from types                |    ✅     |       ❌       |         ❌         |  ✅   |
+| Live queries                             |    🟡⁷    |       ❌       |         ❌         |  ✅   |
+| Cross-tab sync                           |    🟡⁴    |      🟡⁸       |        🟡⁴         |  ✅   |
+| Offline-first writes                     |    🟡⁴    |      🟡⁸       |        🟡⁴         |  ✅   |
+| Typed ports                              |    🟡⁴    |       ❌       |         ❌         |  ✅   |
+| Error codes with the fix                 |    🟡⁹    |       ❌       |         ✅         |  ✅   |
+| Derived values in the log                |    ❌     |       ❌       |         ❌         |  ✅   |
+| Event log for AI agents (MCP)            |    ✅     |       ❌       |         ❌         |  ✅   |
+| WebMCP tools                             |    🟡⁴    |       ❌       |         ❌         |  ✅   |
+| In-page devtools                         |    ✅     |       ✅       |         ✅         |  ❌   |
+| Hot module replacement                   |    ❌     |       ✅       |         ✅         |  ❌   |
 
-1. Fibers are interrupted in the browser; whether the server handler stops too is not checked.
-2. Loaders get an `AbortSignal`; server functions and the rest of the app's async work don't.
-3. Queries reload on Effect `Reactivity` keys; no channel from the server to the browser was found.
+1. Layers per component, checked at compile time.
+2. Fibers are interrupted in the browser; whether the server handler stops too is not checked.
+3. Loaders get an `AbortSignal`; server functions and other async work don't.
 4. Not found in its docs or source; not ruled out.
-5. Not in TanStack Start itself; TanStack Query's add-ons (broadcast, persisted mutations) cover part of it.
+5. Has a headless kit; not seen tested against the W3C ARIA patterns.
+6. Several hosts (browser, server, test); its kit not seen on a terminal or React Native.
+7. Queries reload on Effect `Reactivity` keys; no channel from the server to the browser found.
+8. Not in TanStack Start itself; TanStack Query's add-ons cover part of it.
+9. Names some router diagnostics; not a code and a fix for every error.
 
 ## Read
 
