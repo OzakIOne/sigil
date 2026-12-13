@@ -2,6 +2,11 @@
    known at run time; the exported types below are exact */
 import { type Effect, Schema } from "effect"
 import { Event, Machine, type MachineType, State } from "effect-machine"
+import {
+  type ComputedDefs,
+  ComputedTypeId,
+  type HasComputed,
+} from "./computed.ts"
 
 /**
  * The short form of the machine most components need: one value, the events
@@ -81,16 +86,9 @@ export interface ValueInfo<V, Work> {
   readonly work: Work
 }
 
-/** A value machine: an effect-machine machine whose handle also reads its value. */
-export interface ValueMachine<S, Ev, I, R, V, Work> extends MachineType<
-  S,
-  Ev,
-  R,
-  any,
-  any,
-  I,
-  any
-> {
+/** A value machine: an effect-machine machine whose handle also reads its value, and its computed values `C`. */
+export interface ValueMachine<S, Ev, I, R, V, Work, C = {}>
+  extends MachineType<S, Ev, R, any, any, I, any>, HasComputed<C> {
   readonly [ValueTypeId]: ValueInfo<V, Work>
 }
 
@@ -98,13 +96,15 @@ export interface ValueMachine<S, Ev, I, R, V, Work> extends MachineType<
  * The options every value machine has. `on` is required when `events`
  * declares any, and names exactly those events.
  */
-export type ValueOptions<V, Ev, I> = {
+export type ValueOptions<V, Ev, I, C = {}> = {
   /** The value's Schema: it makes the state dehydratable for server rendering. */
   readonly schema: Schema.Codec<V, unknown>
   /** The value before any event, or a function of the `useMachine` input. */
   readonly initial: V | ((input: I) => V)
   /** The events that change the value, each with its fields' Schemas. */
   readonly events?: Ev
+  /** Values derived from the value, each a pure function of it: `handle.computed.<name>()`. */
+  readonly computed?: ComputedDefs<NoInfer<V>, C>
 } & ([keyof Ev] extends [never]
   ? { readonly on?: Record<string, never> }
   : {
@@ -157,8 +157,9 @@ export function valueMachine<
   In = void,
   Ev extends ValueEvents = {},
   I = void,
+  C = {},
 >(
-  options: ValueOptions<V, Ev, I> & {
+  options: ValueOptions<V, Ev, I, C> & {
     readonly task: ValueTask<V, In, A, E, R>
   },
 ): ValueMachine<
@@ -167,17 +168,19 @@ export function valueMachine<
   I,
   R,
   V,
-  { readonly input: In; readonly result: A; readonly error: E }
+  { readonly input: In; readonly result: A; readonly error: E },
+  C
 >
-export function valueMachine<V, Ev extends ValueEvents = {}, I = void>(
-  options: ValueOptions<V, Ev, I>,
-): ValueMachine<ValueIdle<V>, ValueEvent<Ev>, I, never, V, never>
+export function valueMachine<V, Ev extends ValueEvents = {}, I = void, C = {}>(
+  options: ValueOptions<V, Ev, I, C>,
+): ValueMachine<ValueIdle<V>, ValueEvent<Ev>, I, never, V, never, C>
 export function valueMachine(options: {
   readonly schema: Schema.Top
   readonly initial: unknown
   readonly events?: ValueEvents
   readonly on?: Record<string, (value: unknown, fields: any) => unknown>
   readonly task?: ValueTask<unknown, unknown, unknown, unknown, unknown>
+  readonly computed?: Record<string, (value: unknown) => unknown>
 }): unknown {
   const value = options.schema
   const declared = options.events ?? {}
@@ -251,8 +254,16 @@ export function valueMachine(options: {
       .on([S.Done, S.Failed], Ev.$reset, ({ state }: any) =>
         S.Idle({ value: state.value }),
       )
+  const computed = options.computed ?? {}
   return Object.assign(machine, {
     [ValueTypeId]: { working: task !== undefined },
+    // Each computed value as a function of the state, like `withComputed`'s.
+    [ComputedTypeId]: Object.fromEntries(
+      Object.entries(computed).map(([name, derive]) => [
+        name,
+        (state: { readonly value: unknown }) => derive(state.value),
+      ]),
+    ),
   })
 }
 

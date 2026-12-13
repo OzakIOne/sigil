@@ -1,5 +1,4 @@
 import { Context } from "effect"
-import type { ActorRef } from "effect-machine"
 
 /**
  * The renderer side of state machines. Machines themselves are
@@ -26,10 +25,14 @@ export class Elements extends Context.Service<
 
 let instances = 0
 
+/** @internal The base of a new actor's element ids: `base`, or a unique `<name>-<n>`. */
+export const reserveElements = (name: string, base?: string): string =>
+  base ?? `${name}-${++instances}`
+
 /** Elements for a new actor; `base` defaults to `<name>-<n>`. */
 export const makeElements = (
   name: string,
-  base: string = `${name}-${++instances}`,
+  base: string = reserveElements(name),
 ): Elements["Service"] => Elements.of({ id: (part) => `${base}:${part}` })
 
 /**
@@ -43,7 +46,6 @@ export interface Handle<S extends Tagged, E extends Tagged> {
   /** One sender per event: `send.Open()`, `send.Typed({ name })`. */
   readonly send: Senders<E>
   readonly matches: (...tags: ReadonlyArray<S["_tag"]>) => boolean
-  readonly actor: ActorRef<S, E>
   readonly elements: Elements["Service"]
 }
 

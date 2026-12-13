@@ -114,7 +114,7 @@ export const make = <S extends Tagged, E extends Tagged, R, I>(
   }) => {
     const { state, id } = context
     let recording: Array<E> | undefined
-    const handle: Handle<S, E> = {
+    const handle: Handle<S, E> & { readonly actor: ActorRef<S, E> } = {
       state: () => state,
       // A handler's sends are recorded, then replayed as one `Send` message.
       send: makeSenders<E>(machine.eventSchema, (next) => {

@@ -489,6 +489,26 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "computed-undeclared.ts",
+    line: 14,
+    errors: [
+      {
+        code: "TS2339",
+        text: "Property 'canSave' does not exist on type 'ComputedAccessors<{ canSubmit: boolean; }>'",
+      },
+    ],
+  },
+  {
+    file: "computed-undeclared-statechart.ts",
+    line: 14,
+    errors: [
+      {
+        code: "TS2339",
+        text: "Property 'dim' does not exist on type 'ComputedAccessors<{ lit: boolean; }>'",
+      },
+    ],
+  },
+  {
     file: "tools-unknown-event.ts",
     line: 13,
     errors: [

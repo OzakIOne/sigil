@@ -112,6 +112,38 @@ handle.send.Increment()
 expect(seen).toEqual([0, 5])
 ```
 
+## Computed values
+
+A **computed value** is derived from the state and declared on the machine: `computed` on a `valueMachine`
+gives each one as a pure function of the value (`withComputed(machine, { … })` gives them, from the state, to a
+`Machine.make` machine). The handle reads each through an accessor, `handle.computed.canSubmit()`, notified only
+when it changes; reading one the machine does not declare is a type error. The event log, the replay and the
+WebMCP `<name>.state` tool see them next to the state, so return JSON data.
+
+```ts snippets/state.test.ts
+const nameField = valueMachine({
+  schema: Schema.String,
+  initial: "",
+  events: { Typed: { name: Schema.String } },
+  on: { Typed: (_, { name }) => name },
+  computed: { canSubmit: (name) => name.trim().length > 0 },
+})
+
+const NameField = component(() =>
+  Effect.gen(function* () {
+    const field = yield* useMachine(nameField)
+    return h.form(
+      h.input({
+        value: field.value,
+        onInput: (event) =>
+          field.send.Typed({ name: (event.target as HTMLInputElement).value }),
+      }),
+      h.button({ disabled: () => !field.computed.canSubmit() }, "Save"),
+    )
+  }),
+)
+```
+
 ## project
 
 `handle.project(f?, { key })` is a **projection** of `f(state)` (the whole state by default): a read-only tree.

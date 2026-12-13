@@ -109,7 +109,7 @@ export const useMachine = <
 >(
   machine: AnyMachine<S, E, R, I>,
   options: UseMachineOptions<I, P> = {},
-): Handle<S, E> => {
+): Handle<S, E> & { readonly actor: ActorRef<S, E> } => {
   const services = useContext(ServicesContext)
   const reactId = useId()
   const [elements] = useState(() =>

@@ -72,7 +72,8 @@ export const setFiberOwner = (lookup: () => Owner | undefined): void => {
   fiberOwner = lookup
 }
 
-const ownerNow = (): Owner | undefined => currentOwner ?? fiberOwner()
+/** The owner a computation created now belongs to (internal: lazily made handle accessors keep their handle's). */
+export const ownerNow = (): Owner | undefined => currentOwner ?? fiberOwner()
 
 const adopt = (node: AnyComputation, parent: Owner | undefined): void => {
   if (parent === undefined) return

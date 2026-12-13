@@ -8,6 +8,7 @@ cd bench/dom && nix develop ../.. -c pnpm exec vite build && nix develop ../.. -
 nix develop -c node bench/run.ts --impls=vanilla,sigil,solid,effectui,react --runs=9
 nix develop -c pnpm size                      # bench/size/measure.ts; add --app to build as an application
 nix develop -c pnpm bench:memory              # heap after 10,000 rows, against Solid
+nix develop -c pnpm bench:machines            # memory and events/s per machine, against Dunky, XState, Zag
 nix develop -c node bench/chunks.ts --runs=7
 ```
 
@@ -41,6 +42,31 @@ create 1k, select and update. sigil uses the most memory:
 
 The cost is the projection: each row is a `Proxy` with a signal per property read, on top of the row's owner and
 bindings.
+
+## Machine density
+
+[`bench/machines.ts`](../bench/machines.ts) holds 5,000 live machines per library in headless Chrome and
+reads the heap after forced GCs (median of three pages), then sends events to one machine whose changed field
+a listener reads (sigil: `handle.send.Hit()` and a `watch` on `handle.select`; Dunky: `select(…).subscribe`;
+XState: `subscribe` with a diff). The scenarios ([engine.ts](../bench/machines/src/engine.ts)) are the same
+for every library: a 2-field and a 64-field context (`thin`, `fat`; sigil's is a `valueMachine` whose value
+is that record), one boolean (`toggle`, a `valueMachine` without `task`), and a dialog whose Open state owns
+work (sigil's is the kit's `Dialog.machine`, which also runs focus, dismissal and an `onOpenChange` background
+stream; the others hold one document listener while open). Each machine is sent its event once (the dialog
+twice, so it ends closed). Zag's `send` is batched to a microtask, so it has memory numbers only.
+
+| Scenario | sigil memory |  Dunky | XState |    Zag | sigil events/s | Dunky | XState |
+| -------- | -----------: | -----: | -----: | -----: | -------------: | ----: | -----: |
+| thin     |       1.7 KB | 0.7 KB | 1.8 KB | 4.7 KB |          2.3 M | 8.9 M |  658 K |
+| fat      |       2.0 KB | 0.9 KB | 3.4 KB |  69 KB |          1.9 M | 7.4 M |   84 K |
+| toggle   |       1.7 KB | 0.7 KB | 1.8 KB | 3.7 KB |          2.4 M | 8.2 M |  658 K |
+| dialog   |       8.8 KB | 0.7 KB | 1.9 KB | 5.7 KB |          232 K | 2.1 M |  179 K |
+
+For plain machines sigil holds a machine in less memory than XState and sends 3.5–22× more events per
+second; Dunky, which mutates one context object in place and has no Schema state, event log, replay or Effect
+work, uses 2–2.5× less memory and sends 3.5–4× more. The dialog is the kit's machine, which starts its focus, dismissal and focus-trap work through `HostEffects` (none here: the bench runs it without a host) on every open and keeps an `onOpenChange` stream for its life: it costs more memory than the other libraries' dialogs and sends more events than XState's. Of what a plain send costs,
+about a third is the signal graph updating the observer and a fifth the transition. The gate fails when a ratio
+to Dunky exceeds the highest of three runs +20% (`allowed` in the script).
 
 ## Why it is fast
 

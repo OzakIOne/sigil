@@ -8,9 +8,11 @@ import { expect } from "vitest"
 /**
  * The smallest app: a counter whose count is a machine's state, read with
  * `select`, rendered with `render`. Machines bring Effect, effect-machine and
- * Schema. Measured 2026-12-12: 57,704 B gzip; the budget is that +10%.
+ * Schema; sigil's actor (machine/actor.ts) runs them, and effect-machine's own
+ * actor stays in the bundle because its `Machine` namespace holds `spawn`.
+ * Measured 2026-12-13: 64,475 B gzip; the budget is that +3%.
  */
-const budget = 63_474
+const budget = 66_409
 
 it.live(
   "a machine counter stays within its size budget",

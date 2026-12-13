@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Option, Schema, type Scope } from "effect"
 import { makeInspector } from "effect-machine"
 import { Entry } from "../log/entry.ts"
+import { computedOf, encodeComputed } from "../machine/computed.ts"
 import {
   type Entry as LogEntry,
   EventLog,
@@ -357,6 +358,29 @@ interface Schemas {
 const json = (schema: unknown) =>
   Schema.toCodecJson(schema as Schema.Codec<unknown, unknown>)
 
+/** A machine's state codecs, made once per machine. */
+interface Codecs {
+  readonly encodeState: (input: unknown) => Option.Option<unknown>
+  readonly decode: (state: Json) => Option.Option<unknown>
+  readonly encodeEvent: (input: unknown) => Option.Option<unknown>
+}
+const codecs = new WeakMap<object, Codecs>()
+const codecsOf = (machine: Schemas): Codecs => {
+  let known = codecs.get(machine.stateSchema as object)
+  if (known === undefined) {
+    const state = json(machine.stateSchema)
+    known = {
+      encodeState: Schema.encodeUnknownOption(state),
+      decode: Schema.decodeUnknownOption(state) as (
+        state: Json,
+      ) => Option.Option<unknown>,
+      encodeEvent: Schema.encodeUnknownOption(json(machine.eventSchema)),
+    }
+    codecs.set(machine.stateSchema as object, known)
+  }
+  return known
+}
+
 /** Actors started so far per name, per log: an actor's id in the session is `<name>#<n>`. */
 const started = new WeakMap<EventLogShape, Map<string, number>>()
 
@@ -366,9 +390,10 @@ const encoded = (
 ) => Option.getOrNull(encode(value)) as Json
 
 /**
- * `useMachine`'s hook: before the actor is spawned, the inspector that
+ * `useMachine`'s hook: before the actor starts, its id, the inspector that
  * records it and the state it starts from; once started, `attach` registers
  * its handle with the replay (and records its stop when the Scope closes).
+ * A machine's computed values are recorded next to each state it records.
  */
 export const track = Effect.fnUntraced(function* (
   machine: Schemas,
@@ -376,12 +401,16 @@ export const track = Effect.fnUntraced(function* (
 ) {
   const log = yield* EventLog
   const replay = yield* Replay
-  const state = json(machine.stateSchema)
-  const encodeState = Schema.encodeUnknownOption(state)
-  const decode = Schema.decodeUnknownOption(state) as (
-    state: Json,
-  ) => Option.Option<unknown>
-  const encodeEvent = Schema.encodeUnknownOption(json(machine.eventSchema))
+  const { encodeState, decode, encodeEvent } = codecsOf(machine)
+  const computed = computedOf(machine)
+  /** The encoded state, with its computed values when the machine has some. */
+  const recorded = (state: unknown): { readonly [key: string]: Json } =>
+    computed === undefined
+      ? { state: encoded(encodeState, state) }
+      : {
+          state: encoded(encodeState, state),
+          computed: encodeComputed(computed, state) as Json,
+        }
   let inspector: ReturnType<typeof makeInspector<Tagged, Tagged>> | undefined
   let id = name
   if (log.enabled) {
@@ -395,7 +424,7 @@ export const track = Effect.fnUntraced(function* (
         return note("actor", name, {
           actor: id,
           phase: "start",
-          state: encoded(encodeState, event.initialState),
+          ...recorded(event.initialState),
         })
       if (event.type !== "@machine.transition") return undefined
       const { _tag, ...fields } = (encoded(encodeEvent, event.event) ?? {
@@ -407,7 +436,7 @@ export const track = Effect.fnUntraced(function* (
         to: event.toState._tag,
         event: _tag,
         fields,
-        state: encoded(encodeState, event.toState),
+        ...recorded(event.toState),
       })
     })
   }
@@ -435,9 +464,11 @@ export const track = Effect.fnUntraced(function* (
       Scope.Scope
     >
   return {
+    /** The actor's id: `<name>#<n>` with an event log, else its name. */
+    id,
     inspector,
-    /** `Machine.spawn`'s `hydrate`, when the replay has a state for this actor. */
-    hydrate: Option.isSome(hydrate) ? { hydrate: hydrate.value } : {},
+    /** The state the actor starts from, when the replay has one for it. */
+    hydrate: Option.getOrUndefined(hydrate),
     attach,
   }
 })

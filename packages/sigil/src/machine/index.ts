@@ -18,6 +18,13 @@ export {
 } from "./signal.ts"
 export type { KeyOf, Projected } from "./project.ts"
 export {
+  type ComputedAccessors,
+  type ComputedDefs,
+  type ComputedOf,
+  type HasComputed,
+  withComputed,
+} from "./computed.ts"
+export {
   type TaskContext,
   type TaskEvent,
   type ValueEvent,

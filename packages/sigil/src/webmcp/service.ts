@@ -1,5 +1,4 @@
 import { Context, Effect, type Scope } from "effect"
-import type { ActorRef } from "effect-machine"
 import type { Tagged } from "../machine/machine.ts"
 import type { Location } from "../router/history.ts"
 import type { AnyRoute } from "../router/route.ts"
@@ -53,6 +52,13 @@ export interface ToolsOptions<Tag extends string = string> {
   readonly run?: string | false
 }
 
+/** A running machine as its tools read it: its state, and the send of its handle. */
+export interface MachineClient {
+  readonly getSnapshot: () => Tagged
+  readonly send: (event: Tagged) => void
+  readonly subscribe: (listener: (state: Tagged) => void) => () => void
+}
+
 /** A machine `useMachine` started: what its tools read and send to. */
 export interface MachineLike {
   readonly stateSchema: unknown
@@ -77,7 +83,7 @@ export interface WebMcpShape {
   /** Registers the tools of a mounted machine until the Scope closes. */
   readonly machine: (
     machine: MachineLike,
-    actor: ActorRef<Tagged, Tagged>,
+    client: MachineClient,
     name: string,
     options: ToolsOptions | false | undefined,
   ) => Effect.Effect<void, never, Scope.Scope>

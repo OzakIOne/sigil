@@ -110,6 +110,41 @@ it.effect("select notifies only when its value changes", () =>
   }).pipe(Effect.scoped),
 )
 
+const nameField = valueMachine({
+  schema: Schema.String,
+  initial: "",
+  events: { Typed: { name: Schema.String } },
+  on: { Typed: (_, { name }) => name },
+  computed: { canSubmit: (name) => name.trim().length > 0 },
+})
+
+const NameField = component(() =>
+  Effect.gen(function* () {
+    const field = yield* useMachine(nameField)
+    return h.form(
+      h.input({
+        value: field.value,
+        onInput: (event) =>
+          field.send.Typed({ name: (event.target as HTMLInputElement).value }),
+      }),
+      h.button({ disabled: () => !field.computed.canSubmit() }, "Save"),
+    )
+  }),
+)
+
+it.effect("a computed value is derived from the value", () =>
+  Effect.gen(function* () {
+    const container = document.createElement("div")
+    yield* render(NameField(), container)
+    const button = container.querySelector("button")!
+    expect(button.disabled).toBe(true)
+    const field = container.querySelector("input")!
+    field.value = "Ada"
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }))
+    expect(button.disabled).toBe(false)
+  }).pipe(Effect.scoped),
+)
+
 const Todo = Schema.Struct({
   id: Schema.Number,
   title: Schema.String,

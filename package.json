@@ -23,9 +23,11 @@
     "browser:cancel": "node bench/cancel.ts",
     "browser:replay": "node bench/replay-notes.ts",
     "browser:style": "node bench/style-check.ts",
-    "browser:webmcp": "node bench/webmcp.ts"
+    "browser:webmcp": "node bench/webmcp.ts",
+    "bench:machines": "node bench/machines.ts"
   },
   "devDependencies": {
+    "@dunky.dev/state-machine": "0.3.4",
     "@effect/platform-node": "4.2.0",
     "@effect/tsgo": "0.70.0",
     "@effect/vitest": "4.2.0",
@@ -44,6 +46,9 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "5.1.0",
+    "@zag-js/core": "1.49.2",
+    "@zag-js/dialog": "1.49.2",
+    "@zag-js/vanilla": "1.49.2",
     "axe-core": "4.14.1",
     "effect": "4.2.0",
     "effect-machine": "0.32.2",
@@ -61,6 +66,7 @@
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vite-plugin-solid": "3.0.0-next.27",
-    "vitest": "5.1.0"
+    "vitest": "5.1.0",
+    "xstate": "5.33.5"
   }
 }

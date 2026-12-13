@@ -1,10 +1,11 @@
 import { Deferred, Effect, FiberSet, Result, Schema, type Scope } from "effect"
-import type { ActorRef } from "effect-machine"
 import { SIGIL_TOOL_REJECTED } from "../diagnostics/codes.ts"
 import { diagnose } from "../diagnostics/index.ts"
+import { computedOf, encodeComputed } from "../machine/computed.ts"
 import { valueInfo } from "../machine/constructors.ts"
 import type { Tagged } from "../machine/machine.ts"
 import type {
+  MachineClient,
   MachineLike,
   ModelContext,
   ToolResult,
@@ -226,7 +227,7 @@ const compile = (machine: MachineLike): Compiled => {
 export const machineTools = Effect.fnUntraced(function* (
   mcp: Registry,
   machine: MachineLike,
-  actor: ActorRef<Tagged, Tagged>,
+  actor: MachineClient,
   name: string,
   options: ToolsOptions | false | undefined,
 ) {
@@ -237,11 +238,20 @@ export const machineTools = Effect.fnUntraced(function* (
     [options?.description, own ?? fallback]
       .filter((part) => part !== undefined)
       .join(" ")
-  const snapshot = (): ToolResult =>
-    Result.match(encodeState(actor.client.getSnapshot()), {
-      onSuccess: (state) => success({ state }),
+  const computed = computedOf(machine)
+  /** The state, encoded, and the machine's computed values next to it. */
+  const snapshot = (): ToolResult => {
+    const current = actor.getSnapshot()
+    return Result.match(encodeState(current), {
+      onSuccess: (state) =>
+        success(
+          computed === undefined
+            ? { state }
+            : { state, computed: encodeComputed(computed, current) },
+        ),
       onFailure: failure,
     })
+  }
   const invalid = (tool: string) => (message: string) =>
     Effect.succeed(failure(`Invalid input for ${tool}: ${message}`))
   for (const event of events) {
@@ -257,9 +267,9 @@ export const machineTools = Effect.fnUntraced(function* (
           onFailure: invalid(tool),
           onSuccess: (fields) =>
             Effect.sync(() => {
-              const before = actor.client.getSnapshot()
-              actor.client.send(event.make(fields))
-              return actor.client.getSnapshot() === before
+              const before = actor.getSnapshot()
+              actor.send(event.make(fields))
+              return actor.getSnapshot() === before
                 ? failure(
                     `${event.tag} changed nothing: ${base} is ${before._tag}.`,
                   )
@@ -270,19 +280,18 @@ export const machineTools = Effect.fnUntraced(function* (
   }
   if (run !== undefined && options?.run !== false) {
     const tool = `${base}.run`
-    const send = actor.client.send as unknown as (
-      event: Tagged & { readonly input: unknown },
-    ) => void
+    const send = (event: Tagged & { readonly input: unknown }) =>
+      actor.send(event)
     const start = (input: unknown) =>
       Effect.suspend(() => {
-        const state = actor.client.getSnapshot()
+        const state = actor.getSnapshot()
         const ended = Deferred.makeUnsafe<ToolResult>()
-        const unsubscribe = actor.client.subscribe((next) => {
+        const unsubscribe = actor.subscribe((next) => {
           if (next._tag !== "Running")
             Deferred.doneUnsafe(ended, Effect.sync(snapshot))
         })
         send({ _tag: "$run", input })
-        if (actor.client.getSnapshot() === state) {
+        if (actor.getSnapshot() === state) {
           unsubscribe()
           return Effect.succeed(
             failure(`run changed nothing: ${base} is ${state._tag}.`),
