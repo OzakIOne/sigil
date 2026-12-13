@@ -2,7 +2,7 @@
 
 An Effect frontend framework:
 
-- **Machines are the only writers of app state** (`sigil/machine`, from [effect-machine](https://github.com/cevr/effect-machine)'s API):
+- **Machines are the only writers of app state** (`sigil/machine`, an API taken from [effect-machine](https://github.com/cevr/effect-machine)'s, run by sigil's own actor):
   an event changes state through a transition, and work the user causes belongs to a state and is interrupted
   when it is left. Component behaviour is split from markup like zag-js / Ark UI: a machine plus `connect` that
   returns renderer-neutral bindings, which each host (DOM, React, React Native, terminal) normalizes; the
@@ -80,42 +80,74 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 | Streaming SSR                                    |    ❌     |       ✅       |         ✅         |  ❌   |
 | Layout router                                    |    ❌     |       ✅       |         ✅         |  ✅   |
 | Loaders before render                            |    ❌     |       ✅       |         ✅         |  ✅   |
+| Deferred loader data                             |    ❌     |       ✅       |        🟡¹         |  ✅   |
 | Typed params and search                          |    ✅     |       ✅       |         ✅         |  ✅   |
 | Hover preloading                                 |    ✅     |       ✅       |         ✅         |  ✅   |
+| Navigation blocking                              |    ✅     |       ✅       |         ✅         |  ✅   |
+| Server functions, forms without JS               |    ❌²    |       ✅       |         ✅         |  ✅   |
 | Typed errors                                     |    ✅     |       ❌       |         ❌         |  ✅   |
 | Compile-time dependency check                    |    ✅     |       ❌       |         ❌         |  ✅   |
-| Typed context                                    |    ✅¹    |       ❌       |         ❌         |  ✅   |
+| Typed context                                    |    ✅³    |       ❌       |         ❌         |  ✅   |
 | Typed composition                                |    ❌     |       ❌       |         ❌         |  ✅   |
-| End-to-end cancellation                          |    🟡²    |      🟡³       |         ❌         |  ✅   |
-| Double-submit guard                              |    🟡⁴    |       ❌       |         ❌         |  ✅   |
+| End-to-end cancellation                          |    🟡⁴    |      🟡⁵       |         ❌         |  ✅   |
+| Double-submit guard                              |    🟡⁶    |       ❌       |         ❌         |  ✅   |
 | Statecharts                                      |    ❌     |       ❌       |         ❌         |  ✅   |
 | Time travel and replay                           |    ✅     |       ❌       |         ❌         |  ✅   |
-| W3C-tested accessible components                 |    🟡⁵    |       ❌       |         ❌         |  ✅   |
-| Components on every host                         |    🟡⁶    |       ❌       |         ❌         |  ✅   |
+| W3C-tested accessible components                 |    🟡⁷    |       ❌       |         ❌         |  ✅   |
+| Components on every host                         |    🟡⁸    |       ❌       |         ❌         |  ✅   |
 | One design system: web, canvas, terminal, native |    ❌     |       ❌       |         ❌         |  ✅   |
 | Renderer adapters                                |    ✅     |       ❌       |         ✅         |  ✅   |
 | App tests at unit speed                          |    ✅     |       ❌       |         ❌         |  ✅   |
 | Property tests from types                        |    ✅     |       ❌       |         ❌         |  ✅   |
-| Live queries                                     |    🟡⁷    |       ❌       |         ❌         |  ✅   |
-| Cross-tab sync                                   |    🟡⁴    |      🟡⁸       |        🟡⁴         |  ✅   |
-| Offline-first writes                             |    🟡⁴    |      🟡⁸       |        🟡⁴         |  ✅   |
-| Typed ports                                      |    🟡⁴    |       ❌       |         ❌         |  ✅   |
-| Error codes with the fix                         |    🟡⁹    |       ❌       |         ✅         |  ✅   |
-| Derived values in the log                        |    ❌     |       ❌       |         ❌         |  ✅   |
+| Live queries                                     |    🟡⁹    |       ❌       |        ✅¹⁰        |  ✅   |
+| Typed connection status                          |   🟡¹¹    |      🟡⁶       |        ✅¹⁰        |  ✅   |
+| Cross-tab sync                                   |    🟡⁶    |      🟡¹²      |        🟡⁶         |  ✅   |
+| Offline-first writes                             |    🟡⁶    |      🟡¹²      |        🟡⁶         |  ✅   |
+| Typed ports                                      |    🟡⁶    |       ❌       |         ❌         |  ✅   |
+| Error codes with the fix                         |   🟡¹³    |       ❌       |         ✅         |  ✅   |
 | Event log for AI agents (MCP)                    |    ✅     |       ❌       |         ❌         |  ✅   |
-| WebMCP tools                                     |    🟡⁴    |       ❌       |         ❌         |  ✅   |
+| WebMCP tools                                     |   ✅¹⁴    |       ❌       |         ❌         |  ✅   |
 | In-page devtools                                 |    ✅     |       ✅       |         ✅         |  ❌   |
-| Hot module replacement                           |    ❌     |       ✅       |         ✅         |  ❌   |
+| Hot module replacement                           |   ✅¹⁵    |       ✅       |         ✅         |  ❌   |
 
-1. Layers per component, checked at compile time.
-2. Fibers are interrupted in the browser; whether the server handler stops too is not checked.
-3. Loaders get an `AbortSignal`; server functions and other async work don't.
-4. Not found in its docs or source; not ruled out.
-5. Has a headless kit; not seen tested against the W3C ARIA patterns.
-6. Several hosts (browser, server, test); its kit not seen on a terminal or React Native.
-7. Queries reload on Effect `Reactivity` keys; no channel from the server to the browser found.
-8. Not in TanStack Start itself; TanStack Query's add-ons cover part of it.
-9. Names some router diagnostics; not a code and a fix for every error.
+1. Async reads under a `<Loading>` boundary render as they arrive; no loader-level defer.
+2. No server functions; its router turns a GET form into a navigation.
+3. Layers per component, checked at compile time.
+4. Fibers are interrupted in the browser; whether the server handler stops too is not checked.
+5. Loaders get an `AbortSignal`; server functions and other async work don't.
+6. Not found in its docs or source; not ruled out.
+7. Has a headless kit; not seen tested against the W3C ARIA patterns.
+8. Hosts for the browser, server, tests, a terminal (OpenTUI) and React Native; its kit's parts are seen only
+   on the DOM (the native host has its own controls).
+9. Queries reload on Effect `Reactivity` keys; a stream query can be one from the server, by hand.
+10. `liveQuery` in `@solidjs/router` 2: a keyed query over a server stream, with a `status()` read
+    (`connecting`, `connected`, `reconnecting`, `closed`).
+11. A stream query can mark itself `reconnecting`; no other status.
+12. Not in TanStack Start itself; TanStack Query's add-ons cover part of it.
+13. Names some router diagnostics; not a code and a fix for every error.
+14. Experimental, in `@effect/ui-devtools`: its devtools tools registered in the page.
+15. `@effect/ui-devtools`' Vite plugin: compatible component edits redraw in place, others reload and restore
+    each root's Model.
+
+## Examples
+
+Each runs with `pnpm -F @sigil/example-<name> dev` (the terminal app with `start`); `pnpm test` runs their tests.
+
+| App                                       | What it shows                                                                               | Ported from                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [notes](examples/notes)                   | the demo: server-rendered, lazy routes, kit Dialog and Tabs, time travel, WebMCP            | —                                                                                        |
+| [todos](examples/todos)                   | a server-rendered todo list saved through server functions; its form works without JS       | —                                                                                        |
+| [dashboard](examples/dashboard)           | live prices over a port (`Port.serve`), a type-ahead search that interrupts the last one    | —                                                                                        |
+| [terminal](examples/terminal)             | the kit's Tabs and the design system on the terminal host                                   | —                                                                                        |
+| [react-kit](examples/react-kit)           | the kit's machines driven by React 19                                                       | —                                                                                        |
+| [effect-ui-kit](examples/effect-ui-kit)   | an effect/ui app with a sigil island                                                        | —                                                                                        |
+| [todomvc](examples/todomvc)               | the TodoMVC spec, server-rendered, six server functions with no-JS forms                    | SolidStart `apps/fixtures/todomvc`                                                       |
+| [solid-notes](examples/solid-notes)       | a notes editor with a live Markdown preview, writes that end in a navigation                | SolidStart `apps/fixtures/notes`                                                         |
+| [hackernews](examples/hackernews)         | five feeds, nested threads and users, server-rendered, data loaded on hover                 | Solid 2 `examples/hackernews` and SolidStart `apps/fixtures/hackernews`                  |
+| [board](examples/board)                   | a shared kanban board: optimistic writes, other people's moves live, keyboard moves         | Solid 2 `examples/board`                                                                 |
+| [chat](examples/chat)                     | threads and a streamed reply over a port, Stop and Retry                                    | Solid 2 `examples/chat` and `examples/chat-client`                                       |
+| [kitchen-sink](examples/kitchen-sink)     | layouts, guards, search in the URL, deferred data, navigation blocking                      | TanStack Router `examples/solid/kitchen-sink` (and its blocking, deferred-data examples) |
+| [from-effect-ui](examples/from-effect-ui) | counter, counters, uploads, snake, file preview and auth, with their Story/Scene/Play tests | effect/ui `examples/ui`                                                                  |
 
 ## Read
 
@@ -150,7 +182,7 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 | `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`; their WAI-ARIA tables in `docs/kit/`                                                                                       |
 | `packages/style/src`         | `@sigil/style`: the design system, its web, terminal and native backends                                                                                          |
 | `packages/design/src`        | the examples' design system, built on `@sigil/style`                                                                                                              |
-| `examples/notes`             | the demo app                                                                                                                                                      |
+| `examples/`                  | the example apps (see Examples)                                                                                                                                   |
 
 ## Run
 

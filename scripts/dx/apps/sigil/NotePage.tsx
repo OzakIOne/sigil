@@ -6,6 +6,7 @@ import { useMachine, valueMachine } from "sigil/machine"
 import type { noteRoute } from "./routes.tsx"
 
 const clicks = valueMachine({
+  name: "clicks",
   schema: Schema.Number,
   initial: 0,
   events: { Click: {} },

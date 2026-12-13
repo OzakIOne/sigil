@@ -6,7 +6,7 @@ anyone change something, check it and iterate. The visual version with charts is
 from [results.json](../scripts/dx/results.json), written by the scripts in [scripts/dx/](../scripts/dx).
 
 Stacks: sigil (this repo), `effect/ui` from effect 4.2.0, TanStack Router 1.171 + React 19, Solid 2.0 +
-@solidjs/router 2.0. Measured 2026-12-13 on an AMD Ryzen 5 3600, Node 26.13, headless Chrome, on a machine
+@solidjs/router 2.0. Measured 2026-12-14 on an AMD Ryzen 5 3600, Node 26.13, headless Chrome, on a machine
 shared with other work (timings ±15%). sigil's HMR row comes from a 2026-12-13 run of
 [hmr.ts](../scripts/dx/hmr.ts) (202 ms, full reload), the other stacks' HMR rows from a 2026-12-10 run.
 
@@ -33,12 +33,12 @@ Rows marked _(not measured)_ were read from docs, package contents and code.
 | Scaffold _(not measured)_             | none: copy `examples/notes`                                     | none documented: copy fixtures                | upstream CLI (`create-tsrouter-app`)               | upstream CLI (`npm create solid`)               |
 | HMR, edit the page component          | full reload, counter lost                                       | full reload, counter lost                     | full reload, counter lost¹                         | hot swap, no reload, counter lost               |
 | Edit to visible update                | 180 ms                                                          | 215 ms                                        | 154 ms                                             | 73 ms                                           |
-| Type-check the app                    | 384 ms                                                          | 352 ms                                        | 220 ms                                             | 192 ms                                          |
-| Framework names imported              | 15                                                              | 14                                            | 10                                                 | 7                                               |
-| Agent docs shipped                    | 1 file, ~6.4k tokens                                            | 107 files, ~81k tokens                        | 16 files, ~42k tokens                              | 8 files, ~55k tokens                            |
+| Type-check the app                    | 505 ms                                                          | 397 ms                                        | 229 ms                                             | 210 ms                                          |
+| Framework names imported              | 14                                                              | 14                                            | 10                                                 | 7                                               |
+| Agent docs shipped                    | 1 file, ~16.6k tokens                                           | 107 files, ~81k tokens                        | 16 files, ~42k tokens                              | 8 files, ~55k tokens                            |
 | Devtools _(not measured)_             | event log with trace ids, MCP server (`sigil/devtools`)         | `@effect/ui-devtools` + MCP                   | React DevTools, router devtools                    | devtools hook, coded diagnostics with doc links |
 | Test without a DOM _(not measured)_   | `simulate` for machines, tree host, memory history, `TestClock` | `Story` drives `update`; `TestClock` in Plays | `router.load()` without a DOM; components need one | `createRoot` for signals; components need a DOM |
-| Runtime exports to know               | 68                                                              | 641                                           | 149                                                | 288                                             |
+| Runtime exports to know               | 81                                                              | 641                                           | 149                                                | 288                                             |
 | Mistakes caught before runtime (of 6) | 5                                                               | 3 (+2 impossible by design)                   | 2 (+1 impossible)                                  | 2                                               |
 | Mistakes that fail silently (of 6)    | 1                                                               | 1                                             | 2                                                  | 2                                               |
 | Messages that name the fix            | 3 of 5                                                          | 2 of 3                                        | 2 of 3                                             | 4 of 4, and links docs                          |
@@ -56,8 +56,8 @@ Reading the table:
 
 - **sigil is worse on the edit loop.** It has no scaffold and no HMR: every component edit reloads the page and
   loses state, like effect/ui. Solid is the only stack that swaps a component without a reload.
-- **sigil's tsc time is the highest** (384 ms), just above effect/ui; both pull Effect's types. React and Solid
-  check in about half to 60% of the time. Effect's language-service plugin was off for every stack, so this is
+- **sigil's tsc time is the highest** (505 ms), above effect/ui's 397 ms; both pull Effect's types. React and
+  Solid check in under half the time. Effect's language-service plugin was off for every stack, so this is
   the type cost alone.
 - **Testing** is where Effect-based stacks lead: loaders and machine state work are Effects, so `TestClock`
   moves time, and machines are tested with `simulate` without rendering. Since app state lives only in machines,
@@ -80,14 +80,14 @@ Each mistake is written once per stack; tsc runs on [probes/<stack>/](../scripts
 ones run under vitest + happy-dom ([probes/runtime/](../scripts/dx/probes/runtime), `vitest --config
 scripts/dx/vitest.config.ts`). "Names the fix" means the message says what to write instead.
 
-| Mistake                           | sigil                            | effect/ui                                  | TanStack + React                    | Solid 2                        |
-| --------------------------------- | -------------------------------- | ------------------------------------------ | ----------------------------------- | ------------------------------ |
-| Typo in a link's target route     | tsc, 62 chars, "Did you mean"    | tsc, 225 chars, "Did you mean"             | tsc, 116 chars, "Did you mean"      | tsc, 302 chars, "Did you mean" |
-| Typo in a loader data field       | tsc, 103 chars                   | tsc, 121 chars                             | tsc, 103 chars                      | tsc, 103 chars                 |
-| `div` inside `ul`                 | tsc, 338 chars, names `li`       | not caught                                 | silent                              | silent                         |
-| Service / context not provided    | tsc, 620 chars, does not name it | tsc, 531 chars, does not name it           | silent: renders nothing             | runtime error, names the fix   |
-| Route data read outside its route | tsc, 979 chars, does not name it | impossible: a page gets its route as props | error component: "Invariant failed" | silent: `undefined`            |
-| Reactive value read once          | **silent**                       | impossible: `view` reruns                  | impossible: the component rerenders | dev warning with a doc link    |
+| Mistake                           | sigil                             | effect/ui                                  | TanStack + React                    | Solid 2                        |
+| --------------------------------- | --------------------------------- | ------------------------------------------ | ----------------------------------- | ------------------------------ |
+| Typo in a link's target route     | tsc, 62 chars, "Did you mean"     | tsc, 225 chars, "Did you mean"             | tsc, 116 chars, "Did you mean"      | tsc, 302 chars, "Did you mean" |
+| Typo in a loader data field       | tsc, 103 chars                    | tsc, 121 chars                             | tsc, 103 chars                      | tsc, 103 chars                 |
+| `div` inside `ul`                 | tsc, 338 chars, names `li`        | not caught                                 | silent                              | silent                         |
+| Service / context not provided    | tsc, 620 chars, does not name it  | tsc, 531 chars, does not name it           | silent: renders nothing             | runtime error, names the fix   |
+| Route data read outside its route | tsc, 1069 chars, does not name it | impossible: a page gets its route as props | error component: "Invariant failed" | silent: `undefined`            |
+| Reactive value read once          | **silent**                        | impossible: `view` reruns                  | impossible: the component rerenders | dev warning with a doc link    |
 
 "Reactive value read once" is writing `h.p(counter.value())` instead of passing the accessor,
 `h.p(counter.value)`: the call reads the state once while the view is built, so the text never
@@ -101,23 +101,23 @@ Where sigil is worse:
 - **Two type errors are long and do not name the fix.** A missing service ends in
   `Type 'Notes' is not assignable to type 'never'` after 620 characters of `Effect` signatures, longer than
   effect/ui's 531. The errors table documents it as `SIGIL_MISSING_SERVICE`, but tsc does not print that code.
-  Giving a page the wrong route's match prints both `MatchHandle` types in full (979 characters) before the line
-  that matters: the `data` types differ.
+  Giving a page the wrong route's match prints both `MatchHandle` types in full (1069 characters) before the
+  line that matters: the `params` types differ.
 
 Where sigil is better:
 
 - The content model catches `div` in `ul` at compile time; no other stack does.
 - A missing service and route data read outside its route are compile errors: a page only receives its own
   route's match, and `render` and `Router.layer` require every service the views, pages and loaders yield.
-- [forbidden/](../forbidden) holds 28 mistakes that must not compile, each with its expected error;
+- [forbidden/](../forbidden) holds 69 mistakes that must not compile, each with its expected error;
   `node scripts/proofs.ts` (part of `pnpm check`) fails when one compiles. They include an app creating its own
   writable state, writing to a projection, a link with a wrong param, a typed component failure no `recover`
   handles, and a handler that is an Effect.
 - A component body's typed errors are in its view's type (`View<T, E, R>`); `render` and pages only take views
   whose `E` is `never`, so each failure is handled with `recover` or an error boundary.
 - `hydrate` adopts the server's HTML; a mismatch warns and redraws only the nodes that differ.
-- The API is the smallest to learn (68 runtime exports vs 149–641), and its agent docs are one file of about 6.4k
-  tokens, against 42k–81k for the others.
+- The API is the smallest to learn (81 runtime exports vs 149–641), and its agent docs are one file of about
+  16.6k tokens, against 42k–81k for the others.
 
 ## Next steps
 

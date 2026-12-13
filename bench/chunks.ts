@@ -1,14 +1,15 @@
 /**
  * Does splitting the notes app by route help? Builds it twice, as written
  * (`Route.lazy` per page) and eager (every page imported up front), serves
- * each with `vite preview`, and loads URLs in headless Chrome: JS bytes
- * fetched, time to first render, and whether hovering a link fetches the
- * next page's chunk before the click.
+ * each with `vite preview` (the app's server entry renders every page), and
+ * loads URLs in headless Chrome: JS bytes fetched, time until the page's
+ * content is shown, and whether hovering a link fetches the next page's chunk
+ * before the click.
  * Usage: node bench/chunks.ts [--runs=7] [--out=dir for the two builds]
  */
 import { gzipSync } from "node:zlib"
 import { chromium } from "playwright-core"
-import { build, type Plugin, preview } from "vite"
+import { createBuilder, type Plugin, preview } from "vite"
 
 const runs = Number(
   process.argv.find((a) => a.startsWith("--runs="))?.slice(7) ?? 7,
@@ -36,8 +37,10 @@ const eager = (): Plugin => ({
 })
 
 const variants = { split: [] as Array<Plugin>, eager: [eager()] }
+// Inside the app's node_modules: the server build imports its packages.
 const scratch =
-  process.argv.find((a) => a.startsWith("--out="))?.slice(6) ?? "/tmp"
+  process.argv.find((a) => a.startsWith("--out="))?.slice(6) ??
+  `${root}node_modules/.bench`
 
 interface Load {
   readonly js: number
@@ -56,13 +59,16 @@ const browser = await chromium.launch({
 const rows: Array<string> = []
 for (const [name, plugins] of Object.entries(variants)) {
   const outDir = `${scratch}/sigil-chunks-${name}`
-  await build({
+  // The notes app is server-rendered (`sigil({ server })`): build the client
+  // and the server environments, as `vite build` does.
+  const builder = await createBuilder({
     root,
     configFile,
     logLevel: "silent",
     plugins,
     build: { outDir, emptyOutDir: true },
   })
+  await builder.buildApp()
   const server = await preview({
     root,
     configFile,

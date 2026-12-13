@@ -37,7 +37,7 @@
       "errors": []
     }
   },
-  "measuredAt": "2026-12-13",
+  "measuredAt": "2026-12-14",
   "environment": {
     "node": "v26.13.1",
     "platform": "linux x64",
@@ -52,8 +52,8 @@
   "agentDocs": {
     "sigil": {
       "files": 1,
-      "bytes": 25643,
-      "tokens": 6411,
+      "bytes": 66300,
+      "tokens": 16575,
       "agentFile": true,
       "list": [
         "sigil/AGENTS.md"
@@ -219,28 +219,28 @@
     "sigil": {
       "perPackage": {
         "sigil/signal": {
-          "names": 10,
-          "members": 10
+          "names": 9,
+          "members": 9
         },
         "sigil/dom": {
-          "names": 19,
-          "members": 19
+          "names": 27,
+          "members": 27
         },
         "sigil/router": {
           "names": 7,
-          "members": 18
+          "members": 17
         },
         "sigil/machine": {
-          "names": 6,
-          "members": 6
+          "names": 11,
+          "members": 12
         },
         "@sigil/kit": {
           "names": 2,
-          "members": 15
+          "members": 16
         }
       },
-      "names": 44,
-      "members": 68
+      "names": 56,
+      "members": 81
     },
     "effect-ui": {
       "perPackage": {
@@ -300,12 +300,11 @@
   "app": {
     "sigil": {
       "files": 4,
-      "lines": 80,
-      "tokens": 646,
-      "imported": 15,
+      "lines": 74,
+      "tokens": 608,
+      "imported": 14,
       "names": [
         "@sigil/kit:Dialog",
-        "effect-machine:Event",
         "effect/reactivity:Reactivity",
         "effect:Effect",
         "effect:Layer",
@@ -379,51 +378,51 @@
   },
   "typecheck": {
     "sigil": {
-      "ms": 417,
+      "ms": 505,
       "runs": [
-        404,
-        408,
-        410,
-        417,
+        412,
         423,
-        438,
-        452
+        488,
+        505,
+        564,
+        565,
+        650
       ]
     },
     "effect-ui": {
-      "ms": 374,
+      "ms": 397,
       "runs": [
-        353,
-        369,
-        373,
-        374,
-        384,
-        395,
-        403
+        360,
+        379,
+        387,
+        397,
+        415,
+        445,
+        503
       ]
     },
     "react": {
-      "ms": 221,
+      "ms": 229,
       "runs": [
-        215,
-        216,
-        218,
-        221,
-        223,
-        224,
-        237
+        226,
+        226,
+        228,
+        229,
+        229,
+        232,
+        239
       ]
     },
     "solid": {
-      "ms": 193,
+      "ms": 210,
       "runs": [
-        188,
-        188,
-        193,
-        193,
-        194,
-        196,
-        205
+        187,
+        192,
+        195,
+        210,
+        213,
+        226,
+        232
       ]
     }
   },
@@ -473,8 +472,8 @@
         "mistake": "outside-route",
         "label": "Route data read outside its route",
         "detection": "type error",
-        "message": "TS2345: Argument of type '(note: Route.MatchHandle<typeof noteRoute>) => Effect.Effect<ServiceFreeChild, never, Scope>' is not assignable to parameter of type 'Lazy<PageComponent<Route<{}, {}, {}, undefined, never, never>>> | PageComponent<Route<{}, {}, {}, undefined, never, never>>'.\n  Type '(note: Route.MatchHandle<typeof noteRoute>) => Effect.Effect<ServiceFreeChild, never, Scope>' is not assignable to type 'PageComponent<Route<{}, {}, {}, undefined, never, never>>'.\n    Types of parameters 'note' and 'match' are incompatible.\n      Type 'MatchHandle<Route<{}, {}, {}, undefined, never, never>>' is not assignable to type 'MatchHandle<Route<{ readonly id: number; }, {}, {}, { id: number; title: string; }, never, never>>'.\n        Types of property 'data' are incompatible.\n          Type 'Accessor<undefined>' is not assignable to type 'Accessor<{ id: number; title: string; }>'.\n            Type 'undefined' is not assignable to type '{ id: number; title: string; }'.",
-        "length": 979,
+        "message": "TS2345: Argument of type '(note: Route.MatchHandle<typeof noteRoute>) => Effect.Effect<ServiceFreeChild, never, Scope>' is not assignable to parameter of type 'Lazy<PageComponent<Route<{}, {}, {}, undefined, never, never, {}>>> | PageComponent<Route<{}, {}, {}, undefined, never, never, {}>>'.\n  Type '(note: Route.MatchHandle<typeof noteRoute>) => Effect.Effect<ServiceFreeChild, never, Scope>' is not assignable to type 'PageComponent<Route<{}, {}, {}, undefined, never, never, {}>>'.\n    Types of parameters 'note' and 'match' are incompatible.\n      Type 'MatchHandle<Route<{}, {}, {}, undefined, never, never, {}>>' is not assignable to type 'MatchHandle<Route<{ readonly id: number; }, {}, {}, { id: number; title: string; }, never, never, { readonly id: number; }>>' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n        The types of '[\"~route\"][\"~types\"].params' are incompatible between these types.\n          Property 'id' is missing in type '{}' but required in type '{ readonly id: number; }'.",
+        "length": 1069,
         "namesFix": false,
         "linksDocs": false,
         "note": ""

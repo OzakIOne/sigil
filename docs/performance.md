@@ -1,6 +1,6 @@
 # Performance and bundle size
 
-Measured 2026-12-13 on one machine (AMD Ryzen 5 3600, headless Chrome 158, Node 26.13). Gaps under 10% are
+Measured 2026-12-14 on one machine (AMD Ryzen 5 3600, headless Chrome 158, Node 26.13). Gaps under 10% are
 noise. Reproduce:
 
 ```sh
@@ -21,27 +21,29 @@ median of 9, with a GC before each sample.
 
 | operation             | vanilla |  sigil | Solid 2 | effect/ui | React 19 |
 | --------------------- | ------: | -----: | ------: | --------: | -------: |
-| create 1k rows        |    37.9 |   44.4 |    38.7 |      45.5 |     46.1 |
-| replace 1k rows       |    41.8 |   47.7 |    42.5 |      49.6 |     52.9 |
-| update every 10th     |    10.1 |   10.9 |     9.9 |      12.6 |     11.3 |
-| select row            |     0.1 |    0.4 |     0.2 |       0.9 |      0.8 |
-| swap rows             |     3.5 |    5.0 |     3.8 |       4.7 |     39.4 |
-| remove row            |     3.5 |    4.9 |     3.6 |       4.5 |      4.3 |
-| create 10k rows       |   397.7 |  467.0 |   399.8 |     446.8 |    565.1 |
-| append 1k to 1k       |    47.2 |   54.5 |    48.5 |      57.5 |     51.6 |
-| clear 1k rows         |     3.5 |    4.5 |     3.9 |       4.0 |      6.8 |
-| heap after 1k rows    |  1.7 MB | 7.0 MB |  3.6 MB |    4.4 MB |   4.7 MB |
+| create 1k rows        |    39.4 |   49.5 |    41.6 |      46.7 |     45.4 |
+| replace 1k rows       |    43.0 |   51.1 |    46.8 |      52.7 |     53.0 |
+| update every 10th     |    10.0 |   10.9 |    10.8 |      13.3 |     11.6 |
+| select row            |     0.1 |    0.1 |     0.3 |       0.9 |      0.8 |
+| swap rows             |     3.7 |    5.1 |     3.9 |       4.8 |     41.4 |
+| remove row            |     3.6 |    4.8 |     3.8 |       4.6 |      4.5 |
+| create 10k rows       |   397.9 |  492.7 |   415.4 |     440.0 |    572.7 |
+| append 1k to 1k       |    46.4 |   57.8 |    50.4 |      54.4 |     53.1 |
+| clear 1k rows         |     3.3 |    4.2 |     4.0 |       3.6 |      7.2 |
+| heap after 1k rows    |  1.7 MB | 3.7 MB |  3.6 MB |    4.3 MB |   4.7 MB |
 | DOM nodes for 1k rows |  10 000 | 10 004 |  10 000 |    10 000 |   10 000 |
 | node moves for a swap |       4 |      4 |       4 |         4 |    1 994 |
 
-Solid is within 5% of hand-written DOM code everywhere but select. sigil is 8–43% slower than vanilla (17% on
-create 1k; select takes 0.4 ms against 0.1) and slower than Solid on every row; it beats effect/ui and React on
-create 1k, select and update. sigil uses the most memory:
-7.0 MB for 1k rows, against Solid's 3.6 MB. `pnpm bench:memory` (10,000 rows) measures 37.7 MB against Solid's
-15.5 MB, 2.43×; the gate fails above 2.55×.
+Solid is within 10% of hand-written DOM code everywhere but select and clear. sigil is 9–38% slower than
+vanilla on every operation but select, where it ties (0.1 ms, the fastest of the four frameworks), and slower
+than Solid on every row but select. It beats effect/ui on update and select, and React on replace, update,
+select, swap, 10k and clear. Its create and append are the slowest of the four (49.5 ms against Solid's 41.6
+on create 1k; a first run the same night, with the machine busier, measured 54.6). A run of 9 moves by up to
+10% between runs on this machine.
 
-The cost is the projection: each row is a `Proxy` with a signal per property read, on top of the row's owner and
-bindings.
+Memory is no longer sigil's weak point: 3.7 MB for 1k rows, level with Solid's 3.6 MB (7.0 MB on 2026-12-13,
+before the signal engine and projections were rewritten for memory). `pnpm bench:memory` (10,000 rows)
+measures 13.2 MB against Solid's 15.5 MB, 0.86× (2.43× on 2026-12-13); the gate fails above 2.55×.
 
 ## Machine density
 
@@ -55,18 +57,19 @@ work (sigil's is the kit's `Dialog.machine`, which also runs focus, dismissal an
 hold one document listener while open). Each machine is sent its event once (the dialog
 twice, so it ends closed). Zag's `send` is batched to a microtask, so it has memory numbers only.
 
-| Scenario | sigil memory |  Dunky | XState |    Zag | sigil events/s | Dunky | XState |
-| -------- | -----------: | -----: | -----: | -----: | -------------: | ----: | -----: |
-| thin     |       1.6 KB | 0.7 KB | 1.8 KB | 4.7 KB |          2.1 M | 8.1 M |  541 K |
-| fat      |       1.8 KB | 0.9 KB | 3.3 KB |  68 KB |          1.8 M | 7.6 M |   84 K |
-| toggle   |       1.6 KB | 0.7 KB | 1.8 KB | 3.7 KB |          2.0 M | 7.5 M |  389 K |
-| dialog   |       2.1 KB | 0.7 KB | 1.9 KB | 5.7 KB |          623 K | 2.1 M |  177 K |
+| Scenario | sigil memory |   Dunky |  XState |     Zag | sigil events/s |  Dunky | XState |
+| -------- | -----------: | ------: | ------: | ------: | -------------: | -----: | -----: |
+| thin     |      1.45 KB | 0.69 KB | 1.83 KB | 4.74 KB |         2.66 M | 8.51 M |  593 K |
+| fat      |      1.69 KB | 0.93 KB | 3.34 KB | 68.5 KB |         2.11 M | 7.42 M |   85 K |
+| toggle   |      1.42 KB | 0.68 KB | 1.83 KB | 3.71 KB |         2.73 M | 7.74 M |  596 K |
+| dialog   |      1.96 KB | 0.69 KB | 1.87 KB | 5.71 KB |          635 K | 2.05 M |  172 K |
 
-For plain machines sigil holds a machine in less memory than XState and sends 3.5–22× more events per
+For plain machines sigil holds a machine in less memory than XState and sends 4.5–25× more events per
 second; Dunky, which mutates one context object in place and has no Schema state, event log, replay or Effect
-work, uses 2–2.5× less memory and sends 3.5–4× more. The dialog is the kit's machine, which starts its focus, dismissal and focus-trap work through `HostEffects` (none here: the bench runs it without a host) on every open: it costs about as much memory as XState's dialog and sends 3.5× more events (it was 8.8 KB and 232 K/s while the kit kept an `onOpenChange` stream for the actor's life). Of what a plain send costs,
-about a third is the signal graph updating the observer and a fifth the transition. The gate fails when a ratio
-to Dunky exceeds the highest of three runs +20% (`allowed` in the script).
+work, uses 1.8–2.1× less memory and sends 2.8–3.5× more. The dialog is the kit's machine, which starts its
+focus, dismissal and focus-trap work through `HostEffects` (none here: the bench runs it without a host) on
+every open: it costs about as much memory as XState's dialog and sends 3.7× more events. The gate fails when a
+ratio to Dunky exceeds the one measured when it was set +20% (`allowed` in the script); every scenario passed.
 
 ## Why it is fast
 
@@ -82,26 +85,33 @@ to Dunky exceeds the highest of three runs +20% (`allowed` in the script).
 
 ## Bundle size (gzip, all chunks)
 
-| App                                                            | What it uses                            |     Size |
-| -------------------------------------------------------------- | --------------------------------------- | -------: |
-| counter ([counter.sigil.ts](../bench/vs/counter.sigil.ts))     | a machine, `select`, `h`, `render`      |  41.4 kB |
-| two-route app ([router.sigil.ts](../bench/vs/router.sigil.ts)) | + router, a loader, a lazy page         |  56.0 kB |
-| dashboard                                                      | + a task per search, SSE, Schedule      |  74.8 kB |
-| todos                                                          | + router, KeyValueStore, yumcss classes |  77.8 kB |
-| notes                                                          | + JSX, lazy routes, kit Dialog and Tabs |  85.1 kB |
-| effect-ui-kit                                                  | + effect/ui                             | 107.2 kB |
-| react-kit                                                      | + React 19                              | 123.4 kB |
+| App                                                            | What it uses                                                    |     Size |
+| -------------------------------------------------------------- | --------------------------------------------------------------- | -------: |
+| counter ([counter.sigil.ts](../bench/vs/counter.sigil.ts))     | a machine, `select`, `h`, `render`                              |  44.3 kB |
+| two-route app ([router.sigil.ts](../bench/vs/router.sigil.ts)) | + router, a loader, a lazy page                                 |  61.6 kB |
+| dashboard                                                      | + a task per search, a port over SSE, Schedule                  |  71.8 kB |
+| board                                                          | + a port, optimistic writes, kit                                |  75.1 kB |
+| kitchen-sink                                                   | + router, lazy pages, deferred data, blocking                   |  77.0 kB |
+| chat                                                           | + a port, streamed replies, Markdown                            |  87.4 kB |
+| solid-notes                                                    | + router, Markdown preview, localStorage                        |  91.8 kB |
+| from-effect-ui                                                 | + six apps in one, uploads, snake                               |  92.8 kB |
+| todomvc                                                        | + server functions (Effect RPC), hydration                      |  93.0 kB |
+| effect-ui-kit                                                  | + effect/ui                                                     |  97.5 kB |
+| hackernews                                                     | + server functions, hydration, lazy pages                       | 100.2 kB |
+| todos                                                          | + server functions, hydration, KeyValueStore, yumcss classes    | 101.7 kB |
+| react-kit                                                      | + React 19                                                      | 110.7 kB |
+| notes                                                          | + JSX, lazy routes, kit Dialog and Tabs, server functions, chat | 122.3 kB |
 
-The first two are `pnpm size --app` (bench/size/measure.ts); the examples are every JS chunk of `pnpm build`.
-The examples' sizes were measured before sigil defined its own machines (each carried effect-machine's actor
-runtime too, about 24 kB gzip on the counter); re-measure them.
+The first two are `pnpm size --app` (bench/size/measure.ts); the examples are every JS file of the client
+build after `pnpm build` (`dist/client` for the server-rendered ones), each gzipped by Node's `zlib`.
 
 That floor is the Effect runtime and Schema (states and events are Schemas); sigil's machine definition and
-actor are a few kB on top. Until 2026-12-13 every app also carried effect-machine's own actor runtime, because
-its `Machine.make` imports it: the counter went from 66.0 kB to 41.4 kB, the todo list from 66.4 kB to 41.9 kB,
-and the two-route app (no machine) from 57.8 kB to 56.0 kB when sigil took over the definition. Solid's
-counter is 11.4 kB. [bundle.test.ts](../packages/sigil/test/bundle.test.ts) fails if the counter passes
-43,679 B (its measured size, 42,407 B, +3%).
+actor are a few kB on top. A server-rendered app also carries the Effect RPC client of its server functions
+and hydration: todos went from 77.8 kB (2026-12-13, client-only, with effect-machine's runtime) to 101.7 kB,
+notes from 85.1 kB to 122.3 kB. Before sigil defined and ran its own machines (2026-12-13), every app also
+carried effect-machine's actor runtime: the counter was 66.0 kB. Solid's counter is 11.4 kB.
+[bundle.test.ts](../packages/sigil/test/bundle.test.ts) fails if the counter passes 45,689 B (its measured
+size, 44,358 B, +3%).
 
 ## HttpRouter size
 
@@ -109,10 +119,10 @@ Each entry built alone as an app by Vite 8 with `@sigil/vite` ([bench/size](../b
 
 | Entry             | What it does                                                                |      min |    gzip |
 | ----------------- | --------------------------------------------------------------------------- | -------: | ------: |
-| `effect-core.ts`  | `Effect.runFork` of one `Effect.sync`                                       |  18.6 kB |  6.7 kB |
+| `effect-core.ts`  | `Effect.runFork` of one `Effect.sync`                                       |  18.8 kB |  6.8 kB |
 | `findmyway.ts`    | FindMyWay: two routes, one match                                            |  11.4 kB |  4.2 kB |
-| `httprouter.ts`   | HttpRouter: two routes, `fromWeb(new Request(location.href))`, one dispatch |  96.0 kB | 32.8 kB |
-| `sigil-router.ts` | a whole sigil app: router, machines, DOM host, one route                    | 150.1 kB | 50.3 kB |
+| `httprouter.ts`   | HttpRouter: two routes, `fromWeb(new Request(location.href))`, one dispatch | 128.8 kB | 43.5 kB |
+| `sigil-router.ts` | a whole sigil app: router, machines, DOM host, one route                    | 179.5 kB | 60.5 kB |
 
 HttpRouter's cost is mostly what any Effect app pays anyway: the Effect runtime and the Schema parser. What it
 adds for a client (Multipart, `ByteSize`, request parsing) is server code a browser never runs. sigil uses
@@ -133,29 +143,32 @@ router fetches a page's chunk together with its data on intent (hover or focus, 
 
 ## Route chunks: measured
 
-The notes app splits each page into its own chunk with `Route.lazy`. [bench/chunks.ts](../bench/chunks.ts)
-builds it twice, as written and with every page imported eagerly, and loads both in headless Chrome (median of
-7, JS bodies gzipped by the script):
+The notes app splits each page into its own chunk with `Route.lazy`, and its server entry renders every page
+(`sigil({ server })`). [bench/chunks.ts](../bench/chunks.ts) builds it twice, as written and with every page
+imported eagerly, serves both with `vite preview` and loads them in headless Chrome (median of 7, JS bodies
+gzipped by the script, kB of 1024 bytes). "Shown" is when the page's content is in the DOM: the server's HTML
+holds it, so it comes before the scripts run.
 
-| Build | Load                       |                  JS files | JS gzip |       First render |
-| ----- | -------------------------- | ------------------------: | ------: | -----------------: |
-| split | `/`                        |                         2 | 76.3 kB |              87 ms |
-| eager | `/`                        |                         1 | 78.1 kB |              90 ms |
-| split | `/settings` (direct)       |                         4 | 81.3 kB |              98 ms |
-| eager | `/settings` (direct)       |                         1 | 78.1 kB |             101 ms |
-| split | hover, then click Settings | 2 chunks fetched on hover |         | click→render 54 ms |
-| eager | hover, then click Settings |          nothing to fetch |         | click→render 54 ms |
+| Build | Load                       |         JS files |  JS gzip |              Shown |
+| ----- | -------------------------- | ---------------: | -------: | -----------------: |
+| split | `/`                        |                3 | 114.8 kB |              97 ms |
+| eager | `/`                        |                1 | 107.6 kB |             106 ms |
+| split | `/settings` (direct)       |                4 | 116.9 kB |             100 ms |
+| eager | `/settings` (direct)       |                1 | 107.6 kB |             105 ms |
+| split | hover, then click Settings | 1 chunk on hover |          | click→render 55 ms |
+| eager | hover, then click Settings | nothing to fetch |          | click→render 52 ms |
 
-Splitting saves little: the shared floor (Effect, Schema) is most of every page (measured with effect-machine
-in the floor too). The home
-page downloads 2% less JS; opening the settings page directly costs 3.2 kB more over three more requests.
-Hovering a link fetches the page's chunks before the click, and the click renders as fast as in the eager build.
+Splitting does not pay here: every page of the split build downloads 7–9 kB more JS over two or three more
+requests (the shared code splits into more chunks), and the server's HTML shows the page before either build's
+scripts run. Hovering a link fetches the page's chunk before the click, and the click renders as fast as in
+the eager build. (On 2026-12-13, client-rendered, the split home page loaded 2% less JS than the eager one.)
 
 ## Next obvious steps (not done)
 
-1. **Heap is 4× vanilla** (7.0 vs 1.7 MB for 1k rows). Projections cost a `Proxy` and a signal per property
-   read; compile known row shapes to plain getters, and give rows without reactive bindings no owner.
-2. **Bundle floor.** A machine counter is 41.4 kB. Measure what Schema adds on top of the Effect runtime, and
+1. **Create is the slowest of the four** (49.5 ms for 1k rows against vanilla's 39.4) and heap is 2.2×
+   vanilla (3.7 vs 1.7 MB). Projections cost a `Proxy` and a signal per property read; compile known row
+   shapes to plain getters, and give rows without reactive bindings no owner.
+2. **Bundle floor.** A machine counter is 44.3 kB. Measure what Schema adds on top of the Effect runtime, and
    what a machine without Schema states would cost.
 3. **Hot module replacement for components.** Today an edited view reloads the page (state is lost). A
    `@sigil/vite` transform that wraps `component(...)` exports and swaps them in place, as solid-refresh does,

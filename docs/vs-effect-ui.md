@@ -2,7 +2,7 @@
 
 The same apps, written idiomatically in sigil and in effect/ui (`effect/ui` from effect 4.2.0), measured the
 same way. Every number below comes from a script in [bench/](../bench) that you can rerun. Measured
-2026-12-13 on one machine: AMD Ryzen 5 3600 (12 threads), 62 GB
+2026-12-14 on one machine: AMD Ryzen 5 3600 (12 threads), 62 GB
 RAM, headless Chrome 158, Node 26.13. The machine was shared with other work, so treat differences under ~10%
 as noise.
 
@@ -12,38 +12,38 @@ as noise.
 | ------------------------------------------------- | -------------------------------------- | ------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
 | DOM writes for one counter click                  | 1 text node                            | 1 text node                           | tie       | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
 | User code re-run for one click                    | 1 bound accessor                       | 1 to 4 `view`s, plus a 1000-item list | sigil     | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
-| Click, counter in its own component               | 0.16 ms                                | 0.04 ms                               | effect/ui | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
-| Click, counter beside 1000 items in one component | 0.14 ms                                | 0.16 ms (0.05 ms with `h.lazy`)       | tie       | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
-| js-framework-benchmark, 1k rows                   | faster on 5 of 9 operations            | faster on swap, remove, 10k, clear    | mixed     | [run.ts](../bench/run.ts), [effectui.ts](../bench/dom/src/effectui.ts)                                               |
-| Heap after 1k jfb rows                            | 7.0 MB                                 | 4.4 MB                                | effect/ui | [run.ts](../bench/run.ts)                                                                                            |
-| Heap for 10 000 bound text nodes                  | 0.81 MB                                | 2.82 MB                               | sigil     | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
-| Bundle, counter app (min+gzip)                    | 56.6 kB                                | 56.7 kB                               | tie       | [measure.ts](../bench/size/measure.ts) `--app`                                                                       |
-| Cold first render, counter                        | 51 ms                                  | 42 ms                                 | effect/ui | [startup.ts](../bench/vs/startup.ts)                                                                                 |
-| Cold first render, 1000 rows                      | 81 ms                                  | 63 ms                                 | effect/ui | [startup.ts](../bench/vs/startup.ts)                                                                                 |
-| Code for the list + form app                      | 104 lines, 755 tokens                  | 78 lines, 609 tokens                  | effect/ui | [ceremony.ts](../bench/vs/ceremony.ts)                                                                               |
+| Click, counter in its own component               | 0.04 ms                                | 0.05 ms                               | tie       | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
+| Click, counter beside 1000 items in one component | 0.04 ms                                | 0.16 ms (0.05 ms with `h.lazy`)       | sigil     | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
+| js-framework-benchmark, 1k rows                   | faster on update, select               | faster on create 10k, clear           | mixed     | [run.ts](../bench/run.ts), [effectui.ts](../bench/dom/src/effectui.ts)                                               |
+| Heap after 1k jfb rows                            | 3.7 MB                                 | 4.3 MB                                | sigil     | [run.ts](../bench/run.ts)                                                                                            |
+| Heap for 10 000 bound text nodes                  | 0.57 MB                                | 2.82 MB                               | sigil     | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
+| Bundle, counter app (min+gzip)                    | 44.3 kB                                | 59.2 kB                               | sigil     | [measure.ts](../bench/size/measure.ts) `--app`                                                                       |
+| Cold first render, counter                        | 40 ms                                  | 44 ms                                 | tie       | [startup.ts](../bench/vs/startup.ts)                                                                                 |
+| Cold first render, 1000 rows                      | 69 ms                                  | 62 ms                                 | effect/ui | [startup.ts](../bench/vs/startup.ts)                                                                                 |
+| Code for the list + form app                      | 104 lines, 745 tokens                  | 78 lines, 609 tokens                  | effect/ui | [ceremony.ts](../bench/vs/ceremony.ts)                                                                               |
 | Type checks: content model (`div` in `ul`)        | caught                                 | not caught                            | sigil     | [types.ts](../bench/vs/types.ts)                                                                                     |
 | Type checks: missing service at mount             | caught                                 | caught                                | tie       | [types.ts](../bench/vs/types.ts)                                                                                     |
 | Type checks: void children, event payloads        | caught                                 | caught                                | tie       | [types.ts](../bench/vs/types.ts)                                                                                     |
-| Server render of the 1000-item page               | 1.39 ms                                | 0.55 ms                               | effect/ui | [ssr.ts](../bench/vs/ssr.ts)                                                                                         |
-| SSR with hydration                                | `renderPage` + `hydrate`               | state transfer, hydration, prerender  | tie       | reading the APIs                                                                                                     |
+| Server render of the 1000-item page               | 1.09 ms                                | 0.55 ms                               | effect/ui | [ssr.ts](../bench/vs/ssr.ts)                                                                                         |
+| SSR with hydration                                | `renderDocument` + `start`             | state transfer, hydration, prerender  | tie       | reading the APIs                                                                                                     |
+| Server functions, forms without JS                | `ServerFn.make`, `fn.form`             | none (HttpApi endpoints)              | sigil     | [fn-form.test.ts](../packages/sigil/test/fn-form.test.ts)                                                            |
 | Server-sent events into machine state             | `Port.layerEventSource` + `Port.serve` | via `AtomHttpApi` / stream queries    | sigil     | [port-eventsource.test.tsx](../packages/sigil/test/port-eventsource.test.tsx), [sse-check.ts](../bench/sse-check.ts) |
 
 In one sentence: both write only the changed text node to the DOM; sigil gets there by running one function,
-effect/ui by re-running whole `view`s and diffing. Now that sigil's state is machines, the two are much closer:
-both hold state as Schema data changed by named events, ship about the same JavaScript (Effect and Schema), and
-check services at compile time. effect/ui starts faster, renders HTML faster on the server, holds less heap
-per jfb row and needs less code. sigil re-runs less code per change, checks the HTML content model, and its
-router preloads on hover.
+effect/ui by re-running whole `view`s and diffing. Both hold state as Schema data changed by named events, carry
+Effect and Schema, and check services at compile time. effect/ui renders HTML twice as fast on the server,
+starts the 1000-row page faster and needs less code. sigil re-runs less code per change, ships 15 kB less,
+holds less heap, checks the HTML content model, and its router preloads on hover.
 
 ## Rerun
 
 ```sh
 cd bench/dom && nix develop ../.. -c pnpm exec vite build
 nix develop ../.. -c pnpm exec vite preview --port 4173      # in its own terminal; stop with pkill -f "[p]ort 4173"
-nix develop -c node bench/run.ts --impls=vanilla,sigil,effectui,react --runs=9
+nix develop -c node bench/run.ts --impls=vanilla,sigil,solid,effectui,react --runs=9
 nix develop -c node bench/vs/granularity.ts --runs=15
 nix develop -c node bench/vs/startup.ts --runs=9
-nix develop -c node bench/size/measure.ts [--app] ../vs/counter.sigil.ts ../vs/counter.effectui.ts ../vs/todo.sigil.ts ../vs/todo.effectui.ts
+cd bench/size && nix develop ../.. -c node measure.ts [--app] ../vs/counter.sigil.ts ../vs/counter.effectui.ts ../vs/todo.sigil.ts ../vs/todo.effectui.ts
 nix develop -c node bench/vs/ceremony.ts
 nix develop -c node --conditions=production bench/vs/ssr.ts --runs=200
 ```
@@ -90,30 +90,31 @@ view nodes and the diff walks them, and in `rows` the page rebuilds 1000 child n
 
 | shape       | framework | 1 click (ms) | 100 clicks, one flush each (ms) | 100 clicks in one task (ms) |
 | ----------- | --------- | -----------: | ------------------------------: | --------------------------: |
-| nested      | sigil     |        0.160 |                            16.8 |                         8.0 |
-| nested      | effect/ui |        0.040 |                             4.5 |                         0.8 |
-| lifted      | sigil     |        0.150 |                            15.4 |                         8.7 |
-| lifted      | effect/ui |        0.200 |                            20.1 |                        12.1 |
-| lifted-lazy | effect/ui |        0.060 |                             6.9 |                         1.8 |
-| same        | sigil     |        0.140 |                            13.3 |                         8.1 |
-| same        | effect/ui |        0.160 |                            15.2 |                         0.9 |
-| same-lazy   | effect/ui |        0.050 |                             4.5 |                         0.9 |
-| rows        | sigil     |        0.530 |                            51.5 |                        17.2 |
-| rows        | effect/ui |        0.480 |                            48.7 |                         2.4 |
+| nested      | sigil     |        0.040 |                             5.0 |                         1.2 |
+| nested      | effect/ui |        0.050 |                             4.6 |                         0.8 |
+| lifted      | sigil     |        0.040 |                             3.6 |                         0.8 |
+| lifted      | effect/ui |        0.190 |                            17.6 |                        12.5 |
+| lifted-lazy | effect/ui |        0.060 |                             6.2 |                         1.9 |
+| same        | sigil     |        0.040 |                             3.5 |                         0.9 |
+| same        | effect/ui |        0.160 |                            16.1 |                         0.8 |
+| same-lazy   | effect/ui |        0.050 |                             4.1 |                         0.7 |
+| rows        | sigil     |        0.350 |                            35.8 |                         4.4 |
+| rows        | effect/ui |        0.470 |                            47.9 |                         2.3 |
 
 "1 click" is the median of 15 samples of 10 clicks each, each click followed by its flush and a forced layout
 (`performance.now()` is coarsened to 0.1 ms, so single clicks can't be timed). "One flush each" is 100 such
 clicks in a row; "in one task" is 100 clicks, then one flush. The 100-click runs re-ran exactly 100× each
 function listed in the first table.
 
-- sigil pays ~0.15 ms per click in every shape: the event goes through the actor and its transition before
-  `select` writes the text node. With the counter in its own component (`nested`), effect/ui is 4× faster.
+- sigil costs 0.04 ms per click in every counter shape: the event goes through the actor and its transition,
+  which run synchronously, before `select` writes the text node (0.15 ms when measured on 2026-12-13). With
+  the counter in its own component (`nested`), the two are equal.
 - When the counter's component also builds the list (`same`) or the count is lifted above it (`lifted`),
-  effect/ui re-runs the list and lands at sigil's cost or above it. `h.lazy` brings it back to 0.05–0.06 ms.
-- **Batching is effect/ui's strength:** 100 clicks in one task render once in `same` (0.9 ms instead of 15.2).
-  In `lifted` they don't batch (12.1 ms): before a message reaches a child, effect/ui renders its dirty
-  ancestors first (`renderAbove` in `effect/src/ui/internal/kernel.ts`), so every click re-renders the page.
-  sigil runs every event through the actor (8 ms for 100), each ending in a single text write.
+  effect/ui re-runs the list and costs 4–5× more. `h.lazy` brings it back to 0.05–0.06 ms.
+- **Batching:** 100 clicks in one task render once in effect/ui's `same` (0.8 ms instead of 16.1). In `lifted`
+  they don't batch (12.5 ms): before a message reaches a child, effect/ui renders its dirty ancestors first
+  (`renderAbove` in `effect/src/ui/internal/kernel.ts`), so every click re-renders the page. sigil runs every
+  event (0.8–1.2 ms for 100), each ending in a single text write.
 - `rows` includes a full browser layout of 1000 rows per click, which dominates both.
 
 ## 2. js-framework-benchmark
@@ -126,23 +127,23 @@ Median of 9, GC before each sample.
 
 | operation (ms)        | vanilla |  sigil | effect/ui | React 19 |
 | --------------------- | ------: | -----: | --------: | -------: |
-| create 1k rows        |    37.9 |   44.4 |      45.5 |     46.1 |
-| replace 1k rows       |    41.8 |   47.7 |      49.6 |     52.9 |
-| update every 10th     |    10.1 |   10.9 |      12.6 |     11.3 |
-| select row            |     0.1 |    0.4 |       0.9 |      0.8 |
-| swap rows             |     3.5 |    5.0 |       4.7 |     39.4 |
-| remove row            |     3.5 |    4.9 |       4.5 |      4.3 |
-| create 10k rows       |   397.7 |  467.0 |     446.8 |    565.1 |
-| append 1k to 1k       |    47.2 |   54.5 |      57.5 |     51.6 |
-| clear 1k rows         |     3.5 |    4.5 |       4.0 |      6.8 |
-| heap after 1k rows    |  1.7 MB | 7.0 MB |    4.4 MB |   4.7 MB |
+| create 1k rows        |    39.4 |   49.5 |      46.7 |     45.4 |
+| replace 1k rows       |    43.0 |   51.1 |      52.7 |     53.0 |
+| update every 10th     |    10.0 |   10.9 |      13.3 |     11.6 |
+| select row            |     0.1 |    0.1 |       0.9 |      0.8 |
+| swap rows             |     3.7 |    5.1 |       4.8 |     41.4 |
+| remove row            |     3.6 |    4.8 |       4.6 |      4.5 |
+| create 10k rows       |   397.9 |  492.7 |     440.0 |    572.7 |
+| append 1k to 1k       |    46.4 |   57.8 |      54.4 |     53.1 |
+| clear 1k rows         |     3.3 |    4.2 |       3.6 |      7.2 |
+| heap after 1k rows    |  1.7 MB | 3.7 MB |    4.3 MB |   4.7 MB |
 | DOM nodes for 1k rows |  10 000 | 10 004 |    10 000 |   10 000 |
 | node moves for a swap |       4 |      4 |         4 |    1 994 |
 
-sigil's table is one machine; rows are read through its projection. sigil is faster on create, replace,
-update, select and append; effect/ui on swap, remove, create 10k and clear, and it uses less heap (4.4 against
-7.0 MB). Select is 0.4 against 0.9 ms: `selector` touches two rows, effect/ui re-runs the view and compares
-1000 `h.lazy` arguments. Both move only 4 nodes on a swap (both use a longest-increasing-subsequence diff).
+sigil's table is one machine; rows are read through its projection. Beyond the 10% noise, sigil is faster on
+update and select, effect/ui on create 10k and clear; the other five are within 10%. sigil holds less heap (3.7
+against 4.3 MB; it held 7.0 MB before the signal and projection rewrite of 2026-12-13). Select is 0.1 against
+0.9 ms: `selector` touches two rows, effect/ui re-runs the view and compares 1000 `h.lazy` arguments. Both move only 4 nodes on a swap (both use a longest-increasing-subsequence diff).
 
 ## 3. Bundle size
 
@@ -152,16 +153,15 @@ a user ships.
 
 | app (source)               | sigil min | sigil gzip | effect/ui min | effect/ui gzip |
 | -------------------------- | --------: | ---------: | ------------: | -------------: |
-| counter, `--app`           |  122.5 kB |    41.4 kB |      163.8 kB |        56.7 kB |
-| list + form, `--app`       |  123.6 kB |    41.9 kB |      167.1 kB |        57.8 kB |
-| counter, library build     |  232.0 kB |    64.5 kB |      218.7 kB |        64.0 kB |
-| list + form, library build |  238.6 kB |    66.4 kB |      223.1 kB |        65.3 kB |
+| counter, `--app`           |  130.9 kB |    44.3 kB |      171.3 kB |        59.2 kB |
+| list + form, `--app`       |  132.3 kB |    44.9 kB |      172.4 kB |        59.6 kB |
+| counter, library build     |  175.4 kB |    50.3 kB |      228.5 kB |        66.9 kB |
+| list + form, library build |  177.3 kB |    51.0 kB |      229.9 kB |        67.3 kB |
 
 Sources: [counter.sigil.ts](../bench/vs/counter.sigil.ts), [counter.effectui.ts](../bench/vs/counter.effectui.ts),
 [todo.sigil.ts](../bench/vs/todo.sigil.ts), [todo.effectui.ts](../bench/vs/todo.effectui.ts). Both floors
 are the Effect runtime and Schema (every Model, message, machine state and event is one), plus the renderer;
-sigil adds its machines and their actor. As apps, sigil's are 15 kB smaller (the library-build rows were
-measured while sigil still carried effect-machine's actor runtime).
+sigil adds its machines and their actor. sigil's are 15–17 kB smaller in both builds.
 
 ## 4. Startup
 
@@ -171,18 +171,18 @@ sets `window.firstRender`); "first paint" is the first contentful paint. Median 
 
 | page                   | first render (ms) | first paint (ms) | first render, CPU ×4 (ms) | first paint, CPU ×4 (ms) | JS loaded |
 | ---------------------- | ----------------: | ---------------: | ------------------------: | -----------------------: | --------: |
-| counter, sigil         |              51.0 |               60 |                     164.7 |                      180 |  198.9 kB |
-| counter, effect/ui     |              42.4 |               52 |                     130.4 |                      148 |  200.9 kB |
-| list + form, sigil     |              51.2 |               60 |                     168.3 |                      184 |  199.5 kB |
-| list + form, effect/ui |              43.6 |               52 |                     133.1 |                      152 |  201.8 kB |
-| 1000 rows, vanilla     |              22.9 |               84 |                      65.2 |                      296 |    5.0 kB |
-| 1000 rows, sigil       |              81.3 |              132 |                     276.0 |                      464 |  199.6 kB |
-| 1000 rows, effect/ui   |              62.7 |              116 |                     203.7 |                      388 |  201.9 kB |
-| 1000 rows, React 19    |              63.7 |              116 |                     210.3 |                      400 |  218.6 kB |
+| counter, sigil         |              40.0 |               48 |                     125.8 |                      140 |  143.0 kB |
+| counter, effect/ui     |              43.9 |               56 |                     132.4 |                      148 |  186.6 kB |
+| list + form, sigil     |              42.7 |               48 |                     130.5 |                      148 |  144.0 kB |
+| list + form, effect/ui |              42.4 |               48 |                     137.7 |                      152 |  187.5 kB |
+| 1000 rows, vanilla     |              22.6 |               84 |                      67.6 |                      296 |    5.0 kB |
+| 1000 rows, sigil       |              68.5 |              128 |                     229.0 |                      420 |  144.0 kB |
+| 1000 rows, effect/ui   |              61.8 |              112 |                     204.3 |                      384 |  187.6 kB |
+| 1000 rows, React 19    |              66.7 |              120 |                     210.3 |                      400 |  218.6 kB |
 
 "JS loaded" is the decoded (uncompressed) size of every script the page fetched, from Resource Timing, over
-localhost. Both load the same JavaScript; sigil's extra 9 ms on the counter (18 ms on 1000 rows) is spawning
-the actor and decoding its Schema state before the first render (not profiled).
+localhost. sigil loads 44 kB less JavaScript and starts the counter and list apps as fast as effect/ui; on
+1000 rows it is 7 ms (10%) slower (not profiled).
 
 ## 5. Code size and ceremony
 
@@ -191,9 +191,9 @@ Lines are non-blank lines outside comments; tokens are identifiers, literals, op
 
 | app         | framework | lines | tokens | non-space chars |
 | ----------- | --------- | ----: | -----: | --------------: |
-| counter     | sigil     |    26 |    178 |             607 |
+| counter     | sigil     |    25 |    163 |             535 |
 | counter     | effect/ui |    22 |    182 |             575 |
-| list + form | sigil     |   104 |    755 |            2047 |
+| list + form | sigil     |   104 |    745 |            1987 |
 | list + form | effect/ui |    78 |    609 |            1672 |
 
 Both ask for the same kind of code: a Schema for the state and one for the events or messages, and a handler
@@ -222,24 +222,25 @@ Both thread requirements from each child up to the mount: a sigil view's type is
 
 **Memory per bound text node.** 10 000 `span`s whose text can change: a projected list of 10 000 strings in
 one machine in sigil, a Model array of 10 000 strings in effect/ui. JS heap retained after mount (GC before and
-after, median of 5): sigil 0.81 MB, effect/ui 2.82 MB (~280 B per node: the retained view node). sigil makes a signal only
-for each property that is read. Why this is so much lower than the jfb table (7.0 MB for 1k rows that read
-several properties each) was not profiled. The page with 1000 static items retains 0.52 MB in sigil and 0.43 MB in effect/ui
-(the last view tree is kept for the next diff). From [granularity.ts](../bench/vs/granularity.ts).
+after, median of 5): sigil 0.57 MB, effect/ui 2.82 MB (~280 B per node: the retained view node). sigil makes a
+signal only for each property that is read. The page with 1000 static items retains 0.21 MB in sigil and
+0.43 MB in effect/ui (the last view tree is kept for the next diff). From [granularity.ts](../bench/vs/granularity.ts).
 
 **Parent prop change.** The `rows` shape above: the page changes one of 1000 child props. effect/ui re-runs the
-page `view`, compares 1000 props shallowly and re-runs one `Row`: 0.48 ms per click; sigil writes one text
-node: 0.53 ms. Both include a layout of 1000 rows.
+page `view`, compares 1000 props shallowly and re-runs one `Row`: 0.47 ms per click; sigil writes one text
+node: 0.35 ms. Both include a layout of 1000 rows.
 
 **Keyed moves.** Swap of rows 2 and 999: 4 node moves in both (React: 1 994). From the jfb table.
 
 **Server rendering.** [ssr.ts](../bench/vs/ssr.ts) renders the `same` page to HTML in Node (effect/ui with the
 `production` condition, so its development checks are off): effect/ui `HtmlServer.renderToHtml` 0.55 ms, sigil
-`renderToString` 1.39 ms (median of 200, ~17 kB of HTML each). Both have the rest of a server story. effect/ui:
+`renderToString` 1.09 ms (median of 200, ~17 kB of HTML each). Both have the rest of a server story. effect/ui:
 a per-request query cache with a time budget, serialised state, `HtmlHydrate.hydrate` adopting the server's
-nodes, status codes and redirects from routes, and Vite prerendering. sigil: `renderPage` (302 / 404 / 500,
-loader data encoded with each route's `schema`), `hydrate` adopting the server's nodes and redrawing only those
-that differ, and single-flight writes; machine state is not sent yet, so a machine starts from its `initial`.
+nodes, status codes and redirects from routes, and Vite prerendering. sigil: `renderDocument` and `renderPage`
+(302 / 404 / 500, loader data encoded with each route's `schema`, deferred fields awaited and sent), `start`
+adopting the server's nodes and redrawing only those that differ, server functions on Effect RPC whose forms
+post without JavaScript (`sigil/fn`), single-flight writes, and `sigil({ server })` serving it all from Vite in
+dev and from Node when built. Machine state is not sent yet, so a machine starts from its `initial`.
 
 ## Caveats
 
@@ -274,7 +275,7 @@ connection is open while a state listens, it reconnects on a `Schedule` with `La
 
 Measured:
 
-- **Only the bound nodes change.** In the browser (measured 2026-12-13), the dashboard example receives prices
+- **Only the bound nodes change.** In the browser (measured 2026-12-14), the dashboard example receives prices
   from `Port.serve` on the Vite server ([quotesServer.ts](../examples/dashboard/src/quotesServer.ts)).
   [sse-check.ts](../bench/sse-check.ts): 11 events in 1.5 s, 33 DOM mutations (3 per event: two text nodes and
   one class), one open connection while `Live`, the connection closed on `Pause` (0 mutations while paused) and
