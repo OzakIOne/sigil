@@ -1,6 +1,14 @@
 import { Effect, Exit, Scope } from "effect"
 import { describe, expect, it } from "vitest"
-import { For, render, Show, type ServiceFreeChild } from "sigil/dom"
+import {
+  component,
+  For,
+  h,
+  render,
+  renderUnsafe,
+  Show,
+  type ServiceFreeChild,
+} from "sigil/dom"
 // test driver: these tests exercise the renderer, fed by a plain signal
 import { signal } from "../src/signal/core.ts"
 
@@ -91,5 +99,51 @@ describe("dom", () => {
     expect(container.textContent).toBe("closed")
     open.set(true)
     expect(container.textContent).toBe("open")
+  })
+
+  it("builds every tag inside an svg in the SVG namespace, and a foreignObject's children in HTML", () => {
+    const svg = "http://www.w3.org/2000/svg"
+    const shape = signal("ellipse")
+    const stops = signal(["a", "b"])
+    const container = document.createElement("div")
+    const Clip = component(() => h.el("clipPath", { id: "clip" }, h.el("rect")))
+    renderUnsafe(
+      h.el(
+        "svg",
+        {},
+        h.el(
+          "defs",
+          {},
+          Clip(),
+          h.el(
+            "linearGradient",
+            {},
+            For({ each: stops, children: () => h.el("stop") }),
+          ),
+        ),
+        h.el("use"),
+        () => h.el(shape()),
+        h.el("foreignObject", {}, h.div(h.span("html"))),
+      ),
+      container,
+    )
+    shape.set("circle")
+    stops.set(["a", "b", "c"])
+    const namespace = (selector: string) =>
+      [...container.querySelectorAll(selector)].map((el) => el.namespaceURI)
+    for (const tag of [
+      "svg",
+      "defs",
+      "clipPath",
+      "rect",
+      "linearGradient",
+      "use",
+      "circle",
+      "foreignObject",
+    ])
+      expect([tag, ...namespace(tag)]).toEqual([tag, svg])
+    expect(namespace("stop")).toEqual([svg, svg, svg])
+    expect(namespace("div")).toEqual(["http://www.w3.org/1999/xhtml"])
+    expect(namespace("span")).toEqual(["http://www.w3.org/1999/xhtml"])
   })
 })

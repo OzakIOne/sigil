@@ -243,7 +243,7 @@ const claimingHost = (container: Node) => {
     return node
   }
 
-  const element = (tag: string): HostNode => {
+  const element = (tag: string, parent: HostNode | null): HostNode => {
     begin()
     const matches = (node: Node) =>
       node.nodeType === 1 && (node as Element).localName === tag
@@ -252,7 +252,7 @@ const claimingHost = (container: Node) => {
       1,
       matches,
       claim,
-      () => domHost.createElement(tag),
+      () => domHost.createElement(tag, parent),
       `<${tag}>`,
     )
   }
@@ -302,8 +302,8 @@ const claimingHost = (container: Node) => {
 
   const host: Host = {
     ...domHost,
-    createElement: (tag) =>
-      claiming ? element(tag) : domHost.createElement(tag),
+    createElement: (tag, parent) =>
+      claiming ? element(tag, parent) : domHost.createElement(tag, parent),
     createText: (value) => (claiming ? text(value) : domHost.createText(value)),
     createMarker: (label) =>
       claiming ? marker(label) : domHost.createMarker(label),

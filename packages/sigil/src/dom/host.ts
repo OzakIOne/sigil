@@ -13,17 +13,39 @@ import {
   type ServicesOf,
 } from "../render/view.ts"
 
-const svgTags = new Set([
-  "svg",
-  "path",
-  "circle",
-  "rect",
-  "line",
-  "polyline",
-  "polygon",
-  "g",
-  "text",
-])
+const n = (node: Node): HostNode => node as unknown as HostNode
+const d = (node: HostNode): Node => node as unknown as Node
+
+const html = "http://www.w3.org/1999/xhtml"
+const namespaces: Record<string, string> = {
+  svg: "http://www.w3.org/2000/svg",
+  math: "http://www.w3.org/1998/Math/MathML",
+}
+
+/**
+ * An element in its parent's namespace: inside an `<svg>` every tag (`defs`,
+ * `use`, `clipPath`, …) is SVG, and a `foreignObject`'s children are HTML
+ * again. `svg` and `math` start their own.
+ */
+const createElement = (tag: string, parent: HostNode | null): HostNode => {
+  let namespace = namespaces[tag]
+  if (namespace === undefined && parent !== null) {
+    const el = d(parent) as Element
+    if (
+      el.nodeType === 1 &&
+      el.namespaceURI !== html &&
+      el.namespaceURI !== null &&
+      el.localName !== "foreignObject"
+    )
+      namespace = el.namespaceURI
+  }
+  return n(
+    namespace === undefined
+      ? document.createElement(tag)
+      : document.createElementNS(namespace, tag),
+  )
+}
+
 const booleanAttributes = new Set([
   "disabled",
   "hidden",
@@ -118,17 +140,9 @@ const setProp = (node: HostNode, key: string, value: unknown): void => {
   }
 }
 
-const n = (node: Node): HostNode => node as unknown as HostNode
-const d = (node: HostNode): Node => node as unknown as Node
-
 /** The browser host: real DOM nodes, comment markers, delegated per element. */
 export const domHost: Host = {
-  createElement: (tag) =>
-    n(
-      svgTags.has(tag)
-        ? document.createElementNS("http://www.w3.org/2000/svg", tag)
-        : document.createElement(tag),
-    ),
+  createElement,
   createText: (text) => n(document.createTextNode(text)),
   isText: (node) => d(node).nodeType === 3,
   setText: (node, text) => {

@@ -33,7 +33,11 @@ export interface HostNode {
 }
 
 export interface Host {
-  readonly createElement: (tag: string) => HostNode
+  /**
+   * `parent` is the element it is built in (set or not), or `null` at the
+   * top of a mount into a fragment: the DOM takes its namespace from it.
+   */
+  readonly createElement: (tag: string, parent: HostNode | null) => HostNode
   readonly createText: (text: string) => HostNode
   readonly isText: (node: HostNode) => boolean
   readonly setText: (node: HostNode, text: string) => void
@@ -62,6 +66,19 @@ export interface Host {
 }
 
 let activeHost: Host | undefined
+/** The element whose children are being built: what `createElement` is told. */
+let filling: HostNode | null = null
+
+/** Runs `fn` with `parent` as the element new elements are built in. */
+const fillingIn = <A>(parent: HostNode | null, fn: () => A): A => {
+  const previous = filling
+  filling = parent
+  try {
+    return fn()
+  } finally {
+    filling = previous
+  }
+}
 
 /** Runs `fn` with `host` as the host every View built inside it uses. */
 export const withHost = <A>(host: Host, fn: () => A): A => {
@@ -277,6 +294,8 @@ const range = (host: Host, start: HostNode, end: HostNode): Array<HostNode> => {
 class Region extends WatcherNode {
   readonly host: Host
   readonly accessor: Accessor<AnyContent>
+  /** The element it was built in, where what it shows later is built too. */
+  readonly within: HostNode | null = filling
   text: HostNode | undefined = undefined
   /** The markers, once it holds anything other than text. */
   first: HostNode | undefined = undefined
@@ -310,7 +329,7 @@ class Region extends WatcherNode {
         return
       }
       const opened = host.createMarker("[")
-      const next = untrack(() => nodes(value))
+      const next = untrack(() => fillingIn(this.within, () => nodes(value)))
       const closed = host.createMarker("]")
       let parent = text === undefined ? null : host.parent(text)
       if (parent === null) {
@@ -337,7 +356,7 @@ class Region extends WatcherNode {
       host.setText(only, String(value))
       return
     }
-    const next = untrack(() => nodes(value))
+    const next = untrack(() => fillingIn(this.within, () => nodes(value)))
     clearBetween(host, start, end)
     const parent = host.parent(end)!
     for (const node of next) host.insert(parent, node, end)
@@ -408,7 +427,7 @@ export const element = <T extends string>(
 ): View<T> =>
   view<T>(() => {
     const host = currentHost()
-    const el = host.createElement(tag)
+    const el = host.createElement(tag, filling)
     for (const key in props) {
       if (key === "children" || key === "ref" || key === "bind") continue
       const value = props[key]
@@ -421,8 +440,10 @@ export const element = <T extends string>(
     const bind = props["bind"]
     if (typeof bind === "function")
       new BindBinding(host, el, bind as Accessor<Binding>).start()
-    for (const node of nodes(children ?? (props["children"] as Child<unknown>)))
-      host.insert(el, node, null)
+    const built = fillingIn(el, () =>
+      nodes(children ?? (props["children"] as Child<unknown>)),
+    )
+    for (const node of built) host.insert(el, node, null)
     const ref = props["ref"]
     if (typeof ref === "function") (ref as (el: HostNode) => void)(el)
     return [el]
@@ -708,6 +729,7 @@ export const For = <T, V extends AnyContent>(props: {
     host.insert(host.createFragment(), start, null)
     let end: HostNode | null = null
     const keyOf = props.key ?? ((item: T) => item)
+    const outer = filling
     let byKey = new Map<unknown, Row>()
     let current: Array<Row> = []
     let showingFallback = false
@@ -733,61 +755,63 @@ export const For = <T, V extends AnyContent>(props: {
       // signals a new length or order through it.
       void items.length
       untrack(() =>
-        withHost(host, () => {
-          const parent = host.parent(start)!
-          if (showingFallback) {
-            clearBetween(host, start, end!)
-            showingFallback = false
-          }
-          const scratch = host.createFragment()
-          const next: Array<Row> = []
-          const nextByKey = new Map<unknown, Row>()
-          let reused = 0
-          for (let i = 0; i < items.length; i++) {
-            const item = items[i]!
-            const k = keyOf(item)
-            let row = nextByKey.has(k) ? undefined : byKey.get(k)
-            if (row === undefined) row = build(item, i, scratch)
-            else reused++
-            nextByKey.set(k, row)
-            next[i] = row
-          }
-          if (reused === 0) {
-            for (const row of current) row.dispose()
-            if (current.length > 0) clearBetween(host, start, end!)
-            host.insert(parent, scratch, end)
-          } else {
-            const live = new Set(next)
-            for (const row of current) {
-              if (live.has(row)) continue
-              row.dispose()
-              for (const node of range(host, row.start, row.end))
-                host.remove(node)
+        withHost(host, () =>
+          fillingIn(outer, () => {
+            const parent = host.parent(start)!
+            if (showingFallback) {
+              clearBetween(host, start, end!)
+              showingFallback = false
             }
-            const keep = longestIncreasing(next.map((row) => row.index))
-            let anchor = end!
-            for (let i = next.length - 1; i >= 0; i--) {
-              const row = next[i]!
-              if (!keep.has(i)) {
+            const scratch = host.createFragment()
+            const next: Array<Row> = []
+            const nextByKey = new Map<unknown, Row>()
+            let reused = 0
+            for (let i = 0; i < items.length; i++) {
+              const item = items[i]!
+              const k = keyOf(item)
+              let row = nextByKey.has(k) ? undefined : byKey.get(k)
+              if (row === undefined) row = build(item, i, scratch)
+              else reused++
+              nextByKey.set(k, row)
+              next[i] = row
+            }
+            if (reused === 0) {
+              for (const row of current) row.dispose()
+              if (current.length > 0) clearBetween(host, start, end!)
+              host.insert(parent, scratch, end)
+            } else {
+              const live = new Set(next)
+              for (const row of current) {
+                if (live.has(row)) continue
+                row.dispose()
                 for (const node of range(host, row.start, row.end))
-                  host.insert(parent, node, anchor)
+                  host.remove(node)
               }
-              anchor = row.start
+              const keep = longestIncreasing(next.map((row) => row.index))
+              let anchor = end!
+              for (let i = next.length - 1; i >= 0; i--) {
+                const row = next[i]!
+                if (!keep.has(i)) {
+                  for (const node of range(host, row.start, row.end))
+                    host.insert(parent, node, anchor)
+                }
+                anchor = row.start
+              }
             }
-          }
-          for (let i = 0; i < next.length; i++) next[i]!.index = i
-          current = next
-          byKey = nextByKey
-          if (next.length === 0 && props.fallback !== undefined) {
-            for (const node of nodes(props.fallback))
-              host.insert(parent, node, end)
-            showingFallback = true
-          }
-          if (end === null) {
-            end = host.createMarker("/for")
-            host.insert(parent, end, null)
-          }
-        }),
+            for (let i = 0; i < next.length; i++) next[i]!.index = i
+            current = next
+            byKey = nextByKey
+            if (next.length === 0 && props.fallback !== undefined) {
+              for (const node of nodes(props.fallback))
+                host.insert(parent, node, end)
+              showingFallback = true
+            }
+            if (end === null) {
+              end = host.createMarker("/for")
+              host.insert(parent, end, null)
+            }
+          }),
+        ),
       )
     })
     onCleanup(() => {
@@ -812,7 +836,7 @@ export const mountUnsafe = (
     if (runtime !== undefined) getOwner()!.runtime = runtime
     withHost(host, () => {
       const start = host.createMarker("sigil")
-      const built = nodes(child)
+      const built = fillingIn(container, () => nodes(child))
       const end = host.createMarker("/sigil")
       host.insert(container, start, null)
       for (const node of built) host.insert(container, node, null)
