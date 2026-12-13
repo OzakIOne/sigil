@@ -5,6 +5,7 @@ import {
   component,
   For,
   h,
+  Match,
   type Members,
   members,
   render,
@@ -12,7 +13,7 @@ import {
   Show,
   type View,
 } from "sigil/dom"
-import { useMachine, valueMachine } from "sigil/machine"
+import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine"
 
 const counter = valueMachine({
   name: "counter",
@@ -212,5 +213,49 @@ it.effect("Show switches branches, For keeps rows by key", () =>
     expect(container.querySelector("li")).toBe(ship)
     list.send.Clear()
     expect(container.textContent).toBe("nothing to do")
+  }).pipe(Effect.scoped),
+)
+
+const FeedState = State({
+  Offline: {},
+  Live: {},
+  Retrying: { attempt: Schema.Number },
+})
+const FeedEvent = Event({ Connect: {}, Fail: {} })
+const feed = Machine.make({
+  name: "feed",
+  state: FeedState,
+  event: FeedEvent,
+  initial: FeedState.Offline,
+})
+  .on(FeedState.Offline, FeedEvent.Connect, () => FeedState.Live)
+  .on([FeedState.Live, FeedState.Retrying], FeedEvent.Fail, ({ state }) =>
+    FeedState.Retrying({
+      attempt: state._tag === "Retrying" ? state.attempt + 1 : 1,
+    }),
+  )
+
+it.effect("Match builds the case of the state's tag", () =>
+  Effect.gen(function* () {
+    const connection = yield* useMachine(feed)
+    const container = document.createElement("div")
+
+    yield* render(
+      h.p(
+        Match(connection, {
+          Offline: () => "offline",
+          Live: () => h.strong("live"),
+          Retrying: (state) => h.span("retry ", () => `${state().attempt}`),
+        }),
+      ),
+      container,
+    )
+    expect(container.textContent).toBe("offline")
+    connection.send.Connect()
+    connection.send.Fail()
+    const span = container.querySelector("span")
+    connection.send.Fail()
+    expect(container.textContent).toBe("retry 2")
+    expect(container.querySelector("span")).toBe(span)
   }).pipe(Effect.scoped),
 )

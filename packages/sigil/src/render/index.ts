@@ -14,6 +14,8 @@ export {
   type HostNode,
   type Inside,
   isView,
+  Match,
+  type MatchCases,
   type Members,
   members,
   mountUnsafe,

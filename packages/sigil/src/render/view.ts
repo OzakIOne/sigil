@@ -742,6 +742,42 @@ export const Show = <
   }
 }
 
+/** The cases of a `Match`: one view per state tag, each given its state, narrowed. */
+export type MatchCases<S extends { readonly _tag: string }> = {
+  readonly [K in S["_tag"]]: (
+    state: Accessor<Extract<S, { readonly _tag: K }>>,
+  ) => AnyContent
+}
+
+/**
+ * Renders the case of the handle's current state tag. Every tag needs a case
+ * (a missing one is a type error), and a case is built once each time the
+ * state enters its tag: a change within the tag reaches only what reads its
+ * `state` accessor, narrowed to that tag.
+ *
+ *   Match(feed, { Offline: () => "offline", Retrying: (state) => h.span("retry ", () => state().attempt) })
+ */
+export const Match = <
+  S extends { readonly _tag: string },
+  const C extends MatchCases<S>,
+>(
+  handle: { readonly state: Accessor<S> },
+  cases: C,
+): Accessor<ReturnType<C[keyof C]>> => {
+  const tag = computed(() => handle.state()._tag)
+  return () => {
+    const current = tag() as S["_tag"]
+    // Keeps the last state of this tag, so a read while the case is being left never sees another tag.
+    const state = computed<S>((previous) => {
+      const next = handle.state()
+      return next._tag === current || previous === undefined ? next : previous
+    })
+    return untrack(() =>
+      (cases[current] as unknown as (state: Accessor<S>) => AnyContent)(state),
+    ) as ReturnType<C[keyof C]>
+  }
+}
+
 interface Row {
   readonly start: HostNode
   readonly end: HostNode

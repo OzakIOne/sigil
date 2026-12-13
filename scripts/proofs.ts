@@ -509,6 +509,16 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "match-missing-a-tag.ts",
+    line: 11,
+    errors: [
+      {
+        code: "TS2741",
+        text: "Property 'Retrying' is missing",
+      },
+    ],
+  },
+  {
     file: "handler-returns-an-effect.ts",
     line: 9,
     errors: [

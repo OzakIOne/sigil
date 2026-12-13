@@ -179,3 +179,18 @@ row's nodes and owner while it stays in the list (a projected row keeps its iden
 `key` is needed; give `key` to a list of plain objects that are rebuilt), and moves only the rows that changed position.
 A row's second argument is its index as an accessor, which follows the row when the list is reordered:
 ``children: (todo, index) => h.li(() => `${index() + 1}. `, todo.title)``.
+
+## Match
+
+A machine's state is a tagged union, and a view often shows one thing per tag. `Match(handle, cases)` takes one
+case per tag of the handle's state; leaving one out is a type error, so a state added later cannot show as
+nothing. A case is built once each time the state enters its tag, and gets the state narrowed to that tag as an
+accessor: a change within the tag (`Retrying` with the next `attempt`) reaches only what reads it.
+
+```ts snippets/views.test.ts
+        Match(connection, {
+          Offline: () => "offline",
+          Live: () => h.strong("live"),
+          Retrying: (state) => h.span("retry ", () => `${state().attempt}`),
+        })
+```

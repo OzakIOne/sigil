@@ -80,8 +80,8 @@ const styles = {
   }),
   cell: css.class(cell),
   num: css.class(cell, { textAlign: "right" }),
-  up: css.class(cell, { textAlign: "right", color: "up" }),
-  down: css.class(cell, { textAlign: "right", color: "down" }),
+  up: css.class({ color: "up" }),
+  down: css.class({ color: "down" }),
   muted: css.class({ color: "muted", fontSize: "small" }),
   search: css.class(field, {
     width: "full",
@@ -117,12 +117,11 @@ const QuoteRow = (quote: Projected<Quote>) =>
     h.td({ class: styles.num }, () => quote.price.toFixed(2)),
     h.td(
       {
-        class: () =>
-          quote.change > 0
-            ? styles.up
-            : quote.change < 0
-              ? styles.down
-              : styles.num,
+        class: [
+          styles.num,
+          () => quote.change > 0 && styles.up,
+          () => quote.change < 0 && styles.down,
+        ],
       },
       () =>
         (quote.change > 0 ? "▲ " : quote.change < 0 ? "▼ " : "") +
