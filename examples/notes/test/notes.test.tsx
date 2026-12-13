@@ -1,81 +1,59 @@
 import { it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
-import { Reactivity } from "effect/reactivity"
+import { Effect } from "effect"
 import { expect } from "vitest"
-import { render } from "sigil/dom"
-import { History, Router, RouterView } from "sigil/router"
+import { Router, RouterView } from "sigil/router"
+import { role, Scene, text } from "sigil/test"
 import { Notes } from "../src/Notes.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
 
-const app = (url: string) =>
-  Layer.mergeAll(Notes.layer, Session.layer, History.layerMemory(url)).pipe(
-    Layer.provideMerge(Reactivity.layer),
-  )
-
-const mountApp = Effect.gen(function* () {
-  const container = document.createElement("div")
-  document.body.append(container)
-  yield* Effect.addFinalizer(() => Effect.sync(() => container.remove()))
-  const router = yield* Router.make({ root: rootRoute, pages })
-  yield* render(RouterView(), container).pipe(
-    Effect.provideService(Router, router),
-  )
-  yield* router.settled
-  return { container, router }
-})
-
-/** Waits until `f` holds, as a user would. */
-const until = (f: () => boolean) =>
-  Effect.gen(function* () {
-    for (let i = 0; i < 200 && !f(); i++) yield* Effect.sleep(10)
-    expect(f()).toBe(true)
+/** The notes app as main.tsx wires it, in memory at `url`. */
+const notesApp = (url: string) =>
+  Scene.make(RouterView(), {
+    url,
+    layers: [
+      Notes.layer,
+      Session.layer,
+      Router.layer({ root: rootRoute, pages }),
+    ],
   })
 
-const button = (container: HTMLElement, text: string) =>
-  [...container.querySelectorAll("button")].find((b) =>
-    b.textContent?.startsWith(text),
-  )!
-
-it.live("Add note twice quickly adds one note", () =>
+it.effect("Add note is disabled while it saves, then adds one note", () =>
   Effect.gen(function* () {
-    const { container } = yield* mountApp
-    const items = () => container.querySelectorAll("aside li")
-    yield* until(() => items().length === 3)
-    const add = button(container, "Add note")
-    add.click()
-    add.click()
-    expect(add.textContent).toBe("Adding…")
-    expect(add.disabled).toBe(true)
-    yield* until(() => add.textContent === "Add note")
-    yield* until(() => items().length === 4)
-    yield* Effect.sleep(400)
-    expect([...items()].map((li) => li.textContent)).toEqual([
-      "Signals",
-      "Statecharts",
-      "Routing",
-      "Note 4",
-    ])
-  }).pipe(Effect.scoped, Effect.provide(app("/notes"))),
+    const scene = yield* notesApp("/notes")
+    const notes = role("listitem").in(role("complementary"))
+    yield* scene
+      .expect(notes)
+      .toHaveTexts(["Signals", "Statecharts", "Routing"])
+    yield* scene.click(role("button", { name: "Add note" }), {
+      running: ["add-note"],
+    })
+    const adding = role("button", { name: "Adding…" })
+    yield* scene.expect(adding).toBeDisabled
+    const second = yield* Effect.flip(scene.click(adding))
+    expect(second.message).toMatch(/is disabled/)
+    yield* scene.settle
+    yield* scene.expect(role("button", { name: "Add note" })).toBeEnabled
+    yield* scene
+      .expect(notes)
+      .toHaveTexts(["Signals", "Statecharts", "Routing", "Note 4"])
+  }).pipe(Effect.scoped),
 )
 
-it.live("admin redirects to sign in, comes back, and signs out", () =>
+it.effect("admin redirects to sign in, comes back, and signs out", () =>
   Effect.gen(function* () {
-    const { container } = yield* mountApp
-    const history = yield* History
-    const heading = () => container.querySelector("h1")?.textContent
-    yield* until(() => heading() === "Sign in")
-    expect(history.location().href).toBe("/login?redirect=%2Fadmin")
-    const input = container.querySelector<HTMLInputElement>("main input")!
-    input.value = "grace"
-    input.dispatchEvent(new Event("input"))
-    button(container, "Sign in").click()
-    yield* until(() => heading() === "Admin")
-    expect(container.querySelector("main p")!.textContent).toContain(
-      "Signed in as grace",
-    )
-    button(container, "Sign out").click()
-    yield* until(() => heading() === "Sign in")
-    expect((yield* Session).user()._tag).toBe("None")
-  }).pipe(Effect.scoped, Effect.provide(app("/admin"))),
+    const scene = yield* notesApp("/admin")
+    yield* scene.expectUrl("/login?redirect=%2Fadmin")
+    yield* scene.expect(role("heading")).toHaveText("Sign in")
+    yield* scene.type(role("textbox"), "grace")
+    yield* scene.click(role("button", { name: "Sign in" }))
+    yield* scene.expectUrl("/admin")
+    yield* scene.expect(role("heading")).toHaveText("Admin")
+    yield* scene.expect(text(/^Signed in as grace\./)).toBeVisible
+    yield* scene.click(role("button", { name: "Sign out" }))
+    yield* scene.expect(role("heading")).toHaveText("Sign in")
+    // Signed out: the guard sends the admin page to sign in again.
+    yield* scene.navigate("/admin")
+    yield* scene.expectUrl("/login?redirect=%2Fadmin")
+  }).pipe(Effect.scoped),
 )

@@ -2,6 +2,7 @@ import { Cause, Effect, Exit, FiberHandle, Option, Scope, Stream } from "effect"
 import { SIGIL_DUPLICATE_LOAD } from "../diagnostics/codes.ts"
 import { diagnose } from "../diagnostics/index.ts"
 import { AsyncResult } from "effect/reactivity"
+import { Work } from "../test/work.ts"
 import { type Accessor, signal, untrack, watch } from "./core.ts"
 
 /**
@@ -59,12 +60,19 @@ export const resource = <K, A, E, R>(
     const result = signal<AsyncResult.AsyncResult<A, E>>(
       AsyncResult.initial(true),
     )
+    let loading: { readonly what: string } | undefined
+    const unwatch = (yield* Work).watch(() => loading)
+    yield* Effect.addFinalizer(() => Effect.sync(unwatch))
     watch(() => {
       const current = key()
       untrack(() => {
         const previous = result.peek()
         result.set(AsyncResult.waitingFrom(Option.some(previous)))
         const done = track(load, current)
+        const loadRun = {
+          what: `resource ${load.name || "(anonymous)"}(${done.key})`,
+        }
+        loading = loadRun
         run(
           done.duplicate
             ? Effect.andThen(
@@ -76,6 +84,7 @@ export const resource = <K, A, E, R>(
             : load(current),
         ).addObserver((exit) => {
           done.release()
+          if (loading === loadRun) loading = undefined
           if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
             return
           result.set(

@@ -149,6 +149,15 @@ module. `sigil/machine` only adds the renderer side.
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
 | **tool** | A WebMCP tool: an action an in-browser agent calls on the page (`document.modelContext`). Each mounted machine's events, `run` and state are tools, and the router's pages are `navigate`. | `WebMcp.layer`, `useMachine(m, { tools })` |
 
+## Testing — `sigil/test`
+
+| Term               | Meaning                                                                                                                                                                                   | Code                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| **scene**          | The app rendered in happy-dom for one test, in memory at a URL with the test's services, driven by steps a user takes (click, type, press, select, navigate) and checked by assertions.   | `Scene.make(view, { url, layers })`, `scene.click(…)`    |
+| **locator**        | How a step finds an element as a user does: by ARIA role and accessible name, by label, by text. It must match exactly one shown element; a failure lists the candidates.                 | `role("button", { name })`, `label(…)`, `text(…)`, `.in` |
+| **property check** | A test of a machine's transitions on event sequences generated from its event Schema: an invariant holds in every state reached; a breaking sequence is shrunk.                           | `check(machine, invariant)`                              |
+| **settle**         | What every step does before and after it acts: run what is scheduled and, while a navigation, a reload, a `resource` or a machine's task is busy, move the `TestClock` to the next timer. | `scene.settle`, `{ running: ["save"] }`                  |
+
 ## Adapters
 
 | Term        | Meaning                                                                                                              | Code                                                  |

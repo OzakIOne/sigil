@@ -28,6 +28,7 @@ import { WebMcp } from "../webmcp/service.ts"
 import { note, timed } from "../log/log.ts"
 import { Replay } from "../replay/replay.ts"
 import { makeRuntime } from "../render/scoped.ts"
+import { reporting, Work } from "../test/work.ts"
 import type { Runtime } from "../signal/services.ts"
 import * as FindMyWay from "effect/http/FindMyWay"
 import { Reactivity } from "effect/reactivity"
@@ -225,7 +226,10 @@ const resolveComponent = (
 ) =>
   component === undefined || typeof component === "function"
     ? Effect.succeed(component)
-    : Effect.promise(() => component.load())
+    : reporting(
+        { what: "a lazy page's module", outside: true },
+        Effect.promise(() => component.load()),
+      )
 
 /** The `Redirect` a loader or beforeLoad failed with, found by its tag. */
 const redirectOf = (cause: Cause.Cause<unknown>): Redirect | undefined => {
@@ -405,6 +409,9 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     const pending = signal(false)
     const notFoundSignal = signal(false)
     const idle = yield* Latch.make(false)
+    /** Where the current navigation goes, and how many background reloads run: what `sigil/test` waits for. */
+    let target = history.location().href
+    let reloadsRunning = 0
 
     const resolve = (loc: Location): Resolved => {
       const found = matcher.find("GET", loc.pathname)
@@ -619,6 +626,15 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       )
     })
 
+    const counted = <A, E>(reload: Effect.Effect<A, E>) =>
+      Effect.andThen(
+        Effect.sync(() => reloadsRunning++),
+        Effect.ensuring(
+          reload,
+          Effect.sync(() => reloadsRunning--),
+        ),
+      )
+
     /** Ids invalidated during the current `reloadDelay` window. */
     const dirty = new Set<string>()
     /** Ids whose fresh data came with the invalidation (`apply`): not reloaded in this window. */
@@ -630,7 +646,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       const ids = [...dirty].filter((id) => !skip.has(id))
       dirty.clear()
       skip.clear()
-      for (const id of ids) runReload(id, reload(id))
+      for (const id of ids) runReload(id, counted(reload(id)))
     })
     const startWindow = () => {
       if (flushing) return
@@ -857,7 +873,10 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
           continue
         const match = next[i]!
         yield* Effect.sync(() =>
-          runReload(match.id, refreshMatch(match, outcome.revalidate!)),
+          runReload(
+            match.id,
+            counted(refreshMatch(match, outcome.revalidate!)),
+          ),
         )
       }
       return undefined
@@ -873,6 +892,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
 
     /** Starts a navigation; a newer one interrupts it, so a superseded one never commits or scrolls. */
     const start = (loc: Location, action: HistoryAction, force = false) => {
+      target = loc.href
       pending.set(true)
       idle.closeUnsafe()
       if (config.scrollRestoration && hasWindow && action !== "replace")
@@ -996,6 +1016,16 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       skip.clear()
     }
 
+    const unwatch = (yield* Work).watch(() =>
+      pending.peek()
+        ? { what: `the navigation to ${target}` }
+        : flushing
+          ? { what: "invalidated loaders waiting reloadDelay" }
+          : reloadsRunning > 0
+            ? { what: `${reloadsRunning} background reload(s)` }
+            : undefined,
+    )
+    yield* Effect.addFinalizer(() => Effect.sync(unwatch))
     const unlisten = history.listen((loc, action) => start(loc, action))
     yield* Effect.addFinalizer(() => Effect.sync(unlisten))
     start(history.location(), "replace")

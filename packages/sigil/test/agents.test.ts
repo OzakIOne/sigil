@@ -20,6 +20,7 @@ import * as replay from "sigil/replay"
 import * as sse from "sigil/sse"
 import * as tree from "sigil/tree"
 import * as webmcp from "sigil/webmcp"
+import * as test from "sigil/test"
 
 const { readFileSync } = process.getBuiltinModule("node:fs")
 const { join } = process.getBuiltinModule("node:path")
@@ -32,6 +33,7 @@ const namespaces = new Set([
   "Query",
   "Live",
   "Outbox",
+  "Scene",
 ])
 
 /** packages/sigil/AGENTS.md is the API page agents read: every runtime export must be in it. */
@@ -53,6 +55,7 @@ describe("AGENTS.md", () => {
     devtools,
     replay,
     webmcp,
+    test,
     kit,
     style,
     styleTerminal,

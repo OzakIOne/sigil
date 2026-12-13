@@ -1,9 +1,8 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
-import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
-import { render } from "sigil/dom"
-import { History, Router, RouterView } from "sigil/router"
+import { Router, RouterView } from "sigil/router"
+import { role, Scene } from "sigil/test"
 import {
   type ModelContext,
   type ModelContextTool,
@@ -38,42 +37,33 @@ const call = Effect.fnUntraced(function* (name: string, input: object = {}) {
   )) as ToolResult
 })
 
-const app = Layer.mergeAll(
-  Notes.layer,
-  Session.layer,
-  History.layerMemory("/"),
-  Layer.succeed(WebMcp, WebMcp.make(modelContext)),
-).pipe(Layer.provideMerge(Reactivity.layer))
-
-const until = (f: () => boolean) =>
-  Effect.gen(function* () {
-    for (let i = 0; i < 200 && !f(); i++) yield* Effect.sleep(10)
-    expect(f()).toBe(true)
-  })
-
-it.live(
+it.effect(
   "an agent navigates to the notes and adds one through the tools the app registers",
   () =>
     Effect.gen(function* () {
-      const container = document.createElement("div")
-      const router = yield* Router.make({ root: rootRoute, pages })
-      yield* render(RouterView(), container).pipe(
-        Effect.provideService(Router, router),
-      )
-      yield* router.settled
+      const scene = yield* Scene.make(RouterView(), {
+        layers: [
+          Layer.succeed(WebMcp, WebMcp.make(modelContext)),
+          Notes.layer,
+          Session.layer,
+          Router.layer({ root: rootRoute, pages }),
+        ],
+      })
       expect([...tools.keys()]).toEqual(["navigate"])
 
-      const opened = yield* call("navigate", { route: "/notes" })
+      const opened = yield* scene.run(call("navigate", { route: "/notes" }))
       expect(opened.structuredContent?.["href"]).toBe("/notes")
-      yield* until(() => tools.has("add-note.run"))
       expect(tools.get("add-note.run")!.description).toBe(
         "Adds a note with this title; the list shows it once saved.",
       )
-      const items = () =>
-        [...container.querySelectorAll("aside li")].map((li) => li.textContent)
-      expect(items()).toEqual(["Signals", "Statecharts", "Routing"])
+      const notes = role("listitem").in(role("complementary"))
+      yield* scene
+        .expect(notes)
+        .toHaveTexts(["Signals", "Statecharts", "Routing"])
 
-      const added = yield* call("add-note.run", { title: "From an agent" })
+      const added = yield* scene.run(
+        call("add-note.run", { title: "From an agent" }),
+      )
       expect(added.structuredContent).toEqual({
         state: {
           _tag: "Done",
@@ -81,12 +71,14 @@ it.live(
           result: { id: 4, title: "From an agent", body: "" },
         },
       })
-      yield* until(() => items().includes("From an agent"))
+      yield* scene
+        .expect(notes)
+        .toHaveTexts(["Signals", "Statecharts", "Routing", "From an agent"])
 
-      yield* call("navigate", { route: "/settings" })
-      yield* until(() => tools.has("account.Delete"))
+      yield* scene.run(call("navigate", { route: "/settings" }))
+      expect(tools.has("account.Delete")).toBe(true)
       expect(tools.has("add-note.run")).toBe(false)
       expect([...tools.keys()]).toContain("dialog.Open")
       expect([...tools.keys()]).toContain("tabs.Select")
-    }).pipe(Effect.scoped, Effect.provide(app)),
+    }).pipe(Effect.scoped),
 )

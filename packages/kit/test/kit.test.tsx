@@ -6,6 +6,7 @@ import { Dialog, Tabs } from "@sigil/kit"
 import { component, render, type ServiceFreeChild } from "sigil/dom"
 import { Elements, makeElements, useMachine, valueMachine } from "sigil/machine"
 import { watch } from "sigil/signal"
+import { role, Scene, text } from "sigil/test"
 
 const disposers: Array<() => void> = []
 afterEach(() => {
@@ -46,70 +47,51 @@ const DialogDemo = component(
     }),
 )
 
-it.live(
+it.effect(
   "a dialog opens, wires ARIA, moves focus in, and Escape returns focus to the trigger",
   () =>
     Effect.gen(function* () {
       const changes: Array<boolean> = []
-      const container = mount(() => (
+      const scene = yield* Scene.make(
         <DialogDemo
           input={() => ({ onOpenChange: (open) => changes.push(open) })}
-        />
-      ))
-      const trigger = container.querySelector<HTMLButtonElement>(
-        "[data-part=trigger]",
-      )!
-      const content = container.querySelector<HTMLElement>(
-        "[data-part=content]",
-      )!
-      expect(content.hidden).toBe(true)
-      expect(trigger.getAttribute("aria-controls")).toBe(content.id)
-      trigger.click()
-      expect(content.hidden).toBe(false)
-      expect(trigger.getAttribute("aria-expanded")).toBe("true")
-      expect(content.getAttribute("aria-labelledby")).toBe(
-        container.querySelector("h2")!.id,
+        />,
       )
-      yield* Effect.sleep(5)
-      expect(document.activeElement).toBe(
-        container.querySelector("[data-part=closeTrigger]"),
-      )
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
-      yield* Effect.sleep(5)
-      expect(content.hidden).toBe(true)
-      expect(document.activeElement).toBe(trigger)
+      const trigger = role("button", { name: "Open" })
+      const dialog = role("dialog", { name: "Title" })
+      yield* scene.expect(dialog).toBeHidden
+      const content = scene.root.querySelector("[data-part=content]")!
+      yield* scene.expect(trigger).toHaveAttribute("aria-controls", content.id)
+      yield* scene.click(trigger)
+      yield* scene.expect(dialog).toBeVisible
+      yield* scene.expect(trigger).toHaveAttribute("aria-expanded", "true")
+      yield* scene.expect(role("button", { name: "Close" })).toBeFocused
+      yield* scene.press("Escape")
+      yield* scene.expect(dialog).toBeHidden
+      yield* scene.expect(trigger).toBeFocused
       expect(changes).toEqual([true, false])
-    }),
+    }).pipe(Effect.scoped),
 )
 
-it.live(
+it.effect(
   "a pointer down outside dismisses, and the listener is gone once closed",
   () =>
     Effect.gen(function* () {
       const changes: Array<boolean> = []
-      const container = mount(() => (
+      const scene = yield* Scene.make(
         <DialogDemo
           input={() => ({
             defaultOpen: true,
             onOpenChange: (open) => changes.push(open),
           })}
-        />
-      ))
-      const content = container.querySelector<HTMLElement>(
-        "[data-part=content]",
-      )!
-      expect(content.hidden).toBe(false)
-      container
-        .querySelector("#outside")!
-        .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
-      yield* Effect.sleep(5)
-      expect(content.hidden).toBe(true)
-      container
-        .querySelector("#outside")!
-        .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
-      yield* Effect.sleep(5)
+        />,
+      )
+      yield* scene.expect(role("dialog")).toBeVisible
+      yield* scene.click(text("outside"))
+      yield* scene.expect(role("dialog")).toBeHidden
+      yield* scene.click(text("outside"))
       expect(changes).toEqual([false])
-    }),
+    }).pipe(Effect.scoped),
 )
 
 /** The owner of a controlled dialog: its `open` is this machine's state. */
@@ -139,7 +121,7 @@ it.live("a controlled dialog follows its prop", () =>
   }),
 )
 
-it.live("tabs select with arrow keys and keep one tab in the tab order", () =>
+it.effect("tabs select with arrow keys and keep one tab in the tab order", () =>
   Effect.gen(function* () {
     const values = ["one", "two", "three"] as const
     const TabsDemo = component(() =>
@@ -161,27 +143,16 @@ it.live("tabs select with arrow keys and keep one tab in the tab order", () =>
         )
       }),
     )
-    const container = mount(TabsDemo())
-    const tabs = Array.from(
-      container.querySelectorAll<HTMLElement>("[role=tab]"),
-    )
-    expect(tabs.map((tab) => tab.getAttribute("tabindex"))).toEqual([
-      "0",
-      "-1",
-      "-1",
-    ])
-    tabs[0]!.focus()
-    tabs[0]!.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
-    )
-    expect(tabs[2]!.getAttribute("aria-selected")).toBe("true")
-    expect(document.activeElement).toBe(tabs[2])
-    const panels = Array.from(
-      container.querySelectorAll<HTMLElement>("[role=tabpanel]"),
-    )
-    expect(panels.map((panel) => panel.hidden)).toEqual([true, true, false])
-    yield* Effect.void
-  }),
+    const scene = yield* Scene.make(TabsDemo())
+    const tab = (name: string) => role("tab", { name })
+    yield* scene.expect(tab("one")).toHaveAttribute("tabindex", "0")
+    yield* scene.expect(tab("two")).toHaveAttribute("tabindex", "-1")
+    yield* scene.expect(tab("three")).toHaveAttribute("tabindex", "-1")
+    yield* scene.press("ArrowLeft", tab("one"))
+    yield* scene.expect(tab("three")).toHaveAttribute("aria-selected", "true")
+    yield* scene.expect(tab("three")).toBeFocused
+    yield* scene.expect(role("tabpanel")).toHaveTexts(["panel three"])
+  }).pipe(Effect.scoped),
 )
 
 it.effect("simulating tabs runs no user callback", () =>

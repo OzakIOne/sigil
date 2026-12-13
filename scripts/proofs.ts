@@ -118,6 +118,34 @@ const proofs: ReadonlyArray<Proof> = [
     errors: missing("Notes"),
   },
   {
+    file: "scene-layer-missing-service.ts",
+    line: 17,
+    errors: [
+      {
+        code: "TS2375",
+        text: "Type 'Notes' is missing the following properties from type 'Scope'",
+      },
+      {
+        code: "TS377004",
+        text: "missing from the expected Effect context: `Notes`",
+      },
+    ],
+  },
+  {
+    file: "scene-run-missing-service.ts",
+    line: 11,
+    errors: [
+      {
+        code: "TS2379",
+        text: "Type 'Notes' is not assignable to type 'Provided'.",
+      },
+      {
+        code: "TS377004",
+        text: "missing from the expected Effect context: `Notes`",
+      },
+    ],
+  },
+  {
     file: "router-layer-missing-service.ts",
     line: 23,
     errors: missing("Notes"),

@@ -19,6 +19,17 @@
 - Guide code blocks are copied from `docs/guide/snippets/*.test.ts` and labelled with that path; change the
   snippet test first, then copy it. `pnpm check` fails when they differ.
 
+## Testing
+
+- What a user does is tested with a **scene** (`sigil/test`, guide page `docs/guide/09-testing.md`):
+  `Scene.make(view, { url, layers })` under `it.effect`, elements found by `role` / `label` / `text`, steps
+  (`click`, `type`, `press`, `select`, `navigate`) and `scene.expect(...)` assertions. Steps settle on their own:
+  never sleep or poll in a scene test; move time with `scene.advance`. A failure the test expects goes through
+  `scene.expectFailure`.
+- Lower levels: a machine with `simulate`, a handle with `useMachine` in `Effect.scoped`, a view with
+  `renderTree`. Browser behaviour (focus rings, layout, real events) is checked in Chrome with Playwright
+  (`bench/*.ts`).
+
 ## Proofs
 
 `forbidden/` holds code that must not compile: one mistake per file, with a first-line comment naming the

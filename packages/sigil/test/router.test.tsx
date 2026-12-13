@@ -14,6 +14,7 @@ import { it } from "@effect/vitest"
 import { afterEach, describe, expect } from "vitest"
 import { provideService, render } from "sigil/dom"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
+import { role, Scene, text } from "sigil/test"
 
 const calls: Record<string, number> = {}
 const count = (name: string) => {
@@ -132,56 +133,57 @@ afterEach(() => {
   interrupted.length = 0
 })
 
+/** The router's app at `url`, as a user sees it. */
+const app = (url: string, user?: string) =>
+  Scene.make(RouterView(), {
+    url,
+    layers: [Router.layer({ root: rootRoute, pages, context: { user } })],
+  })
+
 describe("router", () => {
-  it.live("renders nested layouts with their loader data", () =>
+  it.effect("renders nested layouts with their loader data", () =>
     Effect.gen(function* () {
-      const { container, settled } = setup("/posts/1")
-      yield* settled
-      expect(container.textContent).toBe("shellfirst,secondPost 1")
-    }),
+      const scene = yield* app("/posts/1")
+      expect(scene.root.textContent).toBe("shellfirst,secondPost 1")
+    }).pipe(Effect.scoped),
   )
 
-  it.live("keeps a layout's match and data when only the child changes", () =>
+  it.effect("keeps a layout's match and data when only the child changes", () =>
     Effect.gen(function* () {
-      const { container, router, settled } = setup("/posts/1")
-      yield* settled
-      const ul = container.querySelector("ul")
-      yield* router.navigate(postRoute.href({ params: { id: 2 } }))
-      yield* settled
-      expect(container.querySelector("h1")?.textContent).toBe("Post 2")
-      expect(container.querySelector("ul")).toBe(ul)
+      const scene = yield* app("/posts/1")
+      yield* scene.expect(role("heading")).toHaveText("Post 1")
+      const list = scene.root.querySelector("ul")
+      yield* scene.navigate(postRoute.href({ params: { id: 2 } }))
+      yield* scene.expect(role("heading")).toHaveText("Post 2")
+      expect(scene.root.querySelector("ul")).toBe(list)
       expect(calls["posts"]).toBe(1)
-    }),
+    }).pipe(Effect.scoped),
   )
 
-  it.live("redirects from beforeLoad", () =>
+  it.effect("redirects from beforeLoad", () =>
     Effect.gen(function* () {
-      const { container, history, settled } = setup("/admin")
-      yield* settled
-      yield* settled
-      expect(history.location().pathname).toBe("/login")
-      expect(container.textContent).toContain("login")
-    }),
+      const scene = yield* app("/admin")
+      yield* scene.expectUrl("/login")
+      yield* scene.expect(text("login")).toBeVisible
+    }).pipe(Effect.scoped),
   )
 
-  it.live("passes beforeLoad context down when allowed", () =>
+  it.effect("passes beforeLoad context down when allowed", () =>
     Effect.gen(function* () {
-      const { container, settled } = setup("/admin", "ann")
-      yield* settled
-      expect(container.textContent).toContain("admin")
-    }),
+      const scene = yield* app("/admin", "ann")
+      yield* scene.expect(text("admin")).toBeVisible
+    }).pipe(Effect.scoped),
   )
 
-  it.live("decodes search with defaults and drops invalid values", () =>
+  it.effect("decodes search with defaults and drops invalid values", () =>
     Effect.gen(function* () {
-      const { container, settled } = setup("/search?q=cats&page=oops")
-      yield* settled
-      expect(container.textContent).toContain("q=cats page=1")
+      const scene = yield* app("/search?q=cats&page=oops")
+      yield* scene.expect(text(/^q=/)).toHaveText("q=cats page=1")
       expect(searchRoute.href({ search: { q: "dogs", page: 1 } })).toBe(
         "/search?q=dogs",
       )
       expect(searchRoute.href({ search: { page: 3 } })).toBe("/search?page=3")
-    }),
+    }).pipe(Effect.scoped),
   )
 
   it.live("loads a preloaded route once when it is clicked", () =>
@@ -253,12 +255,11 @@ describe("router", () => {
     }),
   )
 
-  it.live("renders the nearest notFound component for an unknown URL", () =>
+  it.effect("renders the nearest notFound component for an unknown URL", () =>
     Effect.gen(function* () {
-      const { container, settled } = setup("/nope")
-      yield* settled
-      expect(container.textContent).toBe("shellnothing here")
-    }),
+      const scene = yield* app("/nope")
+      expect(scene.root.textContent).toBe("shellnothing here")
+    }).pipe(Effect.scoped),
   )
 
   it("a Link to a route with params requires them", () => {
