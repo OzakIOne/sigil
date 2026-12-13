@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Effect, Schema } from "effect"
+import { Context, Effect, Schema } from "effect"
 import { expect } from "vitest"
 import {
   component,
@@ -95,6 +95,80 @@ it.effect("a compound component takes only its members", () =>
     expect(container.querySelector(".avatars")!.textContent).toBe("AdaBo")
   }).pipe(Effect.scoped),
 )
+
+const selection = valueMachine({
+  schema: Schema.String,
+  initial: "a",
+  events: { Select: { value: Schema.String } },
+  on: { Select: (_, { value }) => value },
+})
+
+class TabsContext extends Context.Service<
+  TabsContext,
+  {
+    readonly selected: () => string
+    readonly select: (value: string) => void
+  }
+>()("app/TabsContext") {}
+
+const Tabs = component(
+  { tag: "Tabs" },
+  (props: { readonly children: Members<"Tabs", "Tab", never, TabsContext> }) =>
+    Effect.gen(function* () {
+      const handle = yield* useMachine(selection)
+      return h.div(
+        { role: "tablist" },
+        members(
+          "Tabs",
+          props.children,
+          Context.make(TabsContext, {
+            selected: handle.value,
+            select: (value) => handle.send.Select({ value }),
+          }),
+        ),
+      )
+    }),
+)
+
+const Tab = component(
+  { tag: "Tab", inside: "Tabs" },
+  (props: { readonly value: string }) =>
+    Effect.gen(function* () {
+      const tabs = yield* TabsContext
+      return h.button(
+        {
+          "aria-selected": () => String(tabs.selected() === props.value),
+          onClick: () => tabs.select(props.value),
+        },
+        props.value,
+      )
+    }),
+)
+
+it.effect("a parent provides a service to its members", () =>
+  Effect.gen(function* () {
+    const container = document.createElement("div")
+    yield* render(
+      Tabs({ children: [Tab({ value: "a" }), Tab({ value: "b" })] }),
+      container,
+    )
+
+    const [a, b] = container.querySelectorAll("button")
+    b!.click()
+    expect(a!.getAttribute("aria-selected")).toBe("false")
+    expect(b!.getAttribute("aria-selected")).toBe("true")
+  }).pipe(Effect.scoped),
+)
+
+it("a member that reads it fits only in a parent that provides it", () => {
+  const Plain = component(
+    { tag: "Tabs" },
+    (props: { readonly children: Members<"Tabs"> }) =>
+      h.div(members("Tabs", props.children)),
+  )
+  // @ts-expect-error `Plain` does not provide `TabsContext`
+  Plain({ children: Tab({ value: "a" }) })
+})
 
 const Todo = Schema.Struct({ id: Schema.Number, title: Schema.String })
 const todoList = valueMachine({

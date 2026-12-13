@@ -333,6 +333,31 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "member-reads-context-outside-provider.ts",
+    line: 5,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Type 'View<Inside<\"AvatarGroup\", \"Avatar\">, never, AvatarSize | Scope>' is not assignable to type 'Members<\"AvatarGroup\">'.\nType 'View<Inside<\"AvatarGroup\", \"Avatar\">, never, AvatarSize | Scope>' is not assignable to type 'View<Inside<\"AvatarGroup\", string>, never, Scope>'.\nType 'AvatarSize | Scope' is not assignable to type 'Scope'.",
+      },
+    ],
+  },
+  {
+    file: "parent-does-not-provide.ts",
+    line: 9,
+    errors: missing("AvatarSize"),
+  },
+  {
+    file: "jsx-parent-does-not-provide.tsx",
+    line: 5,
+    errors: [
+      {
+        code: "TS2786",
+        text: "'ForgetfulGroup' cannot be used as a JSX component.\nIts return type 'View<\"AvatarGroup\", never, AvatarSize | Scope>' is not a valid JSX element.\nType 'View<\"AvatarGroup\", never, AvatarSize | Scope>' is not assignable to type 'View<string, never, Scope>'.\nType 'AvatarSize | Scope' is not assignable to type 'Scope'.",
+      },
+    ],
+  },
+  {
     file: "render-unhandled-typed-error.ts",
     line: 12,
     errors: [

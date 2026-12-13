@@ -45,7 +45,9 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
    `Router.make` (for pages and loaders) require it. Provide one Layer to the Effect that runs them, or give a
    subtree a service with `provideService(view, Tag, service)`. The router is the `Router` service:
    `yield* Router`. `renderUnsafe` / `renderTreeUnsafe` take only views that need no service, and JSX only
-   service-free components: build those that need services with `h`, or pass the service as a prop.
+   service-free components as tags (a tag's type is always `JSX.Element`, which cannot carry a service): build
+   those that need services with `h`, pass them as `{expressions}` to the parent that provides it, or pass the
+   value as a prop.
 8. **Typed failures are checked by the compiler.** A body's typed errors are the view's `E` (`View<Tag, E, R>`, in `Effect<A, E, R>` order,
    collected by `h`, `For`, `Show`: `ErrorsOf`); `render`, `renderTree`, `renderToString`, `hydrate`, pages
    and JSX take only views whose `E` is `never`. `recover(view, (error) => fallback)` replaces `view` with the
@@ -58,6 +60,13 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
     renderer. The parent, `component({ tag: "AvatarGroup" }, fn)` with a `children: Members<"AvatarGroup">`
     prop, takes nothing else and places them with `members("AvatarGroup", props.children)`. In JSX pass a
     member as an expression (`{Avatar({ name })}`), not as a tag.
+    **Context is a service a parent provides to its members**, checked by the compiler (no runtime throw).
+    The parent declares what its members may need, `children: Members<"Tabs", "Tab", never, TabsContext>`
+    (name, typed errors, services), and provides it:
+    `members("Tabs", props.children, Context.make(TabsContext, { selected: handle.value, select }))`.
+    The members and everything inside them read it with `yield* TabsContext`, and it leaves the parent's `R`. A member that reads it fits only in a
+    parent whose `Members` allows it; a parent that allows it without providing it needs it itself (`render`
+    refuses). The nearest provider wins. Share state as accessors or a machine's senders, not values.
 11. Component behaviour (open/close, focus, keys) goes in a machine with `connect`; markup spreads the parts with
     `bind`.
 

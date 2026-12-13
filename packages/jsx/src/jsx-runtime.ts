@@ -16,11 +16,17 @@ import {
  * expression, `<AvatarGroup>{Avatar({ name })}</AvatarGroup>`, and fits
  * nowhere else; the parent refuses JSX elements and text.
  *
- * For the same reason a JSX expression cannot carry the services its
- * components need. So JSX only accepts components that need none (Effect
- * bodies are fine): a component that reads a service is a type error in JSX.
- * Read services in the page body, which is typed, and pass values down. A
- * component whose body can fail with a typed error is refused too: wrap it in
+ * For the same reason a tag cannot carry the services its component needs:
+ * TypeScript types every tag expression as `JSX.Element`, whatever the
+ * component returns (`JSX.ElementType` and `LibraryManagedAttributes` check
+ * the tag and its props, never the result; microsoft/TypeScript#14729 and
+ * #21699 are open). So a tag must need no service (Effect bodies are fine)
+ * and cannot fail with a typed error: tsc says "its return type
+ * 'View<…, never, Notes | Scope>' is not a valid JSX element". A `{expression}`
+ * child keeps its type up to the component's `children` prop, so members that
+ * read their parent's service are passed that way, and the parent provides
+ * it (`members(parent, children, services)`). Read other services in the page
+ * body and pass values down, or build with `h`; wrap a typed failure in
  * `recover` with `h`.
  */
 

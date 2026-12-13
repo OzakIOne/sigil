@@ -1,4 +1,4 @@
-import type { Effect, Scope } from "effect"
+import type { Context, Effect, Scope } from "effect"
 import {
   SigilError,
   SIGIL_NO_RUNTIME,
@@ -140,17 +140,19 @@ export type Only<T extends Tag> = Content<View<T, unknown, unknown>>
 
 /**
  * The children of a compound component's parent: views of its members
- * (`Name` narrows which), whose typed errors are `E` and services `R`. By
- * default they cannot fail and need no service but a body's `Scope`: a
- * member that can is placed through `recover` or `provideService`, or the
- * parent declares what it lets them bring, and so needs itself.
+ * (`Name` narrows which), whose typed errors are `E` and which need the
+ * services `R` (and a body's `Scope`). By default they cannot fail and need
+ * no service: a member that does is placed through `recover` or
+ * `provideService`, or the parent declares what it lets them need. It then
+ * provides those services to them (`members(parent, children, services)`),
+ * or needs them itself.
  */
 export type Members<
   Parent extends string,
   Name extends string = string,
   E = never,
-  R = Scope.Scope,
-> = Content<View<Inside<Parent, Name>, E, R>>
+  R = never,
+> = Content<View<Inside<Parent, Name>, E, R | Scope.Scope>>
 
 /**
  * Any content a builder passes through without placing it in an element:
@@ -528,15 +530,41 @@ export function component(
  * component's body writes `h.div(members("AvatarGroup", props.children))`.
  * It keeps their errors and services and drops their placement, so call it
  * only in the body of the component they are members of.
+ *
+ * With `services`, the parent is their **provider**: the members, and every
+ * component inside them, run with those services, which leave the view's
+ * `R`. `members("Tabs", props.children, Context.make(TabsContext, handle))`
+ * gives each `Tab` the parent's machine handle; a member that reads
+ * `TabsContext` then compiles only in a parent that provides it. A nearer
+ * provider of the same service wins.
  */
-export const members = <
+export function members<
   const Parent extends string,
   const C extends Content<View<Inside<NoInfer<Parent>>, unknown, unknown>>,
+>(parent: Parent, children: C): View<string, ErrorsOf<C>, ServicesOf<C>>
+export function members<
+  const Parent extends string,
+  const C extends Content<View<Inside<NoInfer<Parent>>, unknown, unknown>>,
+  I,
 >(
-  _parent: Parent,
+  parent: Parent,
   children: C,
-): View<string, ErrorsOf<C>, ServicesOf<C>> =>
-  view<string, ServicesOf<C>, ErrorsOf<C>>(() => nodes(children))
+  services: Context.Context<I>,
+): View<string, ErrorsOf<C>, Exclude<ServicesOf<C>, I> | Scope.Scope>
+export function members(
+  _parent: string,
+  children: AnyContent,
+  services?: Context.Context<never>,
+): View<string, unknown, unknown> {
+  return services === undefined
+    ? view(() => nodes(children))
+    : view(() =>
+        withRuntime(
+          (runtime) => runtime.merge(services),
+          () => nodes(children),
+        ),
+      )
+}
 
 /** Renders `children` while `when` is truthy, else `fallback`. */
 export const Show = <

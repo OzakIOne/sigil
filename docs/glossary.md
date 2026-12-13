@@ -6,7 +6,8 @@ One word per idea, the same in code and docs. `pnpm check` runs
 ## Naming rules
 
 - **"Context" means only the router's context**: the record `beforeLoad` builds for child routes. Effect's
-  `Context` is called **services**. A value given to the components of one view is a **subtree service**.
+  `Context` is called **services**. A value given to the components of one view is a **subtree service**;
+  React's context is one, given by a **provider**.
 - **"Scope" means only an Effect `Scope`.** A state's lifetime is a Scope; a machine's DOM ids are its
   **elements**.
 - **"Service" means only an Effect service** (`Context.Service`). A running machine is an **actor**.
@@ -39,15 +40,16 @@ read-only inputs.
 
 ## Effect — `sigil/signal`
 
-| Term                | Meaning                                                                                                                                                            | Code                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| **subtree service** | A service given to the components inside one view; it leaves that view's `R`. The only way to pass a value down without props.                                     | `provideService(view, Tag, service)`              |
-| **error boundary**  | What a component renders when its body fails or waits: a function of the `Cause`. A route's `errorComponent` is its page's.                                        | `ErrorBoundary`                                   |
-| **recover**         | What a view shows instead when a component body inside it fails with a typed error; the errors leave the view's `E`, so renderers accept it.                       | `recover(view, (error) => …)`, `ErrorsOf<C>`      |
-| **services**        | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.                                       | `View<Tag, E, R>`, `ServicesOf<C>`                |
-| **component body**  | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal, a child of its parent component's Scope. | `component(() => Effect.gen(function* () { … }))` |
-| **resource**        | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`.                                  | `yield* resource(key, load)`                      |
-| **AsyncResult**     | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                                                                | `effect/reactivity`                               |
+| Term                | Meaning                                                                                                                                                                                                                                                           | Code                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **subtree service** | A service given to the components inside one view; it leaves that view's `R`. The only way to pass a value down without props. React's context.                                                                                                                   | `provideService(view, Tag, service)`                                                 |
+| **provider**        | A compound component's parent that gives its members a subtree service (its size, its machine's state). A member that reads it fits only in a parent whose `Members` allows it, and the parent that allows it provides it or needs it. The nearest provider wins. | `members(parent, children, Context.make(Tag, value))`, `Members<Parent, Name, E, R>` |
+| **error boundary**  | What a component renders when its body fails or waits: a function of the `Cause`. A route's `errorComponent` is its page's.                                                                                                                                       | `ErrorBoundary`                                                                      |
+| **recover**         | What a view shows instead when a component body inside it fails with a typed error; the errors leave the view's `E`, so renderers accept it.                                                                                                                      | `recover(view, (error) => …)`, `ErrorsOf<C>`                                         |
+| **services**        | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.                                                                                                                                      | `View<Tag, E, R>`, `ServicesOf<C>`                                                   |
+| **component body**  | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal, a child of its parent component's Scope.                                                                                                | `component(() => Effect.gen(function* () { … }))`                                    |
+| **resource**        | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`.                                                                                                                                 | `yield* resource(key, load)`                                                         |
+| **AsyncResult**     | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                                                                                                                                                               | `effect/reactivity`                                                                  |
 
 ## Server-sent events — `sigil/sse`
 

@@ -23,4 +23,6 @@ export interface Runtime {
   readonly provide: (
     f: (context: Context.Context<never>) => Context.Context<never>,
   ) => Runtime
+  /** The same runtime with `services` added, replacing those it already has. */
+  readonly merge: (services: Context.Context<never>) => Runtime
 }

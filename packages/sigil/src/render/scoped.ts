@@ -102,6 +102,8 @@ const runtimeOf = (
 ): HandlerRuntime => ({
   context,
   provide: (f) => runtimeOf(f(context), closing, report),
+  merge: (services) =>
+    runtimeOf(Context.merge(context, services), closing, report),
   handle: (slot, type, event) => {
     const busy = `$$busy${type}`
     if (slot[busy] === true) return

@@ -41,8 +41,9 @@ the tag of what it returns, so `Item` fits in a `ul`. A component without props 
 A view's type is `View<Tag, E, R>`, in `Effect<A, E, R>` order: `E` is the typed errors its components can
 fail with, `R` the Effect services they need. A component whose body is an Effect (see
 [Effects](02-effects.md)) adds the services it yields and its errors; `h`, `For` and `Show` collect those of
-their children, and `render` requires the services and takes only `E = never`. JSX has one element type, so JSX children must need no service:
-build a component that needs one with `h`, or give it the service as a prop.
+their children, and `render` requires the services and takes only `E = never`. JSX has one element type, so JSX tags must need no service:
+build a component that needs one with `h`, pass it as an expression to the parent that provides it (see
+[Context](#context)), or give it the value as a prop.
 
 ## Compound components
 
@@ -79,11 +80,84 @@ assignable to type `string`", a `div` in the group is "not assignable to type `M
 parent's body places its members with `members("AvatarGroup", props.children)`. `For`, `Show`, accessors,
 arrays, `recover` and `provideService` keep the tag, so a list of `Avatar`s is still members. A parent can
 narrow by name (`Members<"Tabs", "TabList">`). By default members cannot fail and need no service: wrap one in
-`recover` (with a member as the fallback) or `provideService` first.
+`recover` (with a member as the fallback) or `provideService` first, or let the parent provide it (next section).
 
 In JSX, a member is not a tag (`<Avatar />` is an error): pass it as an expression,
 `<AvatarGroup>{Avatar({ name: "Ada" })}</AvatarGroup>`. The rest is checked as with `h`: a member in a JSX
 element and a JSX element or text inside the group are type errors.
+
+## Context
+
+React's context is a service here: a parent gives its members a value (its size, its machine's state) by
+providing a service, and a member reads it with `yield*`. Reading it is a compile-time guarantee, not a runtime
+throw: a member that reads a service compiles only inside a parent that provides it.
+
+```ts snippets/views.test.ts
+class TabsContext extends Context.Service<
+  TabsContext,
+  {
+    readonly selected: () => string
+    readonly select: (value: string) => void
+  }
+>()("app/TabsContext") {}
+
+const Tabs = component(
+  { tag: "Tabs" },
+  (props: { readonly children: Members<"Tabs", "Tab", never, TabsContext> }) =>
+    Effect.gen(function* () {
+      const handle = yield* useMachine(selection)
+      return h.div(
+        { role: "tablist" },
+        members(
+          "Tabs",
+          props.children,
+          Context.make(TabsContext, {
+            selected: handle.value,
+            select: (value) => handle.send.Select({ value }),
+          }),
+        ),
+      )
+    }),
+)
+
+const Tab = component(
+  { tag: "Tab", inside: "Tabs" },
+  (props: { readonly value: string }) =>
+    Effect.gen(function* () {
+      const tabs = yield* TabsContext
+      return h.button(
+        {
+          "aria-selected": () => String(tabs.selected() === props.value),
+          onClick: () => tabs.select(props.value),
+        },
+        props.value,
+      )
+    }),
+)
+```
+
+`Members<"Tabs", "Tab", never, TabsContext>` lets the members need `TabsContext` (the third argument is their
+typed errors). `members("Tabs", props.children, Context.make(TabsContext, …))` makes `Tabs` their **provider**:
+the members, and every component inside them, run with that service, and it leaves the view's `R`, so
+`Tabs(…)` needs nothing above it. The service holds accessors, so members follow the parent's state.
+
+```ts snippets/views.test.ts
+  // @ts-expect-error `Plain` does not provide `TabsContext`
+  Plain({ children: Tab({ value: "a" }) })
+```
+
+tsc names the service: `TabsContext | Scope` "is not assignable to type `Scope`". A parent whose `Members` lets
+them need it but that does not pass it to `members` needs it itself: it is in its view's `R`, so `render`
+requires it (`Effect<…, never, TabsContext>` is not assignable). Providers nest, and the nearest one wins.
+A member placed through another member (a `Tab` in a `TabList` in `Tabs`) works when the middle parent lets
+its members need the service too: it passes it up to the provider.
+
+In JSX, pass the members as expressions: `<Tabs>{Tab({ value: "a" })}</Tabs>`. A component that reads a
+service cannot be a JSX tag, even inside its provider: TypeScript gives every tag expression the one type
+`JSX.Element`, which cannot depend on the component ("it is not possible to retrieve type information about the
+element… It is a black box", [TypeScript handbook](https://www.typescriptlang.org/docs/handbook/jsx.html#the-jsx-result-type)),
+so the service would leave the type unchecked. tsc refuses it: "`'TabLabel'` cannot be used as a JSX
+component. Its return type `View<"b", never, TabsContext | Scope>` is not a valid JSX element".
 
 ## Show and For
 

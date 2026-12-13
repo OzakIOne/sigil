@@ -37,3 +37,42 @@ export const AvatarGroup = component(
   (props: { readonly children: Members<"AvatarGroup"> }) =>
     h.div(members("AvatarGroup", props.children)),
 )
+
+// Context: a `SizedGroup` provides `AvatarSize` to its members; a
+// `SizedAvatar` reads it, so it fits only in a parent that provides it.
+export class AvatarSize extends Context.Service<
+  AvatarSize,
+  { readonly px: number }
+>()("forbidden/AvatarSize") {}
+
+export const SizedAvatar = component(
+  { tag: "Avatar", inside: "AvatarGroup" },
+  (props: { readonly name: string }) =>
+    Effect.gen(function* () {
+      const size = yield* AvatarSize
+      return h.span({ "data-px": String(size.px) }, props.name)
+    }),
+)
+
+export const SizedGroup = component(
+  { tag: "AvatarGroup" },
+  (props: {
+    readonly px: number
+    readonly children: Members<"AvatarGroup", string, never, AvatarSize>
+  }) =>
+    h.div(
+      members(
+        "AvatarGroup",
+        props.children,
+        Context.make(AvatarSize, { px: props.px }),
+      ),
+    ),
+)
+
+/** Lets its members need `AvatarSize` but does not provide it. */
+export const ForgetfulGroup = component(
+  { tag: "AvatarGroup" },
+  (props: {
+    readonly children: Members<"AvatarGroup", string, never, AvatarSize>
+  }) => h.div(members("AvatarGroup", props.children)),
+)
