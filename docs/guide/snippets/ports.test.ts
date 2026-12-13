@@ -1,10 +1,14 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- NodeHttpServer takes a Node server
+import { createServer } from "node:http"
+import { NodeHttpClient, NodeHttpServer } from "@effect/platform-node"
 import { it } from "@effect/vitest"
-import { Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, PubSub, Schema, Stream } from "effect"
+import { HttpRouter, HttpServer } from "effect/http"
 import { Socket } from "effect/socket"
 import { expect } from "vitest"
 import { component, For, h, render } from "sigil/dom"
 import { EventLog } from "sigil/log"
-import { Event, Machine, State, useMachine } from "sigil/machine"
+import { Actor, Event, Machine, State, useMachine } from "sigil/machine"
 import { Port } from "sigil/port"
 import { Replay } from "sigil/replay"
 
@@ -110,6 +114,94 @@ it("connects a port to a WebSocket in Effect land", () => {
   )
   expect(Layer.isLayer(socket)).toBe(true)
 })
+
+// Shared by the server and the app: what the server pushes.
+const prices = Port.make({
+  name: "prices",
+  incoming: Schema.Struct({ symbol: Schema.String, price: Schema.Number }),
+})
+
+const TickerState = State({
+  Paused: {},
+  Watching: { price: Schema.NullOr(Schema.Number), link: Port.Status },
+})
+const TickerEvent = Event({
+  Watch: {},
+  Pause: {},
+  Priced: { price: Schema.Number },
+  Link: { status: Port.Status },
+})
+
+const ticker = Machine.make({
+  name: "ticker",
+  state: TickerState,
+  event: TickerEvent,
+  initial: TickerState.Paused,
+})
+  .on(TickerState.Paused, TickerEvent.Watch, () =>
+    TickerState.Watching({ price: null, link: "Connecting" }),
+  )
+  .on(TickerState.Watching, TickerEvent.Pause, () => TickerState.Paused)
+  // Watching listens: the connection is open while it lasts.
+  .spawn(TickerState.Watching, ({ self }) =>
+    prices.listen(self, (quote) => TickerEvent.Priced({ price: quote.price })),
+  )
+  // Where the connection is, as state: Connecting, Open, Reconnecting.
+  .spawn(TickerState.Watching, ({ self }) =>
+    prices.status(self, (status) => TickerEvent.Link({ status })),
+  )
+  .on(TickerState.Watching, TickerEvent.Priced, ({ state, event }) =>
+    TickerState.Watching({ ...state, price: event.price }),
+  )
+  .on(TickerState.Watching, TickerEvent.Link, ({ state, event }) =>
+    TickerState.Watching({ ...state, link: event.status }),
+  )
+
+it.live("a port over server-sent events: one declaration, both sides", () =>
+  Effect.gen(function* () {
+    const quotes = yield* PubSub.unbounded<typeof prices.incoming.Type>()
+
+    // The server: GET /prices is a text/event-stream, each message encoded with `incoming`.
+    const routes = Port.serve(prices, {
+      path: "/prices",
+      events: () => Stream.fromPubSub(quotes),
+    })
+
+    const server = yield* Layer.build(
+      HttpRouter.serve(routes, {
+        disableLogger: true,
+        disableListenLog: true,
+      }).pipe(
+        Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0 })),
+      ),
+    )
+    const origin = HttpServer.formatAddress(
+      Context.get(server, HttpServer.HttpServer).address,
+    )
+
+    // The app: the same port, connected to those events.
+    const app = Port.layerEventSource(prices, `${origin}/prices`).pipe(
+      Layer.provide(NodeHttpClient.layerNodeHttp),
+      Layer.provideMerge(Layer.fresh(Replay.layer)),
+      Layer.provideMerge(EventLog.layer()),
+    )
+
+    yield* Effect.gen(function* () {
+      const handle = yield* Actor.make(ticker)
+      handle.send.Watch()
+      const watching = () => {
+        const state = handle.state()
+        return state._tag === "Watching" ? state : undefined
+      }
+      while (watching()?.link !== "Open") yield* Effect.sleep(5)
+      yield* PubSub.publish(quotes, { symbol: "EFCT", price: 101.5 })
+      while (watching()?.price === null) yield* Effect.sleep(5)
+      expect(watching()).toEqual(
+        TickerState.Watching({ price: 101.5, link: "Open" }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(app))
+  }).pipe(Effect.scoped),
+)
 
 const Flags = Schema.Struct({
   user: Schema.String,

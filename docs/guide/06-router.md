@@ -143,8 +143,25 @@ in `Reactivity.mutation`) reloads only that loader: a shown match gets its new d
 and a cached one loads again on its next visit. Invalidations within `reloadDelay` (32 ms) reload each match once.
 While it reloads, `match.refreshing()` is true and the old data stays; a failed reload keeps the data and sets
 `match.refreshError()`. `router.refresh` reloads every keyed loader; `router.invalidate` drops everything and
-reruns the whole navigation. Live queries over server-sent events, server rendering and single-flight writes are
-in [packages/sigil/AGENTS.md](../../packages/sigil/AGENTS.md#live-data-and-server-rendering).
+reruns the whole navigation.
 
 Defaults (intent preload after 50 ms, `pendingMs` 1000, `staleTime` 0, …) are in
 [design.md](../design.md#defaults).
+
+## Live data
+
+When the data comes from a server that others write to, the server tells the app which keys changed: its
+**live channel** (`Live.layer()`, `Live.route("/live")` from `sigil/server`) sends the keys each write
+invalidated as server-sent events, and `follow("/live")` (`sigil/live`), forked in the app's Scope, invalidates
+them here. The loaders that read them reload in place; a lost connection reconnects (`{ reconnect }`, a
+`Schedule`) and gets what it missed, or reloads every keyed loader when the server no longer has it.
+
+Live keys are for data pages show. Messages that go into a machine (a price feed, a chat) are a port:
+
+| What comes                                                     | Tool          | Who writes it                                             | Example                                                                                                             |
+| -------------------------------------------------------------- | ------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Server data a page shows changed: reload it                    | **Live keys** | the loaders and queries that read the keys reload         | `Live.route("/live")` on the server, `follow("/live")` in the app: a note saved elsewhere reloads `key("note", id)` |
+| Messages into or out of a machine: a feed, a chat, a game move | **a port**    | a machine: its state listens and turns each into an event | `Port.serve(prices, …)` on the server, `Port.layerEventSource(prices, url)` in the app; `prices.listen(self, …)`    |
+
+Ports over server-sent events are in [Ports](10-ports.md#over-http-server-sent-events). Server rendering and
+single-flight writes are in [packages/sigil/AGENTS.md](../../packages/sigil/AGENTS.md#live-data-and-server-rendering).

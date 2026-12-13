@@ -250,7 +250,8 @@ const isSelected = selector(handle.select((value) => value.count))
 ```
 
 The other inputs come from outside the app and are read-only too: `resource` and `query.use` (data that
-depends on accessors), loader data (`match.data()`), `fromStream` and `sse` (streams). `getOwner` and
+depends on accessors), loader data (`match.data()`), `fromStream` (streams). Messages from a server go into a machine through a
+[port](10-ports.md). `getOwner` and
 `runWithOwner` carry the current owner into a callback.
 
 ## Passing values down

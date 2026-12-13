@@ -1,6 +1,6 @@
 # Ports
 
-A **port** is the one typed door between an app and the outside world: a WebSocket, a third-party widget, the
+A **port** is the one typed door between an app and the outside world: a WebSocket, a server's event stream, a third-party widget, the
 page that embeds the app, `postMessage`, a browser extension. The idea is Elm's: few ports, rich messages, and
 the app owns its state; the outside only carries messages.
 
@@ -18,6 +18,19 @@ const chat = Port.make({
   outgoing: Schema.TaggedStruct("Say", { text: Schema.String }),
 })
 ```
+
+## Which one: Live keys or a port
+
+Two things come from the server in real time, and each has one tool:
+
+| What comes                                                     | Tool          | Who writes it                                             | Example                                                                                                             |
+| -------------------------------------------------------------- | ------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Server data a page shows changed: reload it                    | **Live keys** | the loaders and queries that read the keys reload         | `Live.route("/live")` on the server, `follow("/live")` in the app: a note saved elsewhere reloads `key("note", id)` |
+| Messages into or out of a machine: a feed, a chat, a game move | **a port**    | a machine: its state listens and turns each into an event | `Port.serve(prices, …)` on the server, `Port.layerEventSource(prices, url)` in the app; `prices.listen(self, …)`    |
+
+Live keys carry no data, only which keys changed: what a page shows stays the loaders' data, read again from
+the server. A port carries the data itself, decoded with its Schema, and the machine that listens is the only
+writer of what it becomes. A WebSocket, a widget or another tab is a port too.
 
 ## Inside: machines listen and send
 
@@ -93,10 +106,69 @@ in is JSON decoded with `incoming`, each message sent goes out as one JSON text 
   )
 ```
 
+## Over HTTP: server-sent events
+
+A port whose messages the server pushes needs no WebSocket: `Port.layerEventSource(port, url)` reads the
+server-sent events of `url`, each event's `data` JSON decoded with `incoming`. `Port.serve(port, { path, events })`
+is the server's side, a route of its `HttpRouter`: `events` is the Stream of messages for one app that connects,
+each encoded with the same Schema. The port is declared once and imported by both, so the two sides cannot
+disagree on a message. A port without `outgoing` sends nothing.
+
+```ts snippets/ports.test.ts
+// Shared by the server and the app: what the server pushes.
+const prices = Port.make({
+  name: "prices",
+  incoming: Schema.Struct({ symbol: Schema.String, price: Schema.Number }),
+})
+```
+
+```ts snippets/ports.test.ts
+    // The server: GET /prices is a text/event-stream, each message encoded with `incoming`.
+    const routes = Port.serve(prices, {
+      path: "/prices",
+      events: () => Stream.fromPubSub(quotes),
+    })
+```
+
+```ts snippets/ports.test.ts
+    // The app: the same port, connected to those events.
+    const app = Port.layerEventSource(prices, `${origin}/prices`).pipe(
+      Layer.provide(NodeHttpClient.layerNodeHttp),
+```
+
+The connection is open while a state listens: the first `listen` opens it, leaving the last listening state
+closes it. A connection that closes or fails is opened again, waiting `reconnect` between attempts (a
+`Schedule`; 250 ms doubling up to 10 s by default, starting over once a connection opens), and asks with the id
+of the last event it got as `Last-Event-ID`. Give `Port.serve` an `id` for each message and its `events`
+receives that id, so the server can send what was missed. A port with `outgoing` messages also gets
+`{ post: url }`: each message the app sends is POSTed as JSON, and `Port.serve`'s `receive` handles it,
+decoded with `outgoing` (anything else is a 400).
+
+## Connection status
+
+Where a port's connection is, is state like any other: `port.status(self, (status) => event)` in a state's
+`.spawn` sends the current status, then each change, as an event of the machine. Views read it from the
+machine; nothing else holds it. The status is a `Port.Status`: `Connecting` (not open yet), `Open`,
+`Reconnecting` (it was open, it closed, it is opening again), and `Closed` (no state listens, or the
+`reconnect` Schedule gave up). `Port.layerSocket` has the same status; a JS-land port is always `Open`.
+
+```ts snippets/ports.test.ts
+  // Watching listens: the connection is open while it lasts.
+  .spawn(TickerState.Watching, ({ self }) =>
+    prices.listen(self, (quote) => TickerEvent.Priced({ price: quote.price })),
+  )
+  // Where the connection is, as state: Connecting, Open, Reconnecting.
+  .spawn(TickerState.Watching, ({ self }) =>
+    prices.status(self, (status) => TickerEvent.Link({ status })),
+  )
+```
+
+Like messages, a status change that comes while the replay travels is held until `resume`.
+
 ## Rejected messages
 
-The outside is not trusted. A message the `incoming` Schema does not decode, or a socket frame that is not
-JSON, is dropped before any machine sees it and reported as `SIGIL_PORT_REJECTED`, with the Schema's issue.
+The outside is not trusted. A message the `incoming` Schema does not decode, or a socket frame or event that
+is not JSON, is dropped before any machine sees it and reported as `SIGIL_PORT_REJECTED`, with the Schema's issue.
 
 ## Recording and time travel
 
@@ -135,4 +207,5 @@ const Greeting = component((flags: typeof Flags.Type) =>
 ```
 
 The notes example has a chat page whose port goes between the app's tabs over a `BroadcastChannel`
-(`examples/notes/src/Chat.ts`).
+(`examples/notes/src/Chat.ts`). The dashboard example's prices are a port over server-sent events, served by
+`Port.serve` (`examples/dashboard/src/Market.ts`).

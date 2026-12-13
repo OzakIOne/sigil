@@ -8,25 +8,25 @@ as noise.
 
 ## Summary
 
-| Aspect                                            | sigil                       | effect/ui                             | Winner    | How measured                                                                             |
-| ------------------------------------------------- | --------------------------- | ------------------------------------- | --------- | ---------------------------------------------------------------------------------------- |
-| DOM writes for one counter click                  | 1 text node                 | 1 text node                           | tie       | [granularity.ts](../bench/vs/granularity.ts)                                             |
-| User code re-run for one click                    | 1 bound accessor            | 1 to 4 `view`s, plus a 1000-item list | sigil     | [granularity.ts](../bench/vs/granularity.ts)                                             |
-| Click, counter in its own component               | 0.16 ms                     | 0.04 ms                               | effect/ui | [granularity.ts](../bench/vs/granularity.ts)                                             |
-| Click, counter beside 1000 items in one component | 0.14 ms                     | 0.16 ms (0.05 ms with `h.lazy`)       | tie       | [granularity.ts](../bench/vs/granularity.ts)                                             |
-| js-framework-benchmark, 1k rows                   | faster on 5 of 9 operations | faster on swap, remove, 10k, clear    | mixed     | [run.ts](../bench/run.ts), [effectui.ts](../bench/dom/src/effectui.ts)                   |
-| Heap after 1k jfb rows                            | 7.0 MB                      | 4.4 MB                                | effect/ui | [run.ts](../bench/run.ts)                                                                |
-| Heap for 10 000 bound text nodes                  | 0.81 MB                     | 2.82 MB                               | sigil     | [granularity.ts](../bench/vs/granularity.ts)                                             |
-| Bundle, counter app (min+gzip)                    | 56.6 kB                     | 56.7 kB                               | tie       | [measure.ts](../bench/size/measure.ts) `--app`                                           |
-| Cold first render, counter                        | 51 ms                       | 42 ms                                 | effect/ui | [startup.ts](../bench/vs/startup.ts)                                                     |
-| Cold first render, 1000 rows                      | 81 ms                       | 63 ms                                 | effect/ui | [startup.ts](../bench/vs/startup.ts)                                                     |
-| Code for the list + form app                      | 104 lines, 755 tokens       | 78 lines, 609 tokens                  | effect/ui | [ceremony.ts](../bench/vs/ceremony.ts)                                                   |
-| Type checks: content model (`div` in `ul`)        | caught                      | not caught                            | sigil     | [types.ts](../bench/vs/types.ts)                                                         |
-| Type checks: missing service at mount             | caught                      | caught                                | tie       | [types.ts](../bench/vs/types.ts)                                                         |
-| Type checks: void children, event payloads        | caught                      | caught                                | tie       | [types.ts](../bench/vs/types.ts)                                                         |
-| Server render of the 1000-item page               | 1.39 ms                     | 0.55 ms                               | effect/ui | [ssr.ts](../bench/vs/ssr.ts)                                                             |
-| SSR with hydration                                | `renderPage` + `hydrate`    | state transfer, hydration, prerender  | tie       | reading the APIs                                                                         |
-| Server-sent events into one text node             | `sse(url, Schema)` accessor | via `AtomHttpApi` / stream queries    | sigil     | [sse.test.ts](../packages/sigil/test/sse.test.ts), [sse-check.ts](../bench/sse-check.ts) |
+| Aspect                                            | sigil                                  | effect/ui                             | Winner    | How measured                                                                                                         |
+| ------------------------------------------------- | -------------------------------------- | ------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| DOM writes for one counter click                  | 1 text node                            | 1 text node                           | tie       | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
+| User code re-run for one click                    | 1 bound accessor                       | 1 to 4 `view`s, plus a 1000-item list | sigil     | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
+| Click, counter in its own component               | 0.16 ms                                | 0.04 ms                               | effect/ui | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
+| Click, counter beside 1000 items in one component | 0.14 ms                                | 0.16 ms (0.05 ms with `h.lazy`)       | tie       | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
+| js-framework-benchmark, 1k rows                   | faster on 5 of 9 operations            | faster on swap, remove, 10k, clear    | mixed     | [run.ts](../bench/run.ts), [effectui.ts](../bench/dom/src/effectui.ts)                                               |
+| Heap after 1k jfb rows                            | 7.0 MB                                 | 4.4 MB                                | effect/ui | [run.ts](../bench/run.ts)                                                                                            |
+| Heap for 10 000 bound text nodes                  | 0.81 MB                                | 2.82 MB                               | sigil     | [granularity.ts](../bench/vs/granularity.ts)                                                                         |
+| Bundle, counter app (min+gzip)                    | 56.6 kB                                | 56.7 kB                               | tie       | [measure.ts](../bench/size/measure.ts) `--app`                                                                       |
+| Cold first render, counter                        | 51 ms                                  | 42 ms                                 | effect/ui | [startup.ts](../bench/vs/startup.ts)                                                                                 |
+| Cold first render, 1000 rows                      | 81 ms                                  | 63 ms                                 | effect/ui | [startup.ts](../bench/vs/startup.ts)                                                                                 |
+| Code for the list + form app                      | 104 lines, 755 tokens                  | 78 lines, 609 tokens                  | effect/ui | [ceremony.ts](../bench/vs/ceremony.ts)                                                                               |
+| Type checks: content model (`div` in `ul`)        | caught                                 | not caught                            | sigil     | [types.ts](../bench/vs/types.ts)                                                                                     |
+| Type checks: missing service at mount             | caught                                 | caught                                | tie       | [types.ts](../bench/vs/types.ts)                                                                                     |
+| Type checks: void children, event payloads        | caught                                 | caught                                | tie       | [types.ts](../bench/vs/types.ts)                                                                                     |
+| Server render of the 1000-item page               | 1.39 ms                                | 0.55 ms                               | effect/ui | [ssr.ts](../bench/vs/ssr.ts)                                                                                         |
+| SSR with hydration                                | `renderPage` + `hydrate`               | state transfer, hydration, prerender  | tie       | reading the APIs                                                                                                     |
+| Server-sent events into machine state             | `Port.layerEventSource` + `Port.serve` | via `AtomHttpApi` / stream queries    | sigil     | [port-eventsource.test.tsx](../packages/sigil/test/port-eventsource.test.tsx), [sse-check.ts](../bench/sse-check.ts) |
 
 In one sentence: both write only the changed text node to the DOM; sigil gets there by running one function,
 effect/ui by re-running whole `view`s and diffing. Now that sigil's state is machines, the two are much closer:
@@ -254,29 +254,34 @@ that differ, and single-flight writes; machine state is not sent yet, so a machi
 
 ## Server-sent events
 
-`sigil/sse` ([sse.ts](../packages/sigil/src/sse/sse.ts)) turns a server-sent event stream into an accessor:
+Server-sent events reach a sigil app through a port ([port.ts](../packages/sigil/src/port/port.ts)): the
+port is declared once with a Schema, the server serves it and the app reads it, and a machine state listens:
 
 ```ts
-const price = sse("/api/quotes", QuoteUpdate) // Accessor<AsyncResult<QuoteUpdate, SchemaError>>
-h.td(() => AsyncResult.getOrElse(price(), () => "…"))
+const quoteFeed = Port.make({ name: "quotes", incoming: QuoteUpdate })
+Port.serve(quoteFeed, { path: "/api/quotes", events: () => quotes }) // the server's route
+Port.layerEventSource(quoteFeed, "/api/quotes") // the app's side
+// in the feed machine: Live listens, and holds where the connection is
+.spawn(FeedState.Live, ({ self }) => quoteFeed.listen(self, (update) => FeedEvent.Received({ update })))
+.spawn(FeedState.Live, ({ self }) => quoteFeed.status(self, (status) => FeedEvent.Link({ status })))
 ```
 
 It is built on Effect's `HttpClient` and `Sse` parser, not on the browser's `EventSource`: each `data:` field is
-JSON-decoded with a Schema (a bad event is a typed `Failure`, not retried), the connection is a fiber the
-owner interrupts, it reconnects with `Last-Event-ID` after the server's `retry:` delay, and it runs in Node and
-in tests through any `HttpClient` layer. `events(url, schema)` gives the same as an Effect `Stream`.
+JSON-decoded with the port's Schema (a bad event is reported as `SIGIL_PORT_REJECTED` and dropped), the
+connection is open while a state listens, it reconnects on a `Schedule` with `Last-Event-ID`, its status
+(`Connecting`, `Open`, `Reconnecting`, `Closed`) is machine state, and it runs in Node and in tests through any
+`HttpClient` layer.
 
 Measured:
 
-- **Only the bound node changes.** [sse.test.ts](../packages/sigil/test/sse.test.ts) renders a heading, 50
-  static rows and one price; two events produce exactly two `characterData` records on the same text node.
-- **In the browser** (measured 2026-12-10, not run again), the dashboard example receives prices from a real SSE endpoint on the Vite server
-  ([quotesServer.ts](../examples/dashboard/src/quotesServer.ts)). [sse-check.ts](../bench/sse-check.ts): 13
-  events in 1.5 s, 39 DOM mutations (3 per event: two text nodes and one class), one open connection while
-  `Live`, the connection closed on `Pause` (0 mutations while paused) and a new one on `Resume`. The stream is
-  work owned by the connection machine's `Live` state, so nothing else tracks it.
-- **Reconnection** is tested with `TestClock`: after a `retry: 3000` and a closed body, no reconnect at 2999 ms,
-  a new request at 3000 ms carrying `last-event-id: 7`.
+- **Only the bound nodes change.** In the browser (measured 2026-12-13), the dashboard example receives prices
+  from `Port.serve` on the Vite server ([quotesServer.ts](../examples/dashboard/src/quotesServer.ts)).
+  [sse-check.ts](../bench/sse-check.ts): 11 events in 1.5 s, 33 DOM mutations (3 per event: two text nodes and
+  one class), one open connection while `Live`, the connection closed on `Pause` (0 mutations while paused) and
+  a new one on `Resume`.
+- **Reconnection and status** are tested against a real Node HTTP server
+  ([port-eventsource.test.tsx](../packages/sigil/test/port-eventsource.test.tsx)): a stream the server ends is
+  opened again with `last-event-id`, and the machine hears `Connecting`, `Open`, `Reconnecting`, `Open`.
 
 effect/ui and Effect Atom: Effect Atom reaches SSE through `AtomHttpApi`, which passes `sseOptions` to an
 `HttpApi` client endpoint that streams events, and effect/ui can consume a Stream in a stream query. Both need
@@ -286,5 +291,5 @@ still re-runs the reading component's `view` (§1). This was read in the source
 
 **Finding in Effect itself:** `Sse.decode`, `decodeSchema` and `decodeDataSchema` surface a `retry:` line as a
 stream failure. By the SSE spec, `retry:` only sets the reconnection delay; servers commonly send it first, so a
-consumer built on those channels drops the connection after the first event, so `sigil/sse` uses `Sse.makeParser`.
+consumer built on those channels drops the connection after the first event, so sigil's ports use `Sse.makeParser`.
 Worth reporting upstream.
