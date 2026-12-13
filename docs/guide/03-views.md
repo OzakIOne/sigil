@@ -44,6 +44,47 @@ fail with, `R` the Effect services they need. A component whose body is an Effec
 their children, and `render` requires the services and takes only `E = never`. JSX has one element type, so JSX children must need no service:
 build a component that needs one with `h`, or give it the service as a prop.
 
+## Compound components
+
+A component can declare its own tag, and the parent it belongs to. Its view is then a **member**: it fits only
+in the children of that parent, never in an element, a page or a renderer. This catches React's compound
+component mistakes (a `Tab` outside its `TabList`) at compile time:
+
+```ts snippets/views.test.ts
+const Avatar = component(
+  { tag: "Avatar", inside: "AvatarGroup" },
+  (props: { readonly name: string }) => h.span(props.name),
+)
+
+const AvatarGroup = component(
+  { tag: "AvatarGroup" },
+  (props: { readonly children: Members<"AvatarGroup"> }) =>
+    h.div({ class: "avatars" }, members("AvatarGroup", props.children)),
+)
+```
+
+```ts snippets/views.test.ts
+    const group = AvatarGroup({
+      children: [Avatar({ name: "Ada" }), Avatar({ name: "Bo" })],
+    })
+    // @ts-expect-error an `AvatarGroup` holds only its `Avatar`s
+    AvatarGroup({ children: h.div("Ada") })
+    // @ts-expect-error an `Avatar` fits only inside an `AvatarGroup`
+    h.div(Avatar({ name: "Ada" }))
+```
+
+`Avatar`'s view is a `View<Inside<"AvatarGroup", "Avatar">>`, and `Members<"AvatarGroup">` is the content that
+holds them. tsc names the mistake: an `Avatar` in a `div` is "`Inside<"AvatarGroup", "Avatar">` is not
+assignable to type `string`", a `div` in the group is "not assignable to type `Members<"AvatarGroup">`". The
+parent's body places its members with `members("AvatarGroup", props.children)`. `For`, `Show`, accessors,
+arrays, `recover` and `provideService` keep the tag, so a list of `Avatar`s is still members. A parent can
+narrow by name (`Members<"Tabs", "TabList">`). By default members cannot fail and need no service: wrap one in
+`recover` (with a member as the fallback) or `provideService` first.
+
+In JSX, a member is not a tag (`<Avatar />` is an error): pass it as an expression,
+`<AvatarGroup>{Avatar({ name: "Ada" })}</AvatarGroup>`. The rest is checked as with `h`: a member in a JSX
+element and a JSX element or text inside the group are type errors.
+
 ## Show and For
 
 ```ts snippets/views.test.ts

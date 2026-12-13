@@ -11,7 +11,10 @@ import {
  * The optional JSX adapter: `jsxImportSource: "@sigil/jsx"`. It produces the
  * same Views as `h`, so JSX and builder code mix freely. JSX cannot type
  * children (every expression is `JSX.Element`), so use `h` where the content
- * model matters.
+ * model matters. Compound components are checked: a member (a component
+ * declared `inside` a parent) is not a `JSX.Element`, so it is passed as an
+ * expression, `<AvatarGroup>{Avatar({ name })}</AvatarGroup>`, and fits
+ * nowhere else; the parent refuses JSX elements and text.
  *
  * For the same reason a JSX expression cannot carry the services its
  * components need. So JSX only accepts components that need none (Effect

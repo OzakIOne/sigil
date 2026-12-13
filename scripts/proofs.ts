@@ -259,6 +259,80 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "avatar-group-holds-a-div.ts",
+    line: 5,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Type 'View<\"div\", never, never>' is not assignable to type 'Members<\"AvatarGroup\">'.",
+      },
+    ],
+  },
+  {
+    file: "avatar-outside-its-group.ts",
+    line: 5,
+    errors: [
+      {
+        code: "TS2769",
+        text: "Argument of type 'View<Inside<\"AvatarGroup\", \"Avatar\">, never, never>' is not assignable to parameter of type 'Child<unknown>'.\nType 'View<Inside<\"AvatarGroup\", \"Avatar\">, never, never>' is not assignable to type 'View<string, unknown, unknown>'.\nType 'Inside<\"AvatarGroup\", \"Avatar\">' is not assignable to type 'string'.",
+      },
+    ],
+  },
+  {
+    file: "avatar-at-render-root.ts",
+    line: 5,
+    errors: [
+      {
+        code: "TS2345",
+        text: "Argument of type 'View<Inside<\"AvatarGroup\", \"Avatar\">, never, never>' is not assignable to parameter of type 'Child'.",
+      },
+    ],
+  },
+  {
+    file: "page-is-an-avatar.ts",
+    line: 5,
+    errors: [
+      {
+        code: "TS2345",
+        text: "Type 'Inside<\"AvatarGroup\", \"Avatar\">' is not assignable to type 'string'.",
+      },
+    ],
+  },
+  {
+    file: "jsx-avatar-group-holds-a-div.tsx",
+    line: 6,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Type 'ServiceFreeChild' is not assignable to type 'Members<\"AvatarGroup\">'.",
+      },
+    ],
+  },
+  {
+    file: "jsx-avatar-in-a-div.tsx",
+    line: 4,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Type 'View<Inside<\"AvatarGroup\", \"Avatar\">, never, never>' is not assignable to type 'ServiceFreeChild'.",
+      },
+    ],
+  },
+  {
+    file: "jsx-avatar-tag.tsx",
+    line: 6,
+    errors: [
+      {
+        code: "TS2786",
+        text: "'Avatar' cannot be used as a JSX component.\nIts return type 'View<Inside<\"AvatarGroup\", \"Avatar\">, never, never>' is not a valid JSX element.",
+      },
+      {
+        code: "TS2322",
+        text: "Type 'ServiceFreeChild' is not assignable to type 'Members<\"AvatarGroup\">'.",
+      },
+    ],
+  },
+  {
     file: "render-unhandled-typed-error.ts",
     line: 12,
     errors: [

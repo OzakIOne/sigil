@@ -5,6 +5,8 @@ import {
   component,
   For,
   h,
+  type Members,
+  members,
   render,
   renderUnsafe,
   Show,
@@ -66,6 +68,33 @@ it("children are typed by the HTML content model", () => {
     "<ul><li>a</li><li>b</li></ul>",
   )
 })
+
+const Avatar = component(
+  { tag: "Avatar", inside: "AvatarGroup" },
+  (props: { readonly name: string }) => h.span(props.name),
+)
+
+const AvatarGroup = component(
+  { tag: "AvatarGroup" },
+  (props: { readonly children: Members<"AvatarGroup"> }) =>
+    h.div({ class: "avatars" }, members("AvatarGroup", props.children)),
+)
+
+it.effect("a compound component takes only its members", () =>
+  Effect.gen(function* () {
+    const group = AvatarGroup({
+      children: [Avatar({ name: "Ada" }), Avatar({ name: "Bo" })],
+    })
+    // @ts-expect-error an `AvatarGroup` holds only its `Avatar`s
+    AvatarGroup({ children: h.div("Ada") })
+    // @ts-expect-error an `Avatar` fits only inside an `AvatarGroup`
+    h.div(Avatar({ name: "Ada" }))
+
+    const container = document.createElement("div")
+    yield* render(group, container)
+    expect(container.querySelector(".avatars")!.textContent).toBe("AdaBo")
+  }).pipe(Effect.scoped),
+)
 
 const Todo = Schema.Struct({ id: Schema.Number, title: Schema.String })
 const todoList = valueMachine({

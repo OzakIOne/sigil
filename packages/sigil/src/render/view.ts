@@ -79,8 +79,23 @@ const currentHost = (): Host => {
 const ViewTypeId: unique symbol = Symbol.for("sigil/View")
 
 /**
- * A lazily built piece of UI. `T` is the tag of its root element, which lets
- * a view API type children: a list accepts only `View<"li">`. `E` and `R`
+ * The tag of a member view: one that fits only in the children of `Parent`,
+ * typed `Members<Parent>`, and not in any other child (`Child` holds
+ * only string tags). `component({ tag: "Avatar", inside: "AvatarGroup" }, …)`
+ * makes views tagged `Inside<"AvatarGroup", "Avatar">`.
+ */
+export interface Inside<Parent extends string, Name extends string = string> {
+  readonly "only inside": Parent
+  readonly member: Name
+}
+
+/** What a view's tag can be: an element or component tag, or a member's `Inside`. */
+export type Tag = string | Inside<string, string>
+
+/**
+ * A lazily built piece of UI. `T` is the tag of its root element, or the tag
+ * its component declares, which lets a view API type children: a list
+ * accepts only `View<"li">`, an `AvatarGroup` only `View<Inside<"AvatarGroup">>`. `E` and `R`
  * are in `Effect<A, E, R>`'s order. `E` is the typed errors its component
  * bodies can fail with: renderers take only views whose `E` is `never`, so a
  * failure nothing handles is a type error (`recover` handles them). `R` is
@@ -90,7 +105,7 @@ const ViewTypeId: unique symbol = Symbol.for("sigil/View")
  * `View<string>`.
  */
 export interface View<
-  out T extends string = string,
+  out T extends Tag = string,
   out E = never,
   out R = never,
 > {
@@ -120,8 +135,31 @@ export type Child<E = never> = Content<
   View<string, E, unknown> | string | number | true
 >
 
-/** Children restricted to views whose root element is one of `T`. */
-export type Only<T extends string> = Content<View<T, unknown, unknown>>
+/** Children restricted to views whose tag is one of `T`. */
+export type Only<T extends Tag> = Content<View<T, unknown, unknown>>
+
+/**
+ * The children of a compound component's parent: views of its members
+ * (`Name` narrows which), whose typed errors are `E` and services `R`. By
+ * default they cannot fail and need no service but a body's `Scope`: a
+ * member that can is placed through `recover` or `provideService`, or the
+ * parent declares what it lets them bring, and so needs itself.
+ */
+export type Members<
+  Parent extends string,
+  Name extends string = string,
+  E = never,
+  R = Scope.Scope,
+> = Content<View<Inside<Parent, Name>, E, R>>
+
+/**
+ * Any content a builder passes through without placing it in an element:
+ * children and member views. `component`, `For`, `Show` and `recover` take
+ * it, and their view keeps its tag (`TagOf`), so a member stays a member.
+ */
+export type AnyContent = Content<
+  View<Tag, unknown, unknown> | string | number | true
+>
 
 /**
  * A child that needs no services. Components with Effect bodies (`Scope`)
@@ -142,7 +180,7 @@ export type ServicesOf<
   Depth extends ReadonlyArray<0> = [],
 > = Depth["length"] extends 8
   ? never
-  : C extends View<string, unknown, infer R>
+  : C extends View<Tag, unknown, infer R>
     ? R
     : C extends () => infer X
       ? ServicesOf<X, [...Depth, 0]>
@@ -163,7 +201,7 @@ export type ErrorsOf<
     // no error: its own error is already reported, not a second one here.
     0 extends 1 & C
     ? never
-    : C extends View<string, infer E, unknown>
+    : C extends View<Tag, infer E, unknown>
       ? E
       : C extends () => infer X
         ? ErrorsOf<X, [...Depth, 0]>
@@ -171,7 +209,7 @@ export type ErrorsOf<
           ? ErrorsOf<X, [...Depth, 0]>
           : never
 
-export const view = <T extends string = string, R = never, E = never>(
+export const view = <T extends Tag = string, R = never, E = never>(
   build: () => ReadonlyArray<HostNode>,
 ): View<T, E, R> => ({ [ViewTypeId]: brand, build }) as unknown as View<T, E, R>
 
@@ -182,7 +220,7 @@ export const isView = (u: unknown): u is View =>
 
 /** Builds every node of `child`, in order. Accessors become reactive regions. */
 export const nodes = (
-  child: Child<unknown>,
+  child: AnyContent,
   out: Array<HostNode> = [],
 ): Array<HostNode> => {
   if (child === null || child === undefined || typeof child === "boolean")
@@ -190,11 +228,11 @@ export const nodes = (
   if (typeof child === "string" || typeof child === "number") {
     out.push(currentHost().createText(String(child)))
   } else if (Array.isArray(child)) {
-    for (const c of child as ReadonlyArray<Child<unknown>>) nodes(c, out)
+    for (const c of child as ReadonlyArray<AnyContent>) nodes(c, out)
   } else if (isView(child)) {
     out.push(...child.build())
   } else if (typeof child === "function") {
-    region(child as Accessor<Child<unknown>>, out)
+    region(child as Accessor<AnyContent>, out)
   }
   return out
 }
@@ -229,10 +267,7 @@ const range = (host: Host, start: HostNode, end: HostNode): Array<HostNode> => {
  * between two markers, and updates replace whatever is between them now
  * (including nodes a nested region inserted later).
  */
-const region = (
-  accessor: Accessor<Child<unknown>>,
-  out: Array<HostNode>,
-): void => {
+const region = (accessor: Accessor<AnyContent>, out: Array<HostNode>): void => {
   const host = currentHost()
   let text: HostNode | undefined
   let start: HostNode | undefined
@@ -328,12 +363,30 @@ export const element = <T extends string>(
     return [el]
   })
 
-/** The tag a view-returning function produces, for typed children. */
-export type TagOf<V> = V extends View<infer T, unknown, unknown> ? T : string
+/**
+ * The tags of every view in `C`, through accessors and lists; text is
+ * `string`, nothing (`null`, `false`) adds none. A component keeps it, so
+ * `component(() => h.li("a"))` fits in a list and one returning a member
+ * stays a member.
+ */
+export type TagOf<
+  C,
+  Depth extends ReadonlyArray<0> = [],
+> = Depth["length"] extends 8
+  ? never
+  : 0 extends 1 & C
+    ? string
+    : C extends View<infer T, unknown, unknown>
+      ? T
+      : C extends () => infer X
+        ? TagOf<X, [...Depth, 0]>
+        : C extends ReadonlyArray<infer X>
+          ? TagOf<X, [...Depth, 0]>
+          : C extends string | number
+            ? string
+            : never
 
-const isEffect = (
-  u: unknown,
-): u is Effect.Effect<Child<unknown>, unknown, never> =>
+const isEffect = (u: unknown): u is Effect.Effect<AnyContent, unknown, never> =>
   typeof u === "object" && u !== null && "~effect/Effect" in u
 
 const runtimeOf = (caller: string): Runtime => {
@@ -363,10 +416,37 @@ export const withRuntime = <A>(
 export const currentContext = (caller: string) => runtimeOf(caller).context
 
 /**
+ * What `component` can declare about its view: its own `tag`, instead of its
+ * root element's, and `inside`, the parent tag it is a member of.
+ */
+export interface ComponentOptions<
+  Name extends string,
+  Parent extends string = never,
+> {
+  readonly tag: Name
+  /** The parent whose children it fits in: its view is a member, tagged `Inside<Parent, Name>`, and fits nowhere else. */
+  readonly inside?: Parent
+}
+
+/** The tag of the views of a component declared with `{ tag: Name, inside?: Parent }`. */
+export type DeclaredTag<Name extends string, Parent extends string> = [
+  Parent,
+] extends [never]
+  ? Name
+  : Inside<Parent, Name>
+
+/**
  * Declares a component: `fn` runs when the view is built, under the owner
  * that inserts it. It takes the props `fn` takes, or none: `Item({ label })`,
  * `Outlet()`. Its root tag is kept, so `component((p) => h.li(...))` fits in
  * a list.
+ *
+ * Options first declare its own tag: `component({ tag: "AvatarGroup" }, fn)`
+ * is a `View<"AvatarGroup">`. With `inside`, it is a member of a compound
+ * component: `component({ tag: "Avatar", inside: "AvatarGroup" }, fn)` is a
+ * `View<Inside<"AvatarGroup", "Avatar">>`, which fits only in children typed
+ * `Members<"AvatarGroup">`: not in an element, a page or a renderer. The
+ * parent's body places them with `members("AvatarGroup", props.children)`.
  *
  * The body may be an Effect: `component(() => Effect.gen(function* () { const
  * notes = yield* Notes; ... }))`. It runs synchronously (a body must not
@@ -380,8 +460,36 @@ export const currentContext = (caller: string) => runtimeOf(caller).context
  * function's name.
  */
 export function component<
+  const Name extends string,
   Args extends [] | [props: unknown],
-  V extends Child<unknown>,
+  V extends AnyContent,
+  E,
+  R,
+  const Parent extends string = never,
+>(
+  options: ComponentOptions<Name, Parent>,
+  fn: (...args: Args) => Effect.Effect<V, E, R>,
+): (
+  ...args: Args
+) => View<
+  DeclaredTag<Name, Parent>,
+  ErrorsOf<V> | E,
+  ServicesOf<V> | R | Scope.Scope
+>
+export function component<
+  const Name extends string,
+  Args extends [] | [props: unknown],
+  V extends AnyContent,
+  const Parent extends string = never,
+>(
+  options: ComponentOptions<Name, Parent>,
+  fn: (...args: Args) => V,
+): (
+  ...args: Args
+) => View<DeclaredTag<Name, Parent>, ErrorsOf<V>, ServicesOf<V>>
+export function component<
+  Args extends [] | [props: unknown],
+  V extends AnyContent,
   E,
   R,
 >(
@@ -391,13 +499,16 @@ export function component<
 ) => View<TagOf<V>, ErrorsOf<V> | E, ServicesOf<V> | R | Scope.Scope>
 export function component<
   Args extends [] | [props: unknown],
-  V extends Child<unknown>,
+  V extends AnyContent,
 >(
   fn: (...args: Args) => V,
 ): (...args: Args) => View<TagOf<V>, ErrorsOf<V>, ServicesOf<V>>
 export function component(
-  fn: (...args: ReadonlyArray<unknown>) => unknown,
-): (...args: ReadonlyArray<unknown>) => View {
+  ...declaration: ReadonlyArray<unknown>
+): (...args: ReadonlyArray<unknown>) => View<Tag, unknown, unknown> {
+  const fn = declaration[declaration.length - 1] as (
+    ...args: ReadonlyArray<unknown>
+  ) => unknown
   const name = fn.name === "" ? "anonymous" : fn.name
   return (...args) =>
     view(() =>
@@ -405,18 +516,33 @@ export function component(
         const out = fn(...args)
         return isEffect(out)
           ? runtimeOf(`component "${name}"`).runBody(name, out, (child) =>
-              nodes(child as Child<unknown>),
+              nodes(child as AnyContent),
             )
-          : nodes(out as Child<unknown>)
+          : nodes(out as AnyContent)
       }),
     )
 }
 
+/**
+ * Places the members of `parent` in the parent's own markup: a compound
+ * component's body writes `h.div(members("AvatarGroup", props.children))`.
+ * It keeps their errors and services and drops their placement, so call it
+ * only in the body of the component they are members of.
+ */
+export const members = <
+  const Parent extends string,
+  const C extends Content<View<Inside<NoInfer<Parent>>, unknown, unknown>>,
+>(
+  _parent: Parent,
+  children: C,
+): View<string, ErrorsOf<C>, ServicesOf<C>> =>
+  view<string, ServicesOf<C>, ErrorsOf<C>>(() => nodes(children))
+
 /** Renders `children` while `when` is truthy, else `fallback`. */
 export const Show = <
   T,
-  V extends Child<unknown>,
-  F extends Child<unknown> = undefined,
+  V extends AnyContent,
+  F extends AnyContent = undefined,
 >(props: {
   readonly when: Accessor<T | null | undefined | false>
   readonly fallback?: F
@@ -479,7 +605,7 @@ const longestIncreasing = (indices: ReadonlyArray<number>): Set<number> => {
  * one go, and an emptied list is cleared in one host call when it can be.
  * The result keeps the row tag.
  */
-export const For = <T, V extends Child<unknown>>(props: {
+export const For = <T, V extends AnyContent>(props: {
   readonly each: Accessor<ReadonlyArray<T>>
   readonly key?: (item: T) => unknown
   readonly fallback?: V

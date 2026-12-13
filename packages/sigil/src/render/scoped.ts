@@ -13,6 +13,7 @@ import {
 } from "../signal/core.ts"
 import type { Runtime } from "../signal/services.ts"
 import {
+  type AnyContent,
   type Child,
   type ErrorsOf,
   type HostNode,
@@ -20,6 +21,7 @@ import {
   mountUnsafe,
   nodes,
   type ServicesOf,
+  type Tag,
   type TagOf,
   view,
   type View,
@@ -204,17 +206,17 @@ export const provideService: {
   <I, S>(
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
-  ): <T extends string, R, E>(
+  ): <T extends Tag, R, E>(
     self: View<T, E, R>,
   ) => View<T, E, Exclude<R, I> | Scope.Scope>
-  <T extends string, R, E, I, S>(
+  <T extends Tag, R, E, I, S>(
     self: View<T, E, R>,
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
   ): View<T, E, Exclude<R, I> | Scope.Scope>
 } = dual(
   3,
-  <T extends string, R, E, I, S>(
+  <T extends Tag, R, E, I, S>(
     self: View<T, E, R>,
     tag: Context.Key<I, S>,
     service: S,
@@ -237,18 +239,18 @@ export const provideService: {
  * fallback a microtask later.
  */
 export const recover: {
-  <E, F extends Child<unknown>>(
+  <E, F extends AnyContent>(
     fallback: (error: E) => F,
-  ): <T extends string, R>(
+  ): <T extends Tag, R>(
     self: View<T, E, R>,
   ) => View<T | TagOf<F>, ErrorsOf<F>, R | ServicesOf<F>>
-  <T extends string, R, E, F extends Child<unknown>>(
+  <T extends Tag, R, E, F extends AnyContent>(
     self: View<T, E, R>,
     fallback: (error: E) => F,
   ): View<T | TagOf<F>, ErrorsOf<F>, R | ServicesOf<F>>
 } = dual(
   2,
-  <T extends string, R, E, F extends Child<unknown>>(
+  <T extends Tag, R, E, F extends AnyContent>(
     self: View<T, E, R>,
     fallback: (error: E) => F,
   ): View<T | TagOf<F>, ErrorsOf<F>, R | ServicesOf<F>> =>
