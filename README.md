@@ -68,28 +68,40 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 
 ## Compared
 
-|                                                          | effect/ui | TanStack Start | Solid (SolidStart) | sigil |
-| -------------------------------------------------------- | :-------: | :------------: | :----------------: | :---: |
-| Fine-grained updates (no virtual DOM)                    |    ❌     |       ❌       |         ✅         |  ✅   |
-| Server rendering with hydration                          |    ✅     |       ✅       |         ✅         |  ✅   |
-| Streaming server rendering                               |    ❌     |       ✅       |         ✅         |  ❌   |
-| Layout router (nested routes, outlets)                   |    ❌     |       ✅       |         ✅         |  ✅   |
-| Route loaders before render                              |    ❌     |       ✅       |         ✅         |  ✅   |
-| Typed route params and search                            |    ✅     |       ✅       |         ✅         |  ✅   |
-| Preloading on hover                                      |    ✅     |       ✅       |         ✅         |  ✅   |
-| Typed errors                                             |    ✅     |       ❌       |         ❌         |  ✅   |
-| Missing dependencies caught at compile time              |    ✅     |       ❌       |         ❌         |  ✅   |
-| Cancellation of all async work                           |    ✅     |       ❌       |         ❌         |  ✅   |
-| Markup checked at compile time (no `div` in `ul`)        |    ❌     |       ❌       |         ❌         |  ✅   |
-| State changes only through events                        |    ✅     |       ❌       |         ❌         |  ✅   |
-| Statecharts for component state                          |    ❌     |       ❌       |         ❌         |  ✅   |
-| Headless accessible components                           |    ✅     |       ❌       |         ❌         |  ✅   |
-| Renderer adapters (DOM, server, terminal, other UI libs) |    ✅     |       ❌       |         ✅         |  ✅   |
-| Testable without a browser                               |    ✅     |       ❌       |         ❌         |  ✅   |
-| Offline outbox for writes                                |    ❌     |       ❌       |         ❌         |  ✅   |
-| Event log readable by AI agents (MCP)                    |    ✅     |       ❌       |         ❌         |  ✅   |
-| In-page devtools                                         |    ✅     |       ✅       |         ✅         |  ❌   |
-| Hot module replacement                                   |    ❌     |       ✅       |         ✅         |  ❌   |
+✅ yes · ❌ no · 🟡 partly, or not sure (see the note)
+
+|                                                                  | effect/ui | TanStack Start | Solid (SolidStart) | sigil |
+| ---------------------------------------------------------------- | :-------: | :------------: | :----------------: | :---: |
+| Fine-grained updates (no virtual DOM)                            |    ❌     |       ❌       |         ✅         |  ✅   |
+| Server rendering with hydration                                  |    ✅     |       ✅       |         ✅         |  ✅   |
+| Streaming server rendering                                       |    ❌     |       ✅       |         ✅         |  ❌   |
+| Layout router (nested routes, outlets)                           |    ❌     |       ✅       |         ✅         |  ✅   |
+| Route loaders before render                                      |    ❌     |       ✅       |         ✅         |  ✅   |
+| Typed route params and search                                    |    ✅     |       ✅       |         ✅         |  ✅   |
+| Preloading on hover                                              |    ✅     |       ✅       |         ✅         |  ✅   |
+| Typed errors                                                     |    ✅     |       ❌       |         ❌         |  ✅   |
+| Missing dependencies caught at compile time                      |    ✅     |       ❌       |         ❌         |  ✅   |
+| End-to-end cancellation (leaving a page stops the server work)   |    🟡¹    |      🟡²       |         ❌         |  ❌   |
+| Typed composition (which children a component accepts)           |    ❌     |       ❌       |         ❌         |  ❌   |
+| Replayable sessions (time travel)                                |    ✅     |       ❌       |         ❌         |  ❌   |
+| Statecharts for component state                                  |    ❌     |       ❌       |         ❌         |  ✅   |
+| Headless accessible components                                   |    ✅     |       ❌       |         ❌         |  ✅   |
+| One typed design system for every renderer (web, canvas, native) |    ❌     |       ❌       |         ❌         |  ❌   |
+| Renderer adapters (DOM, server, terminal, other UI libs)         |    ✅     |       ❌       |         ✅         |  ✅   |
+| Testable without a browser                                       |    ✅     |       ❌       |         ❌         |  ✅   |
+| Live queries (the server pushes changes)                         |    🟡³    |       ❌       |         ❌         |  ✅   |
+| Cross-tab sync                                                   |    🟡⁴    |      🟡⁵       |        🟡⁴         |  ✅   |
+| Offline-first writes                                             |    🟡⁴    |      🟡⁵       |        🟡⁴         |  ✅   |
+| Event log readable by AI agents (MCP)                            |    ✅     |       ❌       |         ❌         |  ✅   |
+| WebMCP tools for every action                                    |    🟡⁴    |       ❌       |         ❌         |  ❌   |
+| In-page devtools                                                 |    ✅     |       ✅       |         ✅         |  ❌   |
+| Hot module replacement                                           |    ❌     |       ✅       |         ✅         |  ❌   |
+
+1. Fibers are interrupted in the browser; whether the server handler stops too is not checked.
+2. Loaders get an `AbortSignal`; server functions and the rest of the app's async work don't.
+3. Queries reload on Effect `Reactivity` keys; no channel from the server to the browser was found.
+4. Not found in its docs or source; not ruled out.
+5. Not in TanStack Start itself; TanStack Query's add-ons (broadcast, persisted mutations) cover part of it.
 
 ## Read
 
