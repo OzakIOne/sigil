@@ -5,16 +5,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./vite": "./src/vite.ts",
     "./terminal": "./src/terminal.ts"
   },
   "dependencies": {
-    "@sigil/terminal": "workspace:*",
-    "yumcss": "github:astahmer/yumcss#e0a6d555a47c67b7f3b9f6fd70985f7b7252a22b&path:/packages/yumcss",
-    "oxc-parser": "0.148.0"
-  },
-  "peerDependencies": {
-    "vite": "8.3.8"
+    "@sigil/style": "workspace:*"
   },
   "sideEffects": false
 }

@@ -7,6 +7,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "dependencies": {
+    "@sigil/style": "workspace:*"
+  },
   "peerDependencies": {
     "vite": "8.3.8"
   }

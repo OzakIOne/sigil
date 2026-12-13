@@ -1,8 +1,38 @@
 # Styling
 
-Examples style with [yumcss](https://github.com/astahmer/yumcss) through `@sigil/design`: typed style objects
-checked against sigil's **preset**, compiled to atomic CSS at build time. The details, sizes and limits are in
-[styling.md](../styling.md).
+sigil styles with `@sigil/style`, built on [yumcss](https://github.com/astahmer/yumcss). An app writes its
+**design system** once, as a typed **preset**, and every host draws from it:
+
+- **Typed tokens.** A property takes the preset's tokens only: an off-palette color, a spacing step that does
+  not exist or an unlisted property is a compile error.
+- **Build-time atomic CSS, no runtime on the web.** Each `css.class(...)` call becomes a string literal; its rules
+  go to one stylesheet, one rule per (condition, property, value), shared by the whole app.
+- **The same styles on every host.** A **portable style** (`$frame`, `$layout`, `$text`) is atomic CSS in the
+  browser, props in a terminal and a style object in React Native.
+
+The details, sizes and limits are in [styling.md](../styling.md).
+
+## Setup
+
+The design system is a module named `design` (or `css`) that exports its css instance:
+
+```ts
+// src/design.ts
+import { createCss, define, presetConditions } from "@sigil/style"
+
+export const preset = define.preset(define.theme({ config: {}, tokens }), {
+  strict: true,
+  conditions: { ...presetConditions, _dark: "[data-theme=dark] &" },
+  properties: { display: true, padding: { $tokens: "spacing" } },
+})
+export const css = createCss(preset)
+
+// vite.config.ts
+export default defineConfig({ plugins: [sigil({ style: css })] })
+```
+
+`sigil({ style: css })` compiles every static `css.class` call imported from that module and adds the
+stylesheet to the page: no CSS import, no other plugin. The examples share one design system, `@sigil/design`.
 
 ## Typed styles in the builder
 
@@ -21,8 +51,8 @@ const styles = {
 }
 ```
 
-Arguments merge left to right, so shared declarations live in a plain object. At build time each call becomes a
-string literal and its rules go to one stylesheet; nothing of yumcss is left in the bundle.
+Arguments merge left to right, so shared declarations live in a plain object of the same module. At build time
+each call becomes a string literal and its rules go to one stylesheet; nothing of yumcss is left in the bundle.
 
 ## Reactive classes
 
@@ -53,26 +83,45 @@ css.class({ padding: "13px" })
 css.class({ float: "left" })
 ```
 
-## The same tokens in a terminal
+## One style, every host
 
-`@sigil/design/terminal` lowers yumcss's design vocabulary (`$frame`, `$layout`, `$text`) to `@sigil/terminal`
-props: lengths become cells, palette colors become ANSI colors.
+A style written in the design vocabulary is drawn by every **style backend**, from the same tokens: atomic
+classes on the web, cells and named colors in a terminal (`terminalStyle`), unitless numbers in React Native
+(`nativeStyle`).
 
 ```ts snippets/styling.test.ts
-const frame = box({
-  $frame: { border: "$cyan-400", corners: "md", padX: "sm" },
-  $layout: { flow: "stackX", gap: "sm" },
-})
-const ok = text({ $text: { color: "$green-400", weight: "strong" } })
+  const card = {
+    $frame: { border: "$cyan-400", corners: "md", padX: "sm" },
+    $layout: { flow: "stackX", gap: "sm" },
+  } as const
+  const ok = { $text: { color: "$green-400", weight: "strong" } } as const
 
-expect(frame).toEqual({
-  border: "round",
-  borderColor: "cyan",
-  paddingX: 1,
-  direction: "row",
-  gap: 1,
-})
-expect(ok).toEqual({ color: "green", bold: true })
+  // The web: one atomic class per declaration, a string literal after the build.
+  expect(css.class(card).split(" ")).toHaveLength(6)
+  // A terminal: cells and named colors.
+  expect(box(card)).toEqual({
+    border: "round",
+    borderColor: "cyan",
+    paddingX: 1,
+    direction: "row",
+    gap: 1,
+  })
+  expect(text(ok)).toEqual({ color: "green", bold: true })
+  // React Native: unitless numbers.
+  expect(nativeStyle(preset)(card)).toEqual({
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "#22d3ee",
+    paddingHorizontal: 8,
+    display: "flex",
+    flexDirection: "row",
+    gap: 8,
+  })
 ```
 
-Spread the result into `t.box` / `t.text` props: `t.box({ ...frame, title: "CPU" }, …)`.
+Spread a terminal result into `t.box` / `t.text` props (`t.box({ ...box(card), title: "CPU" }, …)`) and pass a
+native one to `style` (`<View style={native(card)} />`). A condition such as `_dark` is a selector on the web; a
+terminal or native backend decides it with a function (`conditions: { dark: () => scheme === "dark" }`). A
+declaration a host cannot draw (a shadow in a terminal, a gradient in React Native) throws instead of being
+dropped.

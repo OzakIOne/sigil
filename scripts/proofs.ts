@@ -433,6 +433,66 @@ const proofs: ReadonlyArray<Proof> = [
       },
     ],
   },
+  {
+    file: "style-color-not-a-role.ts",
+    line: 4,
+    errors: [
+      {
+        code: "TS2322",
+        text: `Type '"#ff0000"' is not assignable to type`,
+      },
+    ],
+  },
+  {
+    file: "style-property-not-in-preset.ts",
+    line: 4,
+    errors: [
+      {
+        code: "TS2353",
+        text: "Object literal may only specify known properties, and 'float' does not exist in type 'WebStyle<",
+      },
+    ],
+  },
+  {
+    file: "portable-style-takes-a-role.ts",
+    line: 5,
+    errors: [
+      {
+        code: "TS2322",
+        text: `Type '"panel"' is not assignable to type 'FillValue<`,
+      },
+    ],
+  },
+  {
+    file: "portable-style-css-property.ts",
+    line: 4,
+    errors: [
+      {
+        code: "TS2353",
+        text: "Object literal may only specify known properties, and 'color' does not exist in type 'PortableStyle<",
+      },
+    ],
+  },
+  {
+    file: "terminal-color-not-in-palette.ts",
+    line: 6,
+    errors: [
+      {
+        code: "TS2353",
+        text: `Object literal may only specify known properties, and '"$pink-500"' does not exist in type`,
+      },
+    ],
+  },
+  {
+    file: "sigil-style-not-a-css.ts",
+    line: 5,
+    errors: [
+      {
+        code: "TS2322",
+        text: "is not assignable to type 'Css<DesignPreset> | undefined'.",
+      },
+    ],
+  },
 ]
 
 /** Runs tsc once over forbidden/ and reads its errors, each with its follow-up lines. */

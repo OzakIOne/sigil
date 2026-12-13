@@ -1,51 +1,70 @@
-# Styling with yumcss
+# Styling
 
-Every example is styled with [yumcss](https://github.com/astahmer/yumcss): style objects typed against a design
-system, compiled to atomic CSS at build time, with backends for other hosts. sigil's design system is the
-`@sigil/design` package. The guide page is [08-styling](guide/08-styling.md).
+sigil's styling is `@sigil/style`, built on [yumcss](https://github.com/astahmer/yumcss). An app writes its
+**design system** once, as a typed **preset**, and every host draws from it. The guide page is
+[08-styling](guide/08-styling.md).
 
-## How it fits
+## What you get
 
-A sigil `class` prop takes a string or an accessor of a string, and `css.class({ … })` returns a string. So
-yumcss needs no binding: the builder, JSX, React's `className` and effect/ui's `.class(...)` all take its output
-as is. The Vite plugin rewrites each static call to a string literal and writes the rules to one stylesheet.
+| Benefit                  | How                                                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typed tokens             | Every property takes the preset's tokens only. An off-palette color, an unknown spacing step or a property the preset does not list does not compile.    |
+| Theme by token           | Web color properties take **roles** (`text`, `panel`, `ok`); the dark theme switches the roles, not the components.                                      |
+| Build-time atomic CSS    | `sigil({ style: css })` turns each static `css.class(...)` into a string literal and writes one rule per (condition, property, value) to one stylesheet. |
+| No runtime on the web    | No yumcss in the bundles (no `yumcss` string in any example's `dist/*.js`); classes are plain strings, and a reactive `class` swaps one attribute.       |
+| No setup                 | The plugin is `@sigil/vite`'s: no CSS import, no second plugin, no PostCSS.                                                                              |
+| One style, every host    | A **portable style** (`$frame`, `$layout`, `$text`) is atomic CSS on the web, `@sigil/terminal` props in a terminal, a React Native style object.        |
+| Nothing silently dropped | A declaration a host cannot draw (a shadow in a terminal, a gradient in React Native, a condition it cannot decide) throws.                              |
+| Testable without a build | Without the plugin (vitest), `css.class` computes the same class at runtime, so DOM tests see the real class names.                                      |
+
+## The packages
+
+| Package                 | What                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `@sigil/style`          | `define` and `presetConditions` (yumcss) to write a preset; `createCss(preset)`, the css instance; types `WebStyle`, `PortableStyle` |
+| `@sigil/style/terminal` | `terminalStyle(preset, { colors, conditions })` → `{ box, text }`: the terminal style backend                                        |
+| `@sigil/style/native`   | `nativeStyle(preset, { conditions })`: the React Native style backend                                                                |
+| `@sigil/style/vite`     | `stylePlugin(css)`, which `sigil({ style: css })` from `@sigil/vite` adds                                                            |
+| `@sigil/design`         | the examples' design system: `preset`, `css`, and `box` / `text` for the terminal example                                            |
 
 ## Setup
 
-- **Install.** `packages/design` depends on `"yumcss": "github:astahmer/yumcss#e0a6d55…&path:/packages/yumcss"`,
-  a pinned commit (npm only has a `0.0.0` placeholder). pnpm packs a git dependency like a publish, so it runs
-  yumcss's `prepack` (tsdown) at install; `pnpm-workspace.yaml` allows that one build in `allowBuilds`. The
-  packed package keeps only `files: ["dist"]`, so its `yumcss` export condition, which points at `src/*.ts`,
-  points at files that are not installed: neither `@sigil/vite` nor `tsconfig.json` sets that condition, and
-  apps use the built `dist`. `oxc-parser@0.148.0` (yumcss's pinned optional peer) parses sources for extraction.
-- **Build.** `@sigil/design/vite` exports `design()`, which is `yumcssExtractVite(preset)`:
-  ```ts
-  export default defineConfig({ plugins: [sigil(), design()] })
-  ```
-  The plugin finds calls through imports whose module name ends in `css` or `design`, so `@sigil/design`
-  matches. It also adds the `yumcss:css` stylesheet import; apps import no CSS file.
+An app's design system is a module named `design` or `css` (`src/design.ts`, `@acme/design`) that exports the css
+instance; the build finds the calls to compile through imports of that module. Then:
 
-## The preset
+```ts
+export default defineConfig({ plugins: [sigil({ style: css })] })
+```
 
-`packages/design/src/index.ts` is the design system, built with `define.tokens`, `defineSemanticTokens` and
-`define.preset`:
+`yumcss` is a pinned git dependency of `@sigil/style`
+(`"github:astahmer/yumcss#e0a6d55…&path:/packages/yumcss"`; npm only has a `0.0.0` placeholder). pnpm packs a git
+dependency like a publish, so it runs yumcss's `prepack` (tsdown) at install; `pnpm-workspace.yaml` allows that
+one build in `allowBuilds`. The packed package keeps only `dist`, so yumcss's `yumcss` export condition (which
+points at `src/*.ts`) is not set anywhere. `oxc-parser@0.148.0`, yumcss's pinned optional peer, parses sources for
+extraction.
+
+## The examples' preset
+
+`packages/design/src/index.ts` is built with `define.tokens`, `defineSemanticTokens` and `define.preset`:
 
 | Group                                 | Tokens                                                                                                                                         |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `colors`                              | a raw palette, `$gray-50` … `$cyan-400`; components never use it directly                                                                      |
+| `colors`                              | a raw palette, `$gray-50` … `$cyan-400`; web components use roles, portable styles use these                                                   |
 | `semantic`                            | roles: `surface`, `panel`, `control`, `line`, `edge`, `text`, `muted`, `accent`, `brand`, `up`, `down`, `scrim`, `ok`, `warn`, `error`, `info` |
 | `spacing`                             | `xs` 4px, `sm` 8, `md` 12, `lg` 16, `xl` 24, `2xl` 40                                                                                          |
 | `sizes`, `positions`                  | `full`, `page`, `prose`, `narrow`, `dialog`, `sidebar`, `bar`; `edge`, `third`, `half`                                                         |
 | `radii`, `borderWidths`               | `none` … `full`; `none`, `hairline`, `thick`                                                                                                   |
 | `fontSizes`, `fontWeights`, `shadows` | `caption` … `display`; `thin` … `strong`; `raised`, `overlay`                                                                                  |
 
-Color properties take **roles**, so no example can use an off-palette color, and the dark theme is a token
-change: the roles switch under `[data-theme=dark]` (the dashboard sets it on `<html>`). A property is usable only
-if the preset lists it. `true` allows its CSS keywords (`display: "flex"`); a value with a unit must be a token
-or an entry of an intent-named map (`flex: "fill"`, `gridTemplateColumns: "sidebar"`, `transition: "quick"`).
-Body defaults (font, colors, `margin: 0`) are the preset's `globals`.
+The roles switch under `[data-theme=dark]` (the dashboard sets it on `<html>`). A property is usable only if the
+preset lists it. `true` allows its CSS keywords (`display: "flex"`); a value with a unit must be a token or an
+entry of an intent-named map (`flex: "fill"`, `gridTemplateColumns: "sidebar"`, `transition: "quick"`). Body
+defaults (font, colors, `margin: 0`) are the preset's `globals`.
 
-## In the builder, JSX, React and effect/ui
+## On the web: the builder, JSX, React and effect/ui
+
+A sigil `class` prop takes a string or an accessor of a string, and `css.class({ … })` returns a string, so no
+binding is needed: the builder, JSX, React's `className` and effect/ui's `.class(...)` take it as is.
 
 ```ts
 const styles = {
@@ -62,50 +81,78 @@ Part states are selectors on the class, so machines stay unaware of styling:
 `"&[data-state=active]": { borderBottomColor: "accent" }`, `"&[aria-current=page]": { … }`. Classes that tests
 select keep a semantic name next to the atoms: `` `new-todo ${css.class(field)}` ``.
 
-## Reactive class bindings
+A reactive class picks between classes compiled once, at module level:
 
 ```ts
 const badges = { Live: css.class(badge, { backgroundColor: "ok" }), Paused: css.class(badge, { … }), … }
 h.span({ class: () => badges[status()] }, …)
-h.td({ class: () => (quote.change() > 0 ? styles.up : quote.change() < 0 ? styles.down : styles.num) }, …)
 <div class={() => (pending() ? styles.progressActive : styles.progress)} />
 ```
 
-Compile every variant once, at module level, and pick in the accessor. The binding rewrites one `class`
-attribute; no CSS is generated at runtime.
+## Every host: portable styles
+
+yumcss's design vocabulary describes a box (`$frame`: `pad`, `padX`, `border`, `corners`, `fill`…), how it lays
+out its children (`$layout`: `flow`, `gap`, `align`…) and its text (`$text`: `color`, `weight`, `size`…), with
+palette colors. A style written only with these modules, also inside conditions, is a **portable style**
+(`PortableStyle<typeof preset>`), and every style backend resolves it against the same tokens:
+
+| Host                    | Backend                        | `{ $frame: { border: "$cyan-400", corners: "md", pad: "sm" }, $layout: { flow: "stackX", gap: "sm" } }`                                        |
+| ----------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| web (sigil DOM, React…) | `css.class`, compiled by Vite  | 6 atomic classes: `border:1px solid #22d3ee`, `border-radius:6px`, `padding:8px`, `display:flex`, `flex-direction:row`, `gap:8px`              |
+| terminal                | `terminalStyle(preset, …).box` | `{ border: "round", borderColor: "cyan", paddingY: 1, paddingX: 1, direction: "row", gap: 1 }`                                                 |
+| React Native            | `nativeStyle(preset)`          | `{ borderRadius: 6, borderWidth: 1, borderStyle: "solid", borderColor: "#22d3ee", padding: 8, display: "flex", flexDirection: "row", gap: 8 }` |
+
+Conditions: on the web `_dark` is its selector (`[data-theme=dark] &`); a terminal or native backend takes a
+function per condition (`conditions: { dark: () => scheme === "dark" }`) and throws on a condition it was not
+given.
+
+**The terminal** (`@sigil/style/terminal`) lowers through yumcss's `createDesignObjectCss` and
+`createObjectBackend` with sigil's own conversion, because `yumcss/opentui` targets OpenTUI's props, not
+`@sigil/terminal`'s (it emits hex colors, a boolean `border` and one cell size for both axes). The app maps each
+palette color it draws to one of the terminal's nine named colors; the map is typed by the palette. A cell is
+about 8px wide and 16px tall: `padding`, `paddingInline` → `paddingX` (÷8px), `paddingBlock` → `paddingY`
+(÷16px), `gap`, `width`, `flexDirection` → `direction`, `border` → `borderColor` (with `single` lines unless
+`corners` makes them `round`), `color` / `backgroundColor`, `fontWeight ≥ 600` → `bold`. A box refuses text
+props and a text run refuses box props; anything else throws. Reactive states (`inverse`, `dim`) stay plain
+props. `node examples/terminal/src/main.ts --once` prints the terminal example.
+
+**React Native** (`@sigil/style/native`) uses yumcss's React Native backend (`createRnBackend`) after splitting
+what the design vocabulary emits and that backend refuses: `border: 1px solid …` into `borderWidth`,
+`borderStyle`, `borderColor`; `paddingInline` / `paddingBlock` into `paddingHorizontal` / `paddingVertical`.
+`background` (a gradient fill) throws, as do the properties yumcss marks unsupported (`boxShadow`, `cursor`,
+`backdropFilter`, grid templates…).
+
+## What the tests prove
+
+`packages/style/test/style.test.tsx` draws one card and label (`packages/style/test/app`) on every host:
+
+- **web**: Vite builds the app with `sigil({ style: css })`; each call is the literal class the runtime computes,
+  the bundle has no `yumcss`, the stylesheet has exactly the expected rules (the dark one under
+  `[data-theme=dark]`), and the built app run by sigil's DOM host gives each element its class;
+- **terminal**: the painted lines and the SGR codes (white bold under `dark`);
+- **React Native**: react-native-web draws the style objects in a React tree, the theme being a sigil machine's
+  state read through `@sigil/react`'s `useSignal`; toggling it recolors the label;
+- what a host cannot draw throws, on each backend.
+
+`pnpm browser:style` (`bench/style-check.ts`) checks the same app's computed styles in Chrome, dark theme
+included, and the built notes example's. `forbidden/` holds the type errors: a raw hex where a role goes, a
+property outside the preset, a role in a portable style, a CSS property in a terminal style, a terminal color
+map naming a color the palette lacks, and the preset passed to `sigil({ style })` instead of the css instance.
 
 ## Build time vs runtime
 
 | When     | What                                                                                                                                   |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | build    | each static `css.class` becomes a string literal; one rule per (condition, property, value); only used tokens become `:root` variables |
-| runtime  | nothing from yumcss in the bundles (no `yumcss` string in any `dist/*.js`); classes are plain strings                                  |
+| runtime  | nothing from yumcss in the web bundles; classes are plain strings                                                                      |
 | tests    | vitest runs without the plugin: `css.class` hashes the same object to the same class at runtime, and no CSS is needed                  |
-| terminal | `@sigil/design/terminal` resolves styles at runtime when the view is built (no build step in Node)                                     |
-
-## Cross-platform: the terminal
-
-`yumcss/opentui` does not fit `@sigil/terminal`: it emits hex colors (the terminal host takes nine ANSI color
-names), a boolean `border` (the host takes a line style: `single`, `round`…), and one `cellSize` for both axes
-(a cell is about 8px wide and 16px tall). Its building blocks do fit: `@sigil/design/terminal` passes the
-preset to yumcss's `createDesignObjectCss` with `createObjectBackend` and a `convert` of a dozen cases:
-`paddingInline` → `paddingX` (÷8px), `paddingBlock` → `paddingY` (÷16px), `gap`, `flexDirection` →
-`direction`, `color` / `backgroundColor` → an ANSI name from a palette table, `fontWeight ≥ 600` → `bold`,
-`borderRadius` → `round` (or `single` for `none`), `border` → `borderColor`. Anything else throws.
-
-```ts
-const frame = box({ $frame: { border: "$cyan-400", corners: "md", padX: "sm" } })
-t.box({ ...frame, title: "sigil · terminal" }, …)
-```
-
-`node examples/terminal/src/main.ts --once` prints the terminal output. The design vocabulary reads raw
-palette tokens, not roles, so a terminal style cannot follow the dark theme; reactive states (`inverse`, `dim`)
-stay plain props because CSS has no equivalent.
+| terminal | `terminalStyle` resolves styles when the view is built (Node has no build step)                                                        |
+| native   | `nativeStyle` resolves styles at runtime, in render                                                                                    |
 
 ## Size
 
-The stylesheet from `pnpm build`, raw / gzip kB, measured 2026-12-10. The bundle sizes are in
-[performance.md](performance.md#bundle-size-gzip-all-chunks).
+The stylesheet from `pnpm build`, raw / gzip kB, measured 2026-12-10 (the builds are byte-identical since). The
+bundle sizes are in [performance.md](performance.md#bundle-size-gzip-all-chunks).
 
 | Example       | CSS         |
 | ------------- | ----------- |
@@ -121,10 +168,19 @@ hashed class strings. Atomic CSS pays off as an app grows, because rules are sha
 
 ## Limitations
 
-- The `yumcss` source condition is unusable with a git dependency (see Setup); a local `link:` to a checkout
-  would allow it, at the cost of a path outside the repo.
+- **The build compiles a call only when its styles are literals or constants of the calling module that nothing
+  else reads.** An exported style object, or one also passed to `box(...)`, stays a runtime call whose class has
+  no rule. A style drawn on the web and on another host is written in the web module and again in the other
+  host's (the test app's `main.ts` and `styles.ts`); the tests check both give the same class.
+- Portable styles take palette colors, not roles: yumcss's design vocabulary skips theme-bound tokens, so a
+  portable style follows the theme with a condition (`_dark: { $text: { color: "$white" } }`).
+- No canvas backend: yumcss has none (its backend docs mention draw calls for canvas, no code ships), and sigil
+  has no canvas host.
+- yumcss's `react-strict-dom` backend (StyleX-compatible classes on the web, React Native styles on native) is
+  not wired: it needs React Strict DOM and its StyleX build, which no example uses.
+- React Native is checked with react-native-web, not on a device.
 - Every app's stylesheet is named `index-0DXFPFAQ.css` although the contents differ: the plugin writes the sheet
   after Vite hashed the asset, so the hash does not bust caches. The sheet also skips Vite's CSS minifier.
-- The dev server does not watch `@sigil/design`: after changing the preset, restart `vite`.
+- The dev server does not watch the design system's module: after changing the preset, restart `vite`.
 - Values outside the scales need a token, a map entry, or `$raw` (used once: the todos `toggle-all` offset).
-- `css.class` with a value only known at runtime compiles to a class with no rule; use `css.vars()`.
+- `css.class` with a value only known at runtime compiles to a class with no rule.

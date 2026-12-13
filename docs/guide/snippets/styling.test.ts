@@ -2,8 +2,9 @@ import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
-import { css } from "@sigil/design"
+import { css, preset } from "@sigil/design"
 import { box, text } from "@sigil/design/terminal"
+import { nativeStyle } from "@sigil/style/native"
 import { component, h, render } from "sigil/dom"
 import { useMachine } from "sigil/machine"
 
@@ -62,19 +63,33 @@ it("the preset rejects values outside the design system", () => {
   css.class({ float: "left" })
 })
 
-it("the same tokens drawn in a terminal", () => {
-  const frame = box({
+it("one style, drawn by every host", () => {
+  const card = {
     $frame: { border: "$cyan-400", corners: "md", padX: "sm" },
     $layout: { flow: "stackX", gap: "sm" },
-  })
-  const ok = text({ $text: { color: "$green-400", weight: "strong" } })
+  } as const
+  const ok = { $text: { color: "$green-400", weight: "strong" } } as const
 
-  expect(frame).toEqual({
+  // The web: one atomic class per declaration, a string literal after the build.
+  expect(css.class(card).split(" ")).toHaveLength(6)
+  // A terminal: cells and named colors.
+  expect(box(card)).toEqual({
     border: "round",
     borderColor: "cyan",
     paddingX: 1,
     direction: "row",
     gap: 1,
   })
-  expect(ok).toEqual({ color: "green", bold: true })
+  expect(text(ok)).toEqual({ color: "green", bold: true })
+  // React Native: unitless numbers.
+  expect(nativeStyle(preset)(card)).toEqual({
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "#22d3ee",
+    paddingHorizontal: 8,
+    display: "flex",
+    flexDirection: "row",
+    gap: 8,
+  })
 })

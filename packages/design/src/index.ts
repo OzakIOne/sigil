@@ -1,8 +1,12 @@
-import { createCss } from "yumcss/css"
-import { define, presetConditions, type YumCSSProperties } from "yumcss/preset"
+import {
+  createCss,
+  define,
+  presetConditions,
+  type YumCSSProperties,
+} from "@sigil/style"
 
 /**
- * sigil's design system as a yumcss preset: a few raw palette colors (`$…`),
+ * The examples' design system, a `@sigil/style` preset: a few raw palette colors (`$…`),
  * semantic colors named by intent that switch with the `_dark` condition, and
  * small spacing, radius, type and shadow scales. Components style with `css`;
  * a property or value outside this file does not type-check.
@@ -192,8 +196,5 @@ export const preset = define.preset(
   },
 )
 
-/** The raw palette, for hosts that map colors themselves (`./terminal.ts`). */
-export const palette = tokens.colors
-
-/** The css instance every web example imports: `css.class({ … })` is a class string after the build. */
+/** The css instance every web example imports and passes to `sigil({ style: css })`. */
 export const css = createCss(preset)

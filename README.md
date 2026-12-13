@@ -86,7 +86,7 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 | Replayable sessions (time travel)                                |    ✅     |       ❌       |         ❌         |  ❌   |
 | Statecharts for component state                                  |    ❌     |       ❌       |         ❌         |  ✅   |
 | Headless accessible components                                   |    ✅     |       ❌       |         ❌         |  ✅   |
-| One typed design system for every renderer (web, canvas, native) |    ❌     |       ❌       |         ❌         |  ❌   |
+| One typed design system for web, terminal and React Native hosts |    ❌     |       ❌       |         ❌         |  ✅   |
 | Renderer adapters (DOM, server, terminal, other UI libs)         |    ✅     |       ❌       |         ✅         |  ✅   |
 | Testable without a browser                                       |    ✅     |       ❌       |         ❌         |  ✅   |
 | Live queries (the server pushes changes)                         |    🟡³    |       ❌       |         ❌         |  ✅   |
@@ -114,8 +114,8 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 - [docs/comparison.md](docs/comparison.md): charts of what comes from Effect UI, TanStack Router, Solid,
   Effect Atom, zag-js and others.
 - [docs/adapters/](docs/adapters/README.md): renderers and bindings, with a comparison matrix.
-- [docs/styling.md](docs/styling.md): the examples' design system (`@sigil/design`, yumcss), build-time CSS,
-  the terminal backend, sizes.
+- [docs/styling.md](docs/styling.md): one typed design system (`@sigil/style`, yumcss) drawn as build-time
+  atomic CSS, terminal props and React Native styles; sizes and limits.
 - [docs/vs-effect-ui.md](docs/vs-effect-ui.md): sigil and effect/ui measured on the same apps.
 - [docs/dx.md](docs/dx.md): developer experience in four stacks: feedback loop, errors, observability.
 - [docs/performance.md](docs/performance.md): DOM and bundle benchmarks, what makes it fast.
@@ -133,7 +133,8 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 | `packages/sigil/AGENTS.md`   | the whole public API on one page, with the error codes                                           |
 | `forbidden/`                 | mistakes that must not compile, checked by `scripts/proofs.ts`                                   |
 | `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                                            |
-| `packages/design/src`        | the examples' yumcss preset, `css`, the Vite plugin and the terminal backend                     |
+| `packages/style/src`         | `@sigil/style`: the design system, its web, terminal and native backends                         |
+| `packages/design/src`        | the examples' design system, built on `@sigil/style`                                             |
 | `examples/notes`             | the demo app                                                                                     |
 
 ## Run

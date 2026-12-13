@@ -12,4 +12,4 @@ follow the [glossary](../glossary.md).
 5. [Machines](05-machines.md): hand-written statecharts, state work, actors, handles, connect, bind
 6. [Router](06-router.md): route tree, pages, params and search, beforeLoad, loader, Outlet
 7. [Adapters](07-adapters.md): JSX, React, effect/ui, terminal
-8. [Styling](08-styling.md): typed styles with yumcss, reactive classes, the same tokens in a terminal
+8. [Styling](08-styling.md): one typed design system, atomic CSS at build time, the same styles in a terminal and React Native
