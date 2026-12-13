@@ -18,6 +18,8 @@ const postsRoute = Route.make(rootRoute, {
 
 - **params** and **search** are decoded field by field with Schema. `Route.withDefault(schema, value)` gives a
   search field a default: a missing or bad value reads it, and it is left out of URLs.
+- An optional last path param, `path: "news/:feed?"` with `feed: Route.withDefault(schema, "top")`, reads its
+  default when the URL leaves it out, and `href` leaves it out when it is the default.
 - **loaderDeps** names the search fields the loader depends on; other search changes never reload. A change
   of them reloads the data and keeps the page (and its focus); only `pendingMs` of waiting shows the pending
   component.

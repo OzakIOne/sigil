@@ -178,7 +178,8 @@ Layer.launch(App).pipe(Effect.runFork)
 ## Route options
 
 `path`, `params` and `search` (Schema fields; `Route.withDefault(Schema.Int, 1)` is a search field with a
-default, read when the value is missing or bad and left out of URLs), `loaderDeps`,
+default, read when the value is missing or bad and left out of URLs; an optional last path param `:feed?`
+takes one too), `loaderDeps`,
 `beforeLoad` (gets `params`, `search`, `context`, `preload` and `location`; redirect with `Route.redirect(route, { params, search })`, `Route.notFound()`, or return route context), `loader`,
 `schema` (the data's Schema, for server rendering), `reactivityKeys` (`({ params, deps }) => [key("note", 1)]`: invalidating a key with Effect's `Reactivity` reloads
 that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gives live queries),

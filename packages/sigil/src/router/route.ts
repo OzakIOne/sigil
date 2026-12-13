@@ -472,6 +472,7 @@ const build = (
         parent === undefined ? Option.some({}) : parent.decodeParams(raw)
       if (Option.isNone(inherited)) return inherited
       if (ownParams === undefined) return inherited
+      // A missing optional param is absent from `raw`, so its Schema's default applies.
       const own = ownParams(raw)
       return Option.map(own, (value) => ({ ...inherited.value, ...value }))
     },
@@ -479,7 +480,11 @@ const build = (
       const inherited =
         parent === undefined ? params : parent.encodeParams(params)
       if (encodeOwnParams === undefined) return inherited
-      const own = encodeOwnParams(params)
+      const own = encodeOwnParams(
+        Object.keys(params).length === 0 && ownParams !== undefined
+          ? Option.getOrElse(ownParams({}), () => params)
+          : params,
+      )
       return Option.isSome(own) ? { ...inherited, ...own.value } : inherited
     },
     decodeSearch: (raw) => ({

@@ -45,20 +45,31 @@ export const printHref = (
   options: HrefOptions = {},
 ): string => {
   const params = route.encodeParams(options.params ?? {})
-  const pathname = route.fullPath.replace(
-    /:([A-Za-z0-9_]+)|\*/g,
-    (match, name: string | undefined) => {
-      const value = name === undefined ? params["*"] : params[name]
-      if (value === undefined)
-        throw new SigilError(
-          SIGIL_MISSING_PARAM,
-          `${match} of ${route.fullPath}`,
-        )
-      return name === undefined
-        ? String(value)
-        : encodeURIComponent(String(value))
-    },
-  )
+  const defaults = route.encodeParams({})
+  const pathname =
+    route.fullPath.replace(
+      /\/:([A-Za-z0-9_]+)\?$|:([A-Za-z0-9_]+)|\*/g,
+      (match, optional: string | undefined, required: string | undefined) => {
+        if (optional !== undefined) {
+          // An optional last segment is left out when it is missing or its default.
+          const value = params[optional]
+          return value === undefined ||
+            JSON.stringify(value) === JSON.stringify(defaults[optional])
+            ? ""
+            : `/${encodeURIComponent(String(value))}`
+        }
+        const name = required
+        const value = name === undefined ? params["*"] : params[name]
+        if (value === undefined)
+          throw new SigilError(
+            SIGIL_MISSING_PARAM,
+            `${match} of ${route.fullPath}`,
+          )
+        return name === undefined
+          ? String(value)
+          : encodeURIComponent(String(value))
+      },
+    ) || "/"
   const encoded = route.encodeSearch(options.search ?? {})
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(encoded))

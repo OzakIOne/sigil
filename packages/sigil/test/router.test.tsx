@@ -348,6 +348,39 @@ describe("router", () => {
       }).pipe(Effect.scoped),
   )
 
+  it.effect("an optional last path param reads its Schema's default", () =>
+    Effect.gen(function* () {
+      const root = Route.root({ notFoundComponent: () => <p>nothing</p> })
+      const news = Route.make(root, {
+        path: "news/:feed?",
+        params: {
+          feed: Route.withDefault(Schema.Literals(["top", "new"]), "top"),
+        },
+        loader: ({ params }) => Effect.succeed(params.feed),
+      })
+      expect(news.href({ params: { feed: "top" } })).toBe("/news")
+      expect(news.href({ params: { feed: "new" } })).toBe("/news/new")
+      const scene = yield* Scene.make(RouterView(), {
+        url: "/news",
+        layers: [
+          Router.layer({
+            root,
+            pages: [
+              Route.page(news, (match) => (
+                <p>{() => `feed ${match.data()}`}</p>
+              )),
+            ],
+          }),
+        ],
+      })
+      yield* scene.expect(text(/^feed/)).toHaveText("feed top")
+      yield* scene.navigate("/news/new")
+      yield* scene.expect(text(/^feed/)).toHaveText("feed new")
+      yield* scene.navigate("/news/old")
+      yield* scene.expect(text("nothing")).toBeVisible
+    }).pipe(Effect.scoped),
+  )
+
   it.effect("the root route's loader reloads when its loaderDeps change", () =>
     Effect.gen(function* () {
       const loads: Array<string> = []

@@ -500,7 +500,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       search: Record<string, unknown>,
     ) => {
       const names = Array.from(
-        route.fullPath.matchAll(/:([A-Za-z0-9_]+)|\*/g),
+        route.fullPath.matchAll(/:([A-Za-z0-9_]+)\??|\*/g),
         (m) => m[1] ?? "*",
       )
       const own = names.map((name) => params[name])
@@ -511,7 +511,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     /** route id + its own path params: what keeps a page mounted. */
     const matchKey = (route: AnyRoute, params: Record<string, unknown>) => {
       const names = Array.from(
-        route.fullPath.matchAll(/:([A-Za-z0-9_]+)|\*/g),
+        route.fullPath.matchAll(/:([A-Za-z0-9_]+)\??|\*/g),
         (m) => m[1] ?? "*",
       )
       return `${route.id}|${JSON.stringify(names.map((name) => params[name]))}`
