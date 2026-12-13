@@ -237,7 +237,12 @@ interface Internals {
   readonly cancelPreload: (href: string) => void
   /** `invalidate`, for a route's error component's `reset`. */
   readonly reset: () => void
+  /** What `Router.block` registered: each answers whether to stay. */
+  readonly blockers: Set<Blocker>
 }
+
+/** A navigation blocker: `true` keeps the user where they are. */
+export type Blocker = (to: Location) => Effect.Effect<boolean>
 
 const internals = new WeakMap<RouterShape, Internals>()
 
@@ -259,6 +264,18 @@ interface Resolved {
 
 /** The base parsed URLs resolve against: a URL with another origin is not the app's. */
 const origin = "http://sigil.local"
+
+/** The `Location` of an href inside the app. */
+const locationOf = (href: string): Location => {
+  const url = new URL(href, origin)
+  return {
+    pathname: url.pathname,
+    search: url.search,
+    hash: url.hash,
+    href: `${url.pathname}${url.search}${url.hash}`,
+    key: "blocked",
+  }
+}
 
 const branchOf = (route: AnyRoute): Array<AnyRoute> => {
   const out: Array<AnyRoute> = []
@@ -1097,7 +1114,39 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
             : undefined,
     )
     yield* Effect.addFinalizer(() => Effect.sync(unwatch))
-    const unlisten = history.listen((loc, action) => start(loc, action))
+    const blockers = new Set<Blocker>()
+    const runTask = yield* FiberSet.makeRuntime<R, void, never>()
+    /** Whether a blocker keeps the user here instead of going `to`; asked in order, the first `true` wins. */
+    const blocked = (to: Location): Effect.Effect<boolean> =>
+      Effect.suspend(() => {
+        const asked = [...blockers]
+        const ask = (i: number): Effect.Effect<boolean> =>
+          i === asked.length
+            ? Effect.succeed(false)
+            : Effect.flatMap(asked[i]!(to), (stay) =>
+                stay ? Effect.succeed(true) : ask(i + 1),
+              )
+        return ask(0)
+      })
+    /** A push the router makes to put back the entry Back left: not a navigation. */
+    let restoring = false
+    const unlisten = history.listen((loc, action) => {
+      if (restoring) return
+      if (action !== "pop" || blockers.size === 0) return start(loc, action)
+      // Back or forward already moved the history: ask, then go on or put the left entry back.
+      const left = location.peek()
+      runTask(
+        Effect.map(blocked(loc), (stay) => {
+          if (!stay) return start(loc, action)
+          restoring = true
+          try {
+            history.push(left.href)
+          } finally {
+            restoring = false
+          }
+        }),
+      )
+    })
     yield* Effect.addFinalizer(() => Effect.sync(unlisten))
     start(history.location(), "replace")
     // Time travel moves the router itself; navigations asked meanwhile are ignored.
@@ -1112,10 +1161,24 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     })
     yield* Effect.addFinalizer(() => Effect.sync(unplace))
 
-    const go = (href: string, replace: boolean) => {
+    const goNow = (href: string, replace: boolean) => {
       if (replay.travelling()) return
       if (replace) history.replace(href)
       else history.push(href)
+    }
+    /** Goes to `href` unless a blocker keeps the user here; checked before any `beforeLoad`. */
+    const goChecked = (href: string, replace: boolean): Effect.Effect<void> =>
+      Effect.suspend(() =>
+        blockers.size === 0 || replay.travelling()
+          ? Effect.sync(() => goNow(href, replace))
+          : Effect.flatMap(blocked(locationOf(href)), (stay) =>
+              stay ? Effect.void : Effect.sync(() => goNow(href, replace)),
+            ),
+      )
+    /** For event handlers: synchronous when nothing blocks, else run in the router's Scope. */
+    const go = (href: string, replace: boolean) => {
+      if (blockers.size === 0) goNow(href, replace)
+      else runTask(goChecked(href, replace))
     }
     const schedulePreload = (href: string) => {
       if (config.preload === false) return
@@ -1141,7 +1204,9 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       pendingLocation,
       notFound: notFoundSignal,
       navigate: (route, ...[to]) =>
-        Effect.sync(() => go(hrefOf(route, to), to?.replace === true)),
+        Effect.suspend(() =>
+          goChecked(hrefOf(route, to), to?.replace === true),
+        ),
       parse: (href) => {
         const url = new URL(href, origin)
         if (url.origin !== origin) return Option.none()
@@ -1212,8 +1277,8 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         }),
       settled: idle.await,
     }
-    const runTask = yield* FiberSet.makeRuntime<R, void, never>()
     internals.set(shape, {
+      blockers,
       runtime,
       go,
       preload: schedulePreload,
@@ -1248,4 +1313,27 @@ export class Router extends Context.Service<Router, RouterShape>()(
     options: RouterOptions<Pages>,
   ) => Layer.effect(Router, make(options))
   static readonly readState = readState
+  /**
+   * Keeps the user on the page while the Scope is open (a component's, when
+   * yielded in its body): before each navigation, links, `navigate`,
+   * `setSearch` and the browser's Back included, `shouldBlock(to)` answers
+   * whether to stay. It runs before any `beforeLoad`, and may wait, such as
+   * for a machine's `Leaving` state to be answered. On Back, the entry it
+   * left is pushed again. Redirects and `invalidate` are not asked.
+   */
+  static readonly block = <R>(
+    shouldBlock: (to: Location) => Effect.Effect<boolean, never, R>,
+  ): Effect.Effect<void, never, Router | Scope.Scope | R> =>
+    Effect.gen(function* () {
+      const { blockers } = internalsOf(yield* Router)
+      const context = yield* Effect.context<R>()
+      const blocker: Blocker = (to) =>
+        Effect.provideContext(shouldBlock(to), context)
+      blockers.add(blocker)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          blockers.delete(blocker)
+        }),
+      )
+    })
 }

@@ -117,6 +117,15 @@ It is `data-status="active"` on its path and the paths below (`exact` for its pa
 also needs those fields to match), `"pending"` while the navigation to it loads (`router.pendingLocation()`),
 and `aria-current="page"` on exactly its page.
 
+## Blocking a navigation
+
+`yield* Router.block((to) => effect)` in a component body keeps the user on the page while the component is
+mounted: before each navigation (links, `navigate`, `setSearch`, the browser's Back) and before any
+`beforeLoad`, the Effect answers whether to stay. It may wait, so a machine decides: a dirty editor's blocker
+sends `Leave`, and the user answers in its `Leaving` state (`Stay` or `Discard`). `navigate` waits for the
+answer; on Back, the entry left is pushed again when the user stays. Redirects and `invalidate` are not asked.
+A full example is [router-block.test.tsx](../../packages/sigil/test/router-block.test.tsx).
+
 ## Reactivity keys
 
 Declare the app's keys once: `const key = Route.keys<{ notes: void; note: number }>()`, so a misspelt name or a
