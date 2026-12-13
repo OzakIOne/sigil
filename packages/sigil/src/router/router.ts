@@ -242,6 +242,8 @@ interface Internals {
   readonly awaitDeferred: Effect.Effect<void>
   /** What `Router.block` registered: each answers whether to stay. */
   readonly blockers: Set<Blocker>
+  /** The live channel's id in the server render's state the router started from: `follow` replays from it. */
+  readonly servedLive: string | undefined
 }
 
 /** A deferred field of shown loader data: its result, and the fiber that loads it. */
@@ -1432,6 +1434,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     }
     internals.set(shape, {
       blockers,
+      servedLive: served?.live,
       awaitDeferred: Effect.suspend(() =>
         Effect.forEach(
           matches

@@ -521,7 +521,8 @@ it.live(
           container,
         })
         expect(text(page.container).note).toBe("one")
-        yield* page.live(rendered.state.live)
+        // `follow` replays from the live id of the state the router started from.
+        yield* page.live()
         yield* wait(80)
         expect(text(page.container)).toEqual({ list: "uno,two", note: "uno" })
       }),

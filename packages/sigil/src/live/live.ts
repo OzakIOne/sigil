@@ -8,7 +8,7 @@ import {
   reconnectDefault,
   reconnecting,
 } from "../port/connection.ts"
-import { Router } from "../router/router.ts"
+import { internalsOf, Router } from "../router/router.ts"
 
 /**
  * The browser side of live queries. The server's live channel
@@ -42,7 +42,10 @@ export const originHeader = "x-sigil-origin"
 export const origin: string = SecureRandom.uuidV4Unsafe()
 
 export interface FollowOptions {
-  /** The live id of the server render (`RouterState.live`): replays what happened since. */
+  /**
+   * Where to replay from: by default the live id of the server render the
+   * router started from (`RouterState.live`), so no write since is missed.
+   */
   readonly lastEventId?: string | undefined
   /** The wait between reconnection attempts: 250 ms doubling up to 10 s by default, starting over once connected. */
   readonly reconnect?: Schedule.Schedule<unknown, unknown>
@@ -68,7 +71,9 @@ export const follow = (
     const decode = Schema.decodeUnknownEffect(
       Schema.fromJsonString(Invalidation),
     )
-    const cursor = { lastEventId: options.lastEventId }
+    const cursor = {
+      lastEventId: options.lastEventId ?? internalsOf(router).servedLive,
+    }
     const connection = (opened: Effect.Effect<void>) =>
       readEvents({
         client,
