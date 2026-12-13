@@ -31,17 +31,43 @@ export interface Owner {
 }
 
 let currentOwner: Owner | undefined
-let currentObserver: AnyComputation | undefined
-let trackedSources: Array<Source> | undefined
+let currentObserver: Computation | undefined
+/**
+ * While a computation runs: how many of its previous sources it read again,
+ * in the same order (kept without allocating), and the sources it read after
+ * the first difference.
+ */
+let sourceIndex = 0
+let newSources: Array<Source> | undefined
+/** Stamped on each source the running computation read, so a second read adds no edge. */
+let currentEpoch = 0
+let epochs = 0
 let batchDepth = 0
-const pendingWatchers: Array<AnyComputation> = []
-
-// eslint-disable-next-line typescript/no-explicit-any -- variance: a graph holds computations of every type
-type AnyComputation = Computation<any>
+const pendingWatchers: Array<WatcherNode> = []
 
 interface Source {
-  observers: Array<AnyComputation> | undefined
-  readonly refresh: () => void
+  observers: Array<Computation> | undefined
+  /** The epoch of the last computation run that read it. */
+  seen: number
+  refresh(): void
+}
+
+/**
+ * `[...list, item]`, exactly sized while the list is short: a push on a
+ * one-item array reserves 17 slots, which per row of a list adds up.
+ */
+const append = <A>(list: Array<A> | undefined, item: A): Array<A> => {
+  if (list === undefined) return [item]
+  switch (list.length) {
+    case 1:
+      return [list[0]!, item]
+    case 2:
+      return [list[0]!, list[1]!, item]
+    case 3:
+      return [list[0]!, list[1]!, list[2]!, item]
+  }
+  list.push(item)
+  return list
 }
 
 const disposeOwner = (owner: Owner): void => {
@@ -75,26 +101,47 @@ export const setFiberOwner = (lookup: () => Owner | undefined): void => {
 /** The owner a computation created now belongs to (internal: lazily made handle accessors keep their handle's). */
 export const ownerNow = (): Owner | undefined => currentOwner ?? fiberOwner()
 
-const adopt = (node: AnyComputation, parent: Owner | undefined): void => {
+const adopt = (node: Computation, parent: Owner | undefined): void => {
   if (parent === undefined) return
   if (parent.disposed) {
     node.disposed = true
     return
   }
-  ;(parent.children ??= []).push(node)
+  parent.children = append(parent.children, node)
 }
 
-class SignalNode<A> implements Source {
-  observers: Array<AnyComputation> | undefined = undefined
+/** Subscribes the running computation to `source`. */
+const track = (source: Source): void => {
+  const observer = currentObserver
+  if (observer === undefined || source.seen === currentEpoch) return
+  source.seen = currentEpoch
+  if (newSources === undefined) {
+    if (observer.sources?.[sourceIndex] === source) {
+      sourceIndex++
+      return
+    }
+    newSources = [source]
+  } else newSources.push(source)
+}
+
+/**
+ * A writable value: the cell behind `signal`, projections and handle state.
+ * Internal code holds the node itself (one object per value); `signal` wraps
+ * it in the accessor apps see.
+ */
+export class SignalNode<A> implements Source {
+  observers: Array<Computation> | undefined = undefined
+  seen = 0
   value: A
-  readonly equals: (a: A, b: A) => boolean
-  constructor(value: A, equals: (a: A, b: A) => boolean) {
+  constructor(value: A) {
     this.value = value
-    this.equals = equals
+  }
+  equals(a: A, b: A): boolean {
+    return Object.is(a, b)
   }
   refresh(): void {}
   read(): A {
-    if (currentObserver !== undefined) trackedSources!.push(this)
+    if (currentObserver !== undefined) track(this)
     return this.value
   }
   write(value: A): void {
@@ -108,40 +155,38 @@ class SignalNode<A> implements Source {
   }
 }
 
-class Computation<A> implements Source, Owner {
-  observers: Array<AnyComputation> | undefined = undefined
+/** A `SignalNode` with its own equality. */
+class EqualsSignalNode<A> extends SignalNode<A> {
+  readonly #equals: (a: A, b: A) => boolean
+  constructor(value: A, equals: (a: A, b: A) => boolean) {
+    super(value)
+    this.#equals = equals
+  }
+  override equals(a: A, b: A): boolean {
+    return this.#equals(a, b)
+  }
+}
+
+/**
+ * What computeds and watchers share: an owner that tracks what it reads while
+ * `execute` runs and is refreshed when one of those changes.
+ */
+abstract class Computation implements Owner {
   sources: Array<Source> | undefined = undefined
   children: Array<Owner> | undefined = undefined
   cleanups: Array<() => void> | undefined = undefined
   runtime: Runtime | undefined
   disposed = false
   state: NodeState = DIRTY
-  value: A | undefined = undefined
-  readonly fn: (previous: A | undefined) => A
   readonly parent: Owner | undefined
-  readonly isWatcher: boolean
-  readonly equals: (a: A, b: A) => boolean
-  constructor(
-    fn: (previous: A | undefined) => A,
-    parent: Owner | undefined,
-    isWatcher: boolean,
-    equals: (a: A, b: A) => boolean,
-  ) {
-    this.fn = fn
+  constructor(parent: Owner | undefined) {
     this.parent = parent
     this.runtime = parent?.runtime
-    this.isWatcher = isWatcher
-    this.equals = equals
   }
 
-  mark(state: NodeState): void {
-    if (this.state >= state || this.disposed) return
-    if (this.state === CLEAN && this.isWatcher) pendingWatchers.push(this)
-    this.state = state
-    if (this.observers !== undefined) {
-      for (const observer of this.observers) observer.mark(CHECK)
-    }
-  }
+  abstract mark(state: NodeState): void
+  /** Runs the body under tracking. */
+  abstract execute(): void
 
   refresh(): void {
     if (this.disposed) return
@@ -155,51 +200,53 @@ class Computation<A> implements Source, Owner {
     this.state = CLEAN
   }
 
-  read(): A {
-    if (currentObserver !== undefined) trackedSources!.push(this)
-    this.refresh()
-    return this.value as A
-  }
-
   run(): void {
     disposeOwner(this)
     const previousOwner = currentOwner
     const previousObserver = currentObserver
-    const previousTracked = trackedSources
+    const previousIndex = sourceIndex
+    const previousSources = newSources
+    const previousEpoch = currentEpoch
     currentOwner = this
     currentObserver = this
-    trackedSources = []
-    let next: A
+    sourceIndex = 0
+    newSources = undefined
+    currentEpoch = ++epochs
     try {
-      next = this.fn(this.value)
+      this.execute()
     } finally {
-      const tracked = trackedSources
+      const kept = sourceIndex
+      const added = newSources
       currentOwner = previousOwner
       currentObserver = previousObserver
-      trackedSources = previousTracked
-      this.relink(tracked)
-    }
-    const changed = this.value === undefined || !this.equals(this.value, next)
-    this.value = next
-    if (changed && this.observers !== undefined) {
-      for (const observer of this.observers) observer.state = DIRTY
+      sourceIndex = previousIndex
+      newSources = previousSources
+      currentEpoch = previousEpoch
+      this.relink(kept, added)
     }
   }
 
-  relink(tracked: Array<Source>): void {
+  /**
+   * The run read the first `kept` previous sources again, in order, then
+   * `added`: unlink the previous ones after `kept`, link the added ones.
+   */
+  relink(kept: number, added: Array<Source> | undefined): void {
     const previous = this.sources
-    const unique = tracked.length > 1 ? [...new Set(tracked)] : tracked
-    if (previous !== undefined) {
-      for (const source of previous) {
-        if (!unique.includes(source)) unlink(source, this)
-      }
+    if (previous !== undefined)
+      for (let i = kept; i < previous.length; i++) unlink(previous[i]!, this)
+    if (added === undefined) {
+      if (previous !== undefined && kept < previous.length)
+        this.sources = kept === 0 ? undefined : previous.slice(0, kept)
+      return
     }
-    for (const source of unique) {
-      if (previous === undefined || !previous.includes(source)) {
-        ;(source.observers ??= []).push(this)
-      }
-    }
-    this.sources = unique
+    for (const source of added)
+      source.observers = append(source.observers, this)
+    this.sources =
+      kept === 0
+        ? added.length > 1
+          ? added.slice()
+          : added
+        : previous!.slice(0, kept).concat(added)
   }
 
   detach(): void {
@@ -210,21 +257,127 @@ class Computation<A> implements Source, Owner {
   }
 }
 
-const unlink = (source: Source, observer: AnyComputation): void => {
+/** A cached derivation (`computed`): a source for the computations that read it. */
+class Memo<A> extends Computation implements Source {
+  observers: Array<Computation> | undefined = undefined
+  seen = 0
+  value: A | undefined = undefined
+  ran = false
+  readonly fn: (previous: A | undefined) => A
+  readonly equals: (a: A, b: A) => boolean
+  constructor(
+    fn: (previous: A | undefined) => A,
+    parent: Owner | undefined,
+    equals: (a: A, b: A) => boolean,
+  ) {
+    super(parent)
+    this.fn = fn
+    this.equals = equals
+  }
+
+  mark(state: NodeState): void {
+    if (this.state >= state || this.disposed) return
+    this.state = state
+    if (this.observers !== undefined) {
+      for (const observer of this.observers) observer.mark(CHECK)
+    }
+  }
+
+  execute(): void {
+    const next = this.fn(this.value)
+    // A first run always counts as a change, whatever it returned (even `undefined`).
+    const changed = !this.ran || !this.equals(this.value as A, next)
+    this.ran = true
+    this.value = next
+    if (changed && this.observers !== undefined) {
+      for (const observer of this.observers) observer.state = DIRTY
+    }
+  }
+
+  read(): A {
+    if (currentObserver !== undefined) track(this)
+    this.refresh()
+    return this.value as A
+  }
+}
+
+/**
+ * A computation run for its effect, again after what it read changes, once
+ * the outermost write ends. Renderers subclass it (a text binding, a prop) so
+ * a binding is one object instead of a few closures; `start` runs it.
+ */
+export abstract class WatcherNode extends Computation {
+  constructor() {
+    const parent = ownerNow()
+    super(parent)
+    adopt(this, parent)
+  }
+
+  mark(state: NodeState): void {
+    if (this.state >= state || this.disposed) return
+    if (this.state === CLEAN) pendingWatchers.push(this)
+    this.state = state
+  }
+
+  /** Runs it the first time; later runs follow what it read. */
+  start(): this {
+    this.refresh()
+    return this
+  }
+
+  dispose(): void {
+    this.disposed = true
+    this.detach()
+    disposeOwner(this)
+  }
+}
+
+class FnWatcher extends WatcherNode {
+  readonly fn: () => void
+  constructor(fn: () => void) {
+    super()
+    this.fn = fn
+  }
+  execute(): void {
+    this.fn()
+  }
+}
+
+const unlink = (source: Source, observer: Computation): void => {
   const observers = source.observers
   if (observers === undefined) return
   const index = observers.indexOf(observer)
-  if (index >= 0) {
+  if (index < 0) return
+  if (observers.length === 1) source.observers = undefined
+  else {
     observers[index] = observers[observers.length - 1]!
     observers.pop()
   }
 }
 
+/**
+ * Runs the pending watchers. One that throws does not stop the others: the
+ * rest run, then the first error is thrown.
+ */
 const flush = (): void => {
+  let failed = false
+  let error: unknown
   while (pendingWatchers.length > 0) {
     const watchers = pendingWatchers.splice(0)
-    for (const watcher of watchers) watcher.refresh()
+    for (const watcher of watchers) {
+      try {
+        watcher.refresh()
+      } catch (cause) {
+        // A watcher whose run threw stays as it was, so a later write reruns it.
+        watcher.state = CLEAN
+        if (!failed) {
+          failed = true
+          error = cause
+        }
+      }
+    }
   }
+  if (failed) throw error
 }
 
 /** A writable value. Reading it inside a computed or watcher subscribes. */
@@ -232,7 +385,10 @@ export const signal = <A>(
   initial: A,
   options?: { readonly equals?: (a: A, b: A) => boolean },
 ): Signal<A> => {
-  const node = new SignalNode(initial, options?.equals ?? Object.is)
+  const node =
+    options?.equals === undefined
+      ? new SignalNode(initial)
+      : new EqualsSignalNode(initial, options.equals)
   const read = (() => node.read()) as Signal<A> & {
     set: Signal<A>["set"]
     update: Signal<A>["update"]
@@ -250,7 +406,7 @@ export const computed = <A>(
   options?: { readonly equals?: (a: A, b: A) => boolean },
 ): Accessor<A> => {
   const parent = ownerNow()
-  const node = new Computation(fn, parent, false, options?.equals ?? Object.is)
+  const node = new Memo(fn, parent, options?.equals ?? Object.is)
   adopt(node, parent)
   return () => node.read()
 }
@@ -260,23 +416,8 @@ export const computed = <A>(
  * inside are disposed before each rerun, and `onCleanup` runs then too.
  */
 export const watch = (fn: () => void): (() => void) => {
-  const parent = ownerNow()
-  const node = new Computation<undefined>(
-    () => {
-      fn()
-      return undefined
-    },
-    parent,
-    true,
-    () => false,
-  )
-  adopt(node, parent)
-  node.refresh()
-  return () => {
-    node.disposed = true
-    node.detach()
-    disposeOwner(node)
-  }
+  const node = new FnWatcher(fn).start()
+  return () => node.dispose()
 }
 
 /**
@@ -304,7 +445,7 @@ export const selector = <K>(source: Accessor<K>): ((key: K) => boolean) => {
     let entry = entries.get(key)
     if (entry === undefined) {
       entry = {
-        node: new SignalNode(Object.is(key, current), Object.is),
+        node: new SignalNode(Object.is(key, current)),
         count: 0,
       }
       entries.set(key, entry)
@@ -332,14 +473,11 @@ export const batch = <A>(fn: () => A): A => {
 /** Reads signals inside `fn` without subscribing the current computation. */
 export const untrack = <A>(fn: () => A): A => {
   const previous = currentObserver
-  const previousTracked = trackedSources
   currentObserver = undefined
-  trackedSources = undefined
   try {
     return fn()
   } finally {
     currentObserver = previous
-    trackedSources = previousTracked
   }
 }
 
@@ -355,11 +493,14 @@ export const owner = <A>(
     runtime: parent?.runtime,
     disposed: false,
   }
-  const dispose = () => {
-    owner.disposed = true
-    disposeOwner(owner)
-  }
+  const dispose = disposer(owner)
   return runWithOwner(owner, () => untrack(() => fn(dispose)))
+}
+
+/** Its own function, so `dispose` holds the owner and not the `fn` that filled it. */
+const disposer = (owner: Owner) => () => {
+  owner.disposed = true
+  disposeOwner(owner)
 }
 
 /** Registers `fn` to run when the current owner reruns or is disposed. */
@@ -367,7 +508,7 @@ export const onCleanup = (fn: () => void): void => {
   const owner = ownerNow()
   if (owner === undefined) return
   if (owner.disposed) return fn()
-  ;(owner.cleanups ??= []).push(fn)
+  owner.cleanups = append(owner.cleanups, fn)
 }
 
 export const getOwner = (): Owner | undefined => currentOwner

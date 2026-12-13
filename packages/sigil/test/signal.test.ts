@@ -5,6 +5,7 @@ import {
   onCleanup,
   owner,
   signal,
+  SignalNode,
   watch,
 } from "../src/signal/core.ts"
 
@@ -84,5 +85,72 @@ describe("signals", () => {
     dispose()
     a.set(3)
     expect(log).toEqual(["cleanup 1", "cleanup 2"])
+  })
+
+  it("a computed whose value stays undefined does not notify", () => {
+    const a = signal(1)
+    const nothing = computed((): undefined => {
+      a()
+      return undefined
+    })
+    let runs = 0
+    owner(() =>
+      watch(() => {
+        nothing()
+        runs++
+      }),
+    )
+    a.set(2)
+    a.set(3)
+    expect(runs).toBe(1)
+  })
+
+  it("a throwing watcher does not stop the others, and runs again on the next write", () => {
+    const a = signal(1)
+    const seen: Array<string> = []
+    owner(() => {
+      watch(() => {
+        if (a() === 2) throw new Error("broken binding")
+        seen.push(`first ${a()}`)
+      })
+      watch(() => {
+        seen.push(`second ${a()}`)
+      })
+    })
+    expect(() => a.set(2)).toThrow("broken binding")
+    expect(seen).toEqual(["first 1", "second 1", "second 2"])
+    a.set(3)
+    expect(seen).toEqual([
+      "first 1",
+      "second 1",
+      "second 2",
+      "first 3",
+      "second 3",
+    ])
+  })
+
+  it("a source read many times, or again after a branch changes, is one edge", () => {
+    const flag = new SignalNode(true)
+    const a = new SignalNode(1)
+    const b = new SignalNode(1)
+    let runs = 0
+    owner(() =>
+      watch(() => {
+        runs++
+        for (let i = 0; i < 3; i++) a.read()
+        if (flag.read()) b.read()
+        a.read()
+      }),
+    )
+    expect(a.observers?.length).toBe(1)
+    expect(b.observers?.length).toBe(1)
+    flag.write(false)
+    expect(b.observers).toBeUndefined()
+    b.write(2)
+    expect(runs).toBe(2)
+    flag.write(true)
+    expect([a.observers?.length, b.observers?.length]).toEqual([1, 1])
+    a.write(2)
+    expect(runs).toBe(4)
   })
 })
