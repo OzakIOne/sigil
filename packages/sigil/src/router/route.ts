@@ -4,9 +4,12 @@ import type { Accessor } from "../signal/core.ts"
 import { type HrefOptions, printHref } from "./url.ts"
 import type {
   Child,
-  ServiceFreeChild,
+  Content,
   ServicesOf as ViewServices,
+  View,
 } from "../render/view.ts"
+import type { Location } from "./history.ts"
+import type { Router } from "./router.ts"
 
 /**
  * Routes form a tree, as in TanStack Router: a route with children is a
@@ -68,10 +71,13 @@ export const notFound = (message = "Not found"): NotFound =>
 
 /**
  * What a route's pending, error and not-found components may render: views
- * that need no services (components with Effect bodies are fine, they run
- * with the router's services). Their services would not be checked anywhere.
+ * whose only service is the `Router` (to show the missing path, or a link
+ * home), which is there wherever they render. Other services would not be
+ * checked anywhere.
  */
-export type FallbackChild = ServiceFreeChild
+export type FallbackChild = Content<
+  View<string, never, Scope.Scope | Router> | string | number | true
+>
 export type Component = () => FallbackChild
 
 /** A page that is loaded on first use (route-level code splitting). */
@@ -143,9 +149,14 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
    * id, so a change reloads; the rest of the search never does.
    */
   readonly loaderDeps?: (args: { readonly search: Search }) => Deps
-  /** Runs serially, parent to child, on every navigation and preload. Its result extends the context. */
+  /**
+   * Runs serially, parent to child, on every navigation and preload. Its
+   * result extends the context. `location` is where the navigation goes, for
+   * a redirect that comes back: `Route.redirect(loginRoute, { search: {
+   * redirect: location.href } })`.
+   */
   readonly beforeLoad?: (
-    args: LoadArgs<Params, Search, Ctx>,
+    args: LoadArgs<Params, Search, Ctx> & { readonly location: Location },
   ) => Effect.Effect<Own, E | Redirect | NotFound, R>
   /** Runs in parallel with the other matches' loaders. Its result is cached by match id. */
   readonly loader?: (

@@ -750,6 +750,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     /** beforeLoad down the branch; returns each route's accumulated context. */
     const runBeforeLoads = Effect.fnUntraced(function* (
       resolved: Resolved,
+      loc: Location,
       preload: boolean,
     ) {
       let context: Record<string, unknown> = { ...options.context }
@@ -764,6 +765,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
               search: resolved.search,
               context,
               preload,
+              location: loc,
             }) as Effect.Effect<Record<string, unknown> | undefined, unknown, R>
           ).pipe(
             Effect.withSpan("sigil.beforeLoad", {
@@ -837,7 +839,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       const ids = resolved.branch.map((route) =>
         matchId(route, resolved.params, resolved.search),
       )
-      const contexts = yield* runBeforeLoads(resolved, false).pipe(
+      const contexts = yield* runBeforeLoads(resolved, loc, false).pipe(
         Effect.map((contexts) => ({ _tag: "Ok" as const, contexts })),
         Effect.catchCause((cause) => {
           const redirect = redirectOf(cause)
@@ -1018,15 +1020,16 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
 
     const preloadNow = Effect.fnUntraced(function* (href: string) {
       const url = new URL(href, origin)
-      const resolved = resolve({
+      const loc: Location = {
         pathname: url.pathname,
         search: url.search,
         hash: url.hash,
         href,
         key: "preload",
-      })
+      }
+      const resolved = resolve(loc)
       if (resolved.notFound) return
-      const contexts = yield* runBeforeLoads(resolved, true)
+      const contexts = yield* runBeforeLoads(resolved, loc, true)
       yield* Effect.forEach(
         resolved.branch,
         (route, i) =>

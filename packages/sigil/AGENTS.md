@@ -178,10 +178,11 @@ Layer.launch(App).pipe(Effect.runFork)
 
 `path`, `params` and `search` (Schema fields; `Route.withDefault(Schema.Int, 1)` is a search field with a
 default, read when the value is missing or bad and left out of URLs), `loaderDeps`,
-`beforeLoad` (redirect with `Route.redirect(route, { params, search })`, `Route.notFound()`, or return route context), `loader`,
+`beforeLoad` (gets `params`, `search`, `context`, `preload` and `location`; redirect with `Route.redirect(route, { params, search })`, `Route.notFound()`, or return route context), `loader`,
 `schema` (the data's Schema, for server rendering), `reactivityKeys` (`({ params, deps }) => [key("note", 1)]`: invalidating a key with Effect's `Reactivity` reloads
 that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gives live queries),
-`pendingComponent`, `errorComponent`, `notFoundComponent`, `meta` (`title`, `breadcrumb`),
+`pendingComponent`, `errorComponent`, `notFoundComponent` (their only service may be `Router`, e.g. to show
+the missing path), `meta` (`title`, `breadcrumb`),
 `staleTime`, `preloadStaleTime`, `gcTime`, `pendingMs`, `pendingMinMs`. The router (`yield* Router`) has the
 accessors `location`, `matches`, `pending`, `pendingLocation`, `notFound`, `meta`; `parse(href)`; the Effects `navigate(route, {
 params, search, hash, replace })`, `preload(route, …)`, `cancelPreload(route, …)`, `invalidate`, `refresh`,

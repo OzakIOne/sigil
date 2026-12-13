@@ -260,6 +260,52 @@ describe("router", () => {
       }).pipe(Effect.scoped),
   )
 
+  it.effect(
+    "beforeLoad gets the location, so a redirect can come back to it",
+    () =>
+      Effect.gen(function* () {
+        const root = Route.root({
+          notFoundComponent: component(function Missing() {
+            return Effect.gen(function* () {
+              const router = yield* Router
+              return h.p(() => `no page at ${router.location().pathname}`)
+            })
+          }),
+        })
+        const login = Route.make(root, {
+          path: "login",
+          search: { back: Route.withDefault(Schema.String, "/") },
+        })
+        const secret = Route.make(root, {
+          path: "secret/:id",
+          params: { id: Schema.FiniteFromString },
+          beforeLoad: ({ location }) =>
+            Effect.fail(
+              Route.redirect(login, { search: { back: location.href } }),
+            ),
+        })
+        const scene = yield* Scene.make(RouterView(), {
+          url: "/secret/4?x=1",
+          layers: [
+            Router.layer({
+              root,
+              pages: [
+                Route.page(login, (match) =>
+                  h.p(() => `back to ${match.search().back}`),
+                ),
+                Route.page(secret, () => h.p("secret")),
+              ],
+            }),
+          ],
+        })
+        yield* scene
+          .expect(text(/^back to/))
+          .toHaveText("back to /secret/4?x=1")
+        yield* scene.navigate("/nowhere")
+        yield* scene.expect(text(/^no page/)).toHaveText("no page at /nowhere")
+      }).pipe(Effect.scoped),
+  )
+
   it.effect("the root route's loader reloads when its loaderDeps change", () =>
     Effect.gen(function* () {
       const loads: Array<string> = []

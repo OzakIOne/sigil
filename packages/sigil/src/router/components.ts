@@ -19,6 +19,7 @@ import type { Location } from "./history.ts"
 import {
   type AnyRoute,
   type AnyTypedRoute,
+  type FallbackChild,
   type HrefArgs,
   type MatchHandle,
   type ParamsOf,
@@ -66,7 +67,7 @@ const renderMatch = (
   router: RouterShape,
   current: Accessor<Match>,
   depth: number,
-): ServiceFreeChild => {
+): FallbackChild => {
   const shownStatus = computed(() => current().status())
   const shownPage = computed(() => current().component())
   return () => {
@@ -121,7 +122,14 @@ const renderMatch = (
   }
 }
 
-const MatchAt = (router: RouterShape, depth: number): ServiceFreeChild => {
+/**
+ * The match at `depth`. Route fallbacks in it may read the `Router`, which is
+ * always there (`routerFor` found it), so it is service-free for its callers.
+ */
+const MatchAt = (router: RouterShape, depth: number): ServiceFreeChild =>
+  matchAt(router, depth) as ServiceFreeChild
+
+const matchAt = (router: RouterShape, depth: number): FallbackChild => {
   const match = computed(() => router.matches()[depth])
   const key = computed(() => match()?.key)
   const shown = () => match()!
