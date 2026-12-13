@@ -50,7 +50,7 @@ const List = component(() =>
               h.td(String(row.id)),
               h.td(
                 h.a(
-                  { onClick: () => list.send(ListEvent.Shout({ id: row.id })) },
+                  { onClick: () => list.send.Shout({ id: row.id }) },
                   () => row.label,
                 ),
               ),

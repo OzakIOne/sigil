@@ -27,7 +27,7 @@ export default Effect.fnUntraced(function* (
           `Signed in as ${match.context().user}. The user came from beforeLoad's context.`
         }
       </p>
-      <button class={styles.button} onClick={() => session.send(signOut.run)}>
+      <button class={styles.button} onClick={() => session.run()}>
         Sign out
       </button>
     </section>

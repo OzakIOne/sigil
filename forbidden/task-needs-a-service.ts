@@ -23,7 +23,7 @@ const saver = Machine.make({
 const Save = component(() =>
   Effect.gen(function* () {
     const save = yield* useMachine(saver)
-    return h.button({ onClick: () => save.send(SaveEvent.Save) }, "Save")
+    return h.button({ onClick: () => save.send.Save() }, "Save")
   }),
 )
 

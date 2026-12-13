@@ -60,14 +60,14 @@ const App = component(() =>
         {
           onSubmit: (event) => {
             event.preventDefault()
-            list.send(TodosEvent.Add)
+            list.send.Add()
           },
         },
         h.input({
           value: list.select((s) => s.draft),
           placeholder: "What needs doing?",
           onInput: (event) =>
-            list.send(TodosEvent.Edit({ text: event.currentTarget.value })),
+            list.send.Edit({ text: event.currentTarget.value }),
         }),
         h.button({ type: "submit" }, "Add"),
       ),
@@ -81,12 +81,12 @@ const App = component(() =>
               h.input({
                 type: "checkbox",
                 checked: () => todo.done,
-                onChange: () => list.send(TodosEvent.Toggle({ id: todo.id })),
+                onChange: () => list.send.Toggle({ id: todo.id }),
               }),
               todo.text,
               h.button(
                 {
-                  onClick: () => list.send(TodosEvent.Remove({ id: todo.id })),
+                  onClick: () => list.send.Remove({ id: todo.id }),
                 },
                 "×",
               ),

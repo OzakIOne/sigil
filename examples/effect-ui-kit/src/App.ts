@@ -206,8 +206,12 @@ export const DeleteDialog = Html.component({
 const tally = valueMachine({
   value: Schema.Array(Schema.Struct({ id: Schema.Number, n: Schema.Number })),
   initial: [],
-  events: { Add: { n: Schema.Number } },
-  update: (items, event) => [...items, { id: items.length, n: event.n }],
+  on: (fields) => ({
+    Add: fields({ n: Schema.Number }, (items, { n }) => [
+      ...items,
+      { id: items.length, n },
+    ]),
+  }),
 })
 
 /**
@@ -232,7 +236,7 @@ const Tally = Island.make(
             {
               class: styles.button,
               onClick: () => {
-                list.send(tally.events.Add({ n: args().step }))
+                list.send.Add({ n: args().step })
                 emit(total())
               },
             },

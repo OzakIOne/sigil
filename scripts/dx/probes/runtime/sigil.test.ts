@@ -11,18 +11,17 @@ import { observe, record } from "./record.ts"
 const count = valueMachine({
   value: Schema.Number,
   initial: 0,
-  events: { Set: { to: Schema.Number } },
-  update: (_, event) => event.to,
+  on: (fields) => ({ Set: fields({ to: Schema.Number }, (_, { to }) => to) }),
 })
 
 test("non-reactive read", async () => {
   const container = document.createElement("div")
-  // The mistake: the selected value is called once while the view is built.
+  // The mistake: the value is read once while the view is built.
   const Counter = component(() =>
     Effect.gen(function* () {
       const counter = yield* useMachine(count)
-      queueMicrotask(() => counter.send(count.events.Set({ to: 1 })))
-      return h.p(counter.select((s) => s.value)())
+      queueMicrotask(() => counter.send.Set({ to: 1 }))
+      return h.p(counter.value())
     }),
   )
   let shown = ""

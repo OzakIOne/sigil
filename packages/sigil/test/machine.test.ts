@@ -41,7 +41,7 @@ const Lamp = component(() =>
     return h.button(
       {
         id: handle.elements.id("bulb"),
-        onClick: () => handle.send(LampEvent.Switch),
+        onClick: () => handle.send.Switch(),
       },
       () => handle.state()._tag,
     )

@@ -17,7 +17,7 @@ const Counter = component(() =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
     return h.button(
-      { onClick: () => handle.send(CounterEvent.Increment) },
+      { onClick: () => handle.send.Increment() },
       "clicked ",
       handle.select((s) => s.count),
     )

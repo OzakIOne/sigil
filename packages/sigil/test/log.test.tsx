@@ -67,12 +67,12 @@ const pages = [
       return (
         <article>
           <h1>{() => note.data()}</h1>
-          <button id="lamp" onClick={() => handle.send(LampEvent.Switch)}>
+          <button id="lamp" onClick={() => handle.send.Switch()}>
             {() => handle.state()._tag}
           </button>
           <button
             id="save"
-            onClick={() => save.send(SaverEvent.Save({ id: note.params.id }))}
+            onClick={() => save.send.Save({ id: note.params.id })}
           >
             save
           </button>

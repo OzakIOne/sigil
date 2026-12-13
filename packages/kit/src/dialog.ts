@@ -49,10 +49,6 @@ export const setup = (input: DialogInput | (() => DialogInput)) => {
   }
 }
 
-/** The event that makes a dialog match a controlled `open` prop. */
-export const follow = (open: boolean): DialogEvent =>
-  open ? DialogEvent.Open : DialogEvent.Close
-
 export const parts = anatomy("dialog", [
   "trigger",
   "backdrop",
@@ -147,7 +143,9 @@ export const connect = (
   const state = () => (isOpen() ? "open" : "closed")
   return {
     open: isOpen,
-    setOpen: (open: boolean) => dialog.send(follow(open)),
+    /** Makes the dialog match a controlled `open` prop: send it when the prop changes. */
+    setOpen: (open: boolean) =>
+      open ? dialog.send.Open() : dialog.send.Close(),
     trigger: () => ({
       ...parts.trigger,
       id: elements.id("trigger"),
@@ -156,7 +154,7 @@ export const connect = (
       "aria-expanded": isOpen() ? "true" : "false",
       "aria-controls": elements.id("content"),
       "data-state": state(),
-      onClick: () => dialog.send(DialogEvent.Toggle),
+      onClick: () => dialog.send.Toggle(),
     }),
     backdrop: () => ({
       ...parts.backdrop,
@@ -183,7 +181,7 @@ export const connect = (
       ...parts.closeTrigger,
       type: "button",
       "aria-label": "Close",
-      onClick: () => dialog.send(DialogEvent.Close),
+      onClick: () => dialog.send.Close(),
     }),
   }
 }

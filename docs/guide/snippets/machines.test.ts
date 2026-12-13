@@ -72,7 +72,7 @@ const connect = (
     id: timer.elements.id("toggle"),
     "aria-pressed": timer.matches("Running") ? "true" : "false",
     onClick: () =>
-      timer.send(timer.matches("Running") ? TimerEvent.Stop : TimerEvent.Start),
+      timer.matches("Running") ? timer.send.Stop() : timer.send.Start(),
   }),
 })
 

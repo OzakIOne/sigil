@@ -27,16 +27,15 @@ A proof-of-concept Effect frontend framework:
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  events: { Increment: {} },
-  update: (count) => count + 1,
+  on: () => ({ Increment: (count) => count + 1 }),
 })
 const Counter = component(() =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
     return h.button(
-      { onClick: () => handle.send(counter.events.Increment) },
+      { onClick: () => handle.send.Increment() },
       "clicked ",
-      handle.select((state) => state.value),
+      handle.value,
       " times",
     )
   }),
@@ -86,18 +85,18 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 
 ## Layout
 
-| Path                         | What                                                                                    |
-| ---------------------------- | --------------------------------------------------------------------------------------- |
-| `packages/sigil/src/signal`  | the signal engine and owners; `resource`, `fromStream` (Effects)                        |
-| `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)                    |
-| `packages/sigil/src/machine` | `useMachine` for effect-machine actors: `select`, `project`, `Elements`; `valueMachine` |
-| `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                            |
-| `packages/sigil/src/server`  | `renderPage`, `singleFlight`, the live channel                                          |
-| `packages/sigil/AGENTS.md`   | the whole public API on one page, with the error codes                                  |
-| `forbidden/`                 | mistakes that must not compile, checked by `scripts/proofs.ts`                          |
-| `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                                   |
-| `packages/design/src`        | the examples' yumcss preset, `css`, the Vite plugin and the terminal backend            |
-| `examples/notes`             | the demo app                                                                            |
+| Path                         | What                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| `packages/sigil/src/signal`  | the signal engine and owners; `resource`, `fromStream` (Effects)                                 |
+| `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)                             |
+| `packages/sigil/src/machine` | `useMachine` for effect-machine actors: senders, `select`, `project`, `Elements`; `valueMachine` |
+| `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                                     |
+| `packages/sigil/src/server`  | `renderPage`, `singleFlight`, the live channel                                                   |
+| `packages/sigil/AGENTS.md`   | the whole public API on one page, with the error codes                                           |
+| `forbidden/`                 | mistakes that must not compile, checked by `scripts/proofs.ts`                                   |
+| `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                                            |
+| `packages/design/src`        | the examples' yumcss preset, `css`, the Vite plugin and the terminal backend                     |
+| `examples/notes`             | the demo app                                                                                     |
 
 ## Run
 

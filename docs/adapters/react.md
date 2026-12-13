@@ -15,8 +15,9 @@ as the sigil DOM examples, unchanged, and keeps its click count in a `valueMachi
 | `normalizeProps(bag)`          | Renames `tabindex`/`class`/`for`/`readonly` to React's names and drops `undefined`.                                                                                                                                                                      |
 
 `useMachine` takes the same options as sigil's (`{ input, provide, id, name }`), so a kit's `setup(...)` result
-is passed as is. The `Handle` it returns is the renderer-neutral seam: `state()`, `send`, `matches`, `actor`
-(the effect-machine `ActorRef`) and `elements`. React's handle has no `select` or `project`: the component
+is passed as is. The `Handle` it returns is the renderer-neutral seam: `state()`, `send` (one sender per event,
+`makeSenders(machine.eventSchema, actor.client.send)`), `matches`, `actor` (the effect-machine `ActorRef`) and
+`elements`. React's handle has no `select` or `project`: the component
 re-renders on every transition. sigil's own `useMachine` backs `state` with the signal engine; React backs it
 with the snapshot. `Dialog.connect` and `Tabs.connect` do not know which.
 
@@ -25,17 +26,16 @@ with the snapshot. `Dialog.connect` and `Tabs.connect` do not know which.
 const DeleteDialog = (props: { readonly open?: boolean }) => {
   const [setup] = useState(() => Dialog.setup({ autoCloseMs: 10_000 }))
   const handle = useMachine(Dialog.machine, setup)
-  const { send } = handle
-  useEffect(() => {
-    if (props.open !== undefined) send(Dialog.follow(props.open))
-  }, [props.open, send])
   const dialog = Dialog.connect(handle, setup)
+  useEffect(() => {
+    if (props.open !== undefined) dialog.setOpen(props.open)
+  }, [props.open, handle.send])
   const clicks = useMachine(clicksMachine) // a valueMachine: state is { _tag: "Idle", value }
   return (
     <>
       <button
         {...normalizeProps(dialog.trigger())}
-        onPointerDown={() => clicks.send(clicksMachine.events.Click)}
+        onPointerDown={() => clicks.send.Click()}
       >
         Delete ({clicks.state().value})
       </button>
@@ -76,8 +76,8 @@ Escape, outside click, the focus trap, focus return and the auto-close timer are
   Ids come from `useId()` through `makeElements`, so the new actor keeps the same DOM ids (and SSR ids
   would match).
 - **Controlled props.** `input` is read once, only, when the actor is spawned. A
-  controlled prop is an event: send `Dialog.follow(open)` from a `useEffect` keyed on `open` (and `send`,
-  which changes when StrictMode spawns a new actor). Options a machine reads while it runs come from the
+  controlled prop is an event: call `dialog.setOpen(open)` from a `useEffect` keyed on `open` (and
+  `handle.send`, which changes when StrictMode spawns a new actor). Options a machine reads while it runs come from the
   kit's options service (`setup(() => input)` reads the latest), so keep the `setup` result stable
   (`useState`) or pass an accessor.
 - **Prop naming.** The kit emits DOM attribute names (`tabindex`, `aria-*`, `hidden`, `onClick`). React

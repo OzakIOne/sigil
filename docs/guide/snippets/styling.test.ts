@@ -33,7 +33,7 @@ const Toggle = component(() =>
     return h.button(
       {
         class: () => (toggle.matches("Live") ? styles.live : styles.paused),
-        onClick: () => toggle.send(FeedEvent.Toggle),
+        onClick: () => toggle.send.Toggle(),
       },
       "toggle",
     )

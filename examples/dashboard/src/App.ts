@@ -4,7 +4,7 @@ import { Event, Machine, State } from "effect-machine"
 import { component, For, h, Show } from "sigil/dom"
 import { type Projected, useMachine, valueMachine } from "sigil/machine"
 import { onCleanup } from "sigil/signal"
-import { ConnectionEvent, connection } from "./connection.ts"
+import { connection } from "./connection.ts"
 import { Market, type Quote, quotes } from "./Market.ts"
 
 const cell = {
@@ -119,8 +119,9 @@ const QuoteRow = (quote: Projected<Quote>) =>
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  events: { Add: { n: Schema.Number } },
-  update: (n, event) => n + event.n,
+  on: (fields) => ({
+    Add: fields({ n: Schema.Number }, (total, { n }) => total + n),
+  }),
 })
 
 const Feed = component(() =>
@@ -130,7 +131,7 @@ const Feed = component(() =>
     const writes = yield* useMachine(counter, { name: "writes" })
     const status = () => feed.state()._tag
     const ticks = prices.select((s) => s.ticks)
-    const written = writes.select((s) => s.value)
+    const written = writes.value
     return h.section(
       { class: styles.card },
       h.header(
@@ -150,7 +151,7 @@ const Feed = component(() =>
           children: h.button(
             {
               class: styles.button,
-              onClick: () => feed.send(ConnectionEvent.Connect),
+              onClick: () => feed.send.Connect(),
             },
             "Connect",
           ),
@@ -160,7 +161,7 @@ const Feed = component(() =>
           children: h.button(
             {
               class: styles.button,
-              onClick: () => feed.send(ConnectionEvent.Pause),
+              onClick: () => feed.send.Pause(),
             },
             "Pause",
           ),
@@ -170,7 +171,7 @@ const Feed = component(() =>
           children: h.button(
             {
               class: styles.button,
-              onClick: () => feed.send(ConnectionEvent.Resume),
+              onClick: () => feed.send.Resume(),
             },
             "Resume",
           ),
@@ -180,7 +181,7 @@ const Feed = component(() =>
           children: h.button(
             {
               class: styles.button,
-              onClick: () => feed.send(ConnectionEvent.Disconnect),
+              onClick: () => feed.send.Disconnect(),
             },
             "Disconnect",
           ),
@@ -191,7 +192,7 @@ const Feed = component(() =>
           class: styles.table,
           ref: (table) => {
             const observer = new MutationObserver((records) =>
-              writes.send(counter.events.Add({ n: records.length })),
+              writes.send.Add({ n: records.length }),
             )
             observer.observe(table, {
               subtree: true,
@@ -289,7 +290,7 @@ const Search = component(() =>
         placeholder: "Type fast…",
         value: query.select((s) => s.text),
         onInput: (event) =>
-          query.send(SearchEvent.Typed({ text: event.currentTarget.value })),
+          query.send.Typed({ text: event.currentTarget.value }),
       }),
       h.p(
         { class: styles.muted },

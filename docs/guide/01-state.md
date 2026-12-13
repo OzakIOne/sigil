@@ -11,23 +11,27 @@ a connection that retries), write the statechart with `Machine.make` (see [Machi
 
 ## A value machine
 
-`valueMachine` holds one value and the events that change it. `update` is a pure function from the value and
-an event to the next value, like Elm's `update`:
+`valueMachine` holds one value and the events that change it. `on` names each event and how it changes the
+value, purely: an event without fields is a function of the value, one with fields is
+`fields(schema, (value, fields) => next)`.
 
 ```ts snippets/state.test.ts
 const counter = valueMachine({
   value: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
   initial: { count: 0, step: 1 },
-  events: { Increment: {}, SetStep: { step: Schema.Number } },
-  update: (value, event) =>
-    event._tag === "Increment"
-      ? { ...value, count: value.count + value.step }
-      : { ...value, step: event.step },
+  on: (fields) => ({
+    Increment: (value) => ({ ...value, count: value.count + value.step }),
+    SetStep: fields({ step: Schema.Number }, (value, { step }) => ({
+      ...value,
+      step,
+    })),
+  }),
 })
 ```
 
-`events` declares each event's fields; `counter.events.Increment` and `counter.events.SetStep({ step })` build
-them. Its one state is `{ _tag: "Idle", value }`. `initial` may also be a function of the `useMachine` input.
+The handle has one **sender** per event, typed by its fields: `handle.send.Increment()`,
+`handle.send.SetStep({ step })`. Its one state is `{ _tag: "Idle", value }`, and `handle.value` is an accessor
+of the value. `initial` may also be a function of the `useMachine` input.
 
 ```ts snippets/state.test.ts
 const Counter = component(() =>
@@ -35,7 +39,7 @@ const Counter = component(() =>
     const handle = yield* useMachine(counter)
     const count = handle.select((state) => state.value.count)
     return h.button(
-      { onClick: () => handle.send(counter.events.Increment) },
+      { onClick: () => handle.send.Increment() },
       "clicked ",
       count,
       " times",
@@ -49,17 +53,19 @@ Every change has a name, the event, and the event log records each transition.
 ## A value and the work that submits it
 
 Give `valueMachine` a `run` and it also holds the work that uses the value, such as a form's field and its
-submit. `machine.run` goes from `Idle` to `Running`, where `run` works on the current value. It ends in `Done`
-(with `result`) or `Failed` (with `error`); every state keeps `value`. While `Running`, edits and `run` are
-ignored: the field is locked and a double click submits once. After `Done` or `Failed`, an edit or `run` starts
-again, and `machine.reset` goes back to `Idle`. Removing the component interrupts the work.
+submit. `handle.run()` goes from `Idle` to `Running`, where `run` works on the current value. It ends in `Done`
+(with `result`) or `Failed` (with `error`); every state keeps `value`. While `Running`, events and `run` are
+ignored: the field is locked and a double click submits once. After `Done` or `Failed`, an event goes back to
+`Idle`, and so does `handle.reset()`. Removing the component interrupts the work. `handle.running`,
+`handle.result` and `handle.error` are accessors.
 
 ```ts snippets/state.test.ts
 const titleForm = valueMachine({
   value: Schema.String,
   initial: "",
-  events: { Typed: { title: Schema.String } },
-  update: (_, event) => event.title,
+  on: (fields) => ({
+    Typed: fields({ title: Schema.String }, (_, { title }) => title),
+  }),
   run: (title) => Effect.succeed(title.length).pipe(Effect.delay(10)),
   success: Schema.Number,
 })
@@ -69,22 +75,17 @@ const TitleForm = component(() =>
     const form = yield* useMachine(titleForm)
     return h.div(
       h.input({
-        value: form.select((state) => state.value),
-        disabled: form.select((state) => state._tag === "Running"),
+        value: form.value,
+        disabled: form.running,
         onInput: (event) =>
-          form.send(
-            titleForm.events.Typed({
-              title: (event.target as HTMLInputElement).value,
-            }),
-          ),
+          form.send.Typed({ title: (event.target as HTMLInputElement).value }),
       }),
-      h.button(
-        {
-          onClick: () => form.send(titleForm.run),
-        },
-        form.select((state) =>
-          state._tag === "Done" ? `saved ${state.result} letters` : state._tag,
-        ),
+      h.button({ onClick: () => form.run() }, () =>
+        form.running()
+          ? "saving"
+          : form.result() === undefined
+            ? "save"
+            : `saved ${form.result()} letters`,
       ),
     )
   }),
@@ -92,9 +93,10 @@ const TitleForm = component(() =>
 ```
 
 `success` and `failure` are the Schemas of what `run` returns and fails with (`Unknown` by default); give them
-when the state must be encoded, for server rendering. `Run`, `Succeeded`, `Failed` and `Reset` are the
-machine's own events, so `events` cannot use those names. The services `run` needs become the component's. See
-[Effects](02-effects.md#work-the-user-causes).
+when the state must be encoded, for server rendering. When the work also needs something read at the click,
+such as where to go next, `arg` is its Schema and `handle.run(arg)` passes it: `run: (value, arg) => …`. Any
+event name is free; the machine's own events start with `$` and get no sender. The services `run` needs become
+the component's. See [Effects](02-effects.md#work-the-user-causes).
 
 ## select
 
@@ -102,8 +104,8 @@ machine's own events, so `events` cannot use those names. The services `run` nee
 (`Equal.equals` by default, so equal data is equal). Changing `step` does not rerun what reads `count`:
 
 ```ts snippets/state.test.ts
-handle.send(counter.events.SetStep({ step: 5 })) // count is still 0
-handle.send(counter.events.Increment)
+handle.send.SetStep({ step: 5 }) // count is still 0
+handle.send.Increment()
 
 expect(seen).toEqual([0, 5])
 ```
@@ -121,13 +123,14 @@ const todos = valueMachine({
     { id: 1, title: "write", done: false },
     { id: 2, title: "ship", done: false },
   ],
-  events: { Toggle: { id: Schema.Number }, Add: { todo: Todo } },
-  update: (list, event) =>
-    event._tag === "Toggle"
-      ? list.map((todo) =>
-          todo.id === event.id ? { ...todo, done: !todo.done } : todo,
-        )
-      : [event.todo, ...list],
+  on: (fields) => ({
+    Toggle: fields({ id: Schema.Number }, (list, { id }) =>
+      list.map((todo) =>
+        todo.id === id ? { ...todo, done: !todo.done } : todo,
+      ),
+    ),
+    Add: fields({ todo: Todo }, (list, { todo }) => [todo, ...list]),
+  }),
 })
 ```
 
@@ -144,7 +147,7 @@ const TodoList = component(() =>
           h.li(
             {
               class: () => (classRuns++, todo.done ? "done" : "open"),
-              onClick: () => list.send(todos.events.Toggle({ id: todo.id })),
+              onClick: () => list.send.Toggle({ id: todo.id }),
             },
             todo.title,
           ),
@@ -154,7 +157,7 @@ const TodoList = component(() =>
 )
 ```
 
-`update` builds a whole new list, and only the binding that read the toggled row's `done` runs again:
+`Toggle` builds a whole new list, and only the binding that read the toggled row's `done` runs again:
 
 ```ts snippets/state.test.ts
 ship!.click()
@@ -172,7 +175,7 @@ Renaming row 500 of 10,000 writes one text node, and `For` does not walk the lis
 expect(() => {
   ;(items()[0] as { done: boolean }).done = true
 }).toThrow(/read-only/)
-list.send(todos.events.Toggle({ id: 1 }))
+list.send.Toggle({ id: 1 })
 expect(items()[0]!.done).toBe(true)
 ```
 
@@ -194,9 +197,9 @@ const dispose = owner((dispose) => {
   return dispose
 })
 
-handle.send(counter.events.Increment)
+handle.send.Increment()
 dispose()
-handle.send(counter.events.Increment)
+handle.send.Increment()
 
 expect(log).toEqual(["double is 0", "left 0", "double is 2", "left 2"])
 ```

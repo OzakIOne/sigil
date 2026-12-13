@@ -22,6 +22,7 @@ import {
   Elements,
   type Handle,
   makeElements,
+  makeSenders,
   type Tagged,
   type UseMachineOptions,
 } from "sigil/machine"
@@ -92,8 +93,9 @@ type AnyMachine<S extends Tagged, E extends Tagged, R, I> = MachineType<
  * (`input`, `provide`, `id`, `name`); the actor runs with the
  * `SigilProvider` services, `options.provide` and its `Elements`, whose
  * ids come from `useId()`. StrictMode's dev remount stops the actor and
- * starts a fresh one. Controlled props are events: send them from a
- * `useEffect`, such as `Dialog.follow(open)`.
+ * starts a fresh one. `send` keeps its identity while the actor runs.
+ * Controlled props are events: send them from a `useEffect`, such as
+ * `dialog.setOpen(open)`.
  */
 export const useMachine = <
   S extends Tagged,
@@ -150,9 +152,13 @@ export const useMachine = <
     actor.client.getSnapshot,
     actor.client.getSnapshot,
   )
+  const send = useMemo(
+    () => makeSenders<E>(machine.eventSchema, actor.client.send),
+    [actor],
+  )
   return {
     state: () => state,
-    send: actor.client.send,
+    send,
     matches: (...tags) => tags.includes(state._tag as S["_tag"]),
     actor,
     elements,

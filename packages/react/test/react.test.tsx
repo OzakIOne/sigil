@@ -29,8 +29,7 @@ const mount = (node: React.ReactNode) => {
 const countMachine = valueMachine({
   value: Schema.Number,
   initial: 0,
-  events: { Increment: {} },
-  update: (n) => n + 1,
+  on: () => ({ Increment: (n) => n + 1 }),
 })
 
 const DialogDemo = (props: {
@@ -43,12 +42,12 @@ const DialogDemo = (props: {
   const [dialog] = useState(() => Dialog.setup(props.input))
   const handle = useMachine(Dialog.machine, dialog)
   props.onActor?.(handle.actor)
-  const { open } = props
-  const { send } = handle
-  useEffect(() => {
-    if (open !== undefined) send(Dialog.follow(open))
-  }, [open, send])
   const api = Dialog.connect(handle, dialog)
+  const { open } = props
+  // `send` changes only when the actor does, and `setOpen` sends through it.
+  useEffect(() => {
+    if (open !== undefined) api.setOpen(open)
+  }, [open, handle.send])
   return (
     <div>
       <button {...normalizeProps(api.trigger())}>Open</button>
@@ -66,13 +65,12 @@ it.live(
   () =>
     Effect.gen(function* () {
       const counter = yield* useSigilMachine(countMachine)
-      const count = counter.select((s) => s.value)
-      const Counter = () => <output>{useSignal(count)}</output>
+      const Counter = () => <output>{useSignal(counter.value)}</output>
       const { container } = mount(<Counter />)
       expect(container.textContent).toBe("0")
       act(() => {
-        counter.send(countMachine.events.Increment)
-        counter.send(countMachine.events.Increment)
+        counter.send.Increment()
+        counter.send.Increment()
       })
       expect(container.textContent).toBe("2")
     }).pipe(Effect.scoped),

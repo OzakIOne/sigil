@@ -15,11 +15,13 @@ import {
 const counter = valueMachine({
   value: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
   initial: { count: 0, step: 1 },
-  events: { Increment: {}, SetStep: { step: Schema.Number } },
-  update: (value, event) =>
-    event._tag === "Increment"
-      ? { ...value, count: value.count + value.step }
-      : { ...value, step: event.step },
+  on: (fields) => ({
+    Increment: (value) => ({ ...value, count: value.count + value.step }),
+    SetStep: fields({ step: Schema.Number }, (value, { step }) => ({
+      ...value,
+      step,
+    })),
+  }),
 })
 
 const Counter = component(() =>
@@ -27,7 +29,7 @@ const Counter = component(() =>
     const handle = yield* useMachine(counter)
     const count = handle.select((state) => state.value.count)
     return h.button(
-      { onClick: () => handle.send(counter.events.Increment) },
+      { onClick: () => handle.send.Increment() },
       "clicked ",
       count,
       " times",
@@ -50,8 +52,9 @@ it.effect("a machine holds the state, an event changes it", () =>
 const titleForm = valueMachine({
   value: Schema.String,
   initial: "",
-  events: { Typed: { title: Schema.String } },
-  update: (_, event) => event.title,
+  on: (fields) => ({
+    Typed: fields({ title: Schema.String }, (_, { title }) => title),
+  }),
   run: (title) => Effect.succeed(title.length).pipe(Effect.delay(10)),
   success: Schema.Number,
 })
@@ -61,22 +64,17 @@ const TitleForm = component(() =>
     const form = yield* useMachine(titleForm)
     return h.div(
       h.input({
-        value: form.select((state) => state.value),
-        disabled: form.select((state) => state._tag === "Running"),
+        value: form.value,
+        disabled: form.running,
         onInput: (event) =>
-          form.send(
-            titleForm.events.Typed({
-              title: (event.target as HTMLInputElement).value,
-            }),
-          ),
+          form.send.Typed({ title: (event.target as HTMLInputElement).value }),
       }),
-      h.button(
-        {
-          onClick: () => form.send(titleForm.run),
-        },
-        form.select((state) =>
-          state._tag === "Done" ? `saved ${state.result} letters` : state._tag,
-        ),
+      h.button({ onClick: () => form.run() }, () =>
+        form.running()
+          ? "saving"
+          : form.result() === undefined
+            ? "save"
+            : `saved ${form.result()} letters`,
       ),
     )
   }),
@@ -91,9 +89,9 @@ it.live("a value machine with run submits the current value once", () =>
     input.value = "groceries"
     input.dispatchEvent(new InputEvent("input", { bubbles: true }))
     button.click()
-    button.click() // ignored: Running has no Run transition
+    button.click() // ignored while Running
 
-    expect(button.textContent).toBe("Running")
+    expect(button.textContent).toBe("saving")
     yield* Effect.sleep(20)
     expect(button.textContent).toBe("saved 9 letters")
   }).pipe(Effect.scoped),
@@ -106,8 +104,8 @@ it.effect("select notifies only when its value changes", () =>
     const seen: Array<number> = []
     owner(() => watch(() => seen.push(count())))
 
-    handle.send(counter.events.SetStep({ step: 5 })) // count is still 0
-    handle.send(counter.events.Increment)
+    handle.send.SetStep({ step: 5 }) // count is still 0
+    handle.send.Increment()
 
     expect(seen).toEqual([0, 5])
   }).pipe(Effect.scoped),
@@ -124,13 +122,14 @@ const todos = valueMachine({
     { id: 1, title: "write", done: false },
     { id: 2, title: "ship", done: false },
   ],
-  events: { Toggle: { id: Schema.Number }, Add: { todo: Todo } },
-  update: (list, event) =>
-    event._tag === "Toggle"
-      ? list.map((todo) =>
-          todo.id === event.id ? { ...todo, done: !todo.done } : todo,
-        )
-      : [event.todo, ...list],
+  on: (fields) => ({
+    Toggle: fields({ id: Schema.Number }, (list, { id }) =>
+      list.map((todo) =>
+        todo.id === id ? { ...todo, done: !todo.done } : todo,
+      ),
+    ),
+    Add: fields({ todo: Todo }, (list, { todo }) => [todo, ...list]),
+  }),
 })
 
 let classRuns = 0
@@ -147,7 +146,7 @@ const TodoList = component(() =>
           h.li(
             {
               class: () => (classRuns++, todo.done ? "done" : "open"),
-              onClick: () => list.send(todos.events.Toggle({ id: todo.id })),
+              onClick: () => list.send.Toggle({ id: todo.id }),
             },
             todo.title,
           ),
@@ -179,7 +178,7 @@ it.effect("a projection is read-only", () =>
     expect(() => {
       ;(items()[0] as { done: boolean }).done = true
     }).toThrow(/read-only/)
-    list.send(todos.events.Toggle({ id: 1 }))
+    list.send.Toggle({ id: 1 })
     expect(items()[0]!.done).toBe(true)
   }).pipe(Effect.scoped),
 )
@@ -200,9 +199,9 @@ it.effect("computed derives, watch reacts, owners clean up", () =>
       return dispose
     })
 
-    handle.send(counter.events.Increment)
+    handle.send.Increment()
     dispose()
-    handle.send(counter.events.Increment)
+    handle.send.Increment()
 
     expect(log).toEqual(["double is 0", "left 0", "double is 2", "left 2"])
   }).pipe(Effect.scoped),
@@ -222,7 +221,7 @@ it.effect("untrack reads without subscribing", () =>
       }),
     )
 
-    handle.send(counter.events.SetStep({ step: 2 }))
+    handle.send.SetStep({ step: 2 })
 
     expect(runs).toBe(1)
   }).pipe(Effect.scoped),
@@ -238,7 +237,7 @@ it.effect("selector notifies only the keys whose answer changed", () =>
         watch(() => void (isSelected(id), runs[id]!++))
     })
 
-    handle.send(counter.events.Increment)
+    handle.send.Increment()
 
     expect(runs).toEqual([2, 2, 1])
   }).pipe(Effect.scoped),

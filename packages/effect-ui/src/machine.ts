@@ -2,7 +2,13 @@ import { Context, Effect, Layer, Schema, Stream } from "effect"
 import { type ActorRef, Machine, type MachineType } from "effect-machine"
 import { Command, Subscription } from "effect/ui"
 import type { View } from "effect/ui"
-import { Elements, type Handle, makeElements, type Tagged } from "sigil/machine"
+import {
+  Elements,
+  type Handle,
+  makeElements,
+  makeSenders,
+  type Tagged,
+} from "sigil/machine"
 
 /** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
 /* eslint-disable typescript/no-explicit-any -- schema-definition and output slots vary per machine */
@@ -105,9 +111,10 @@ export const make = <S extends Tagged, E extends Tagged, R, I>(
     let recording: Array<E> | undefined
     const handle: Handle<S, E> = {
       state: () => state,
-      send: (next) => {
+      // A handler's sends are recorded, then replayed as one `Send` message.
+      send: makeSenders<E>(machine.eventSchema, (next) => {
         recording?.push(next)
-      },
+      }),
       matches: (...tags) => tags.includes(state._tag as S["_tag"]),
       get actor() {
         const actor = live.get(id)

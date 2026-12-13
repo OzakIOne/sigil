@@ -1,11 +1,11 @@
 import { css } from "@sigil/design"
 import { component, For, h, Show } from "sigil/dom"
 import { Effect } from "effect"
-import { type Projected, useMachine } from "sigil/machine"
+import { type Projected, type Senders, useMachine } from "sigil/machine"
 import { Link, type Route } from "sigil/router"
 import { type Accessor, computed, selector } from "sigil/signal"
 import { type Filter, todosRoute } from "./routes.ts"
-import { type Todo, TodosEvent, todosMachine } from "./Todos.ts"
+import { type Todo, type TodosEvent, todosMachine } from "./Todos.ts"
 
 /**
  * TodoMVC with the builder: no JSX, no compiler. Lists only take `li` (the
@@ -121,7 +121,7 @@ const TodoItem = component(
   (props: {
     readonly todo: Projected<Todo>
     readonly editing: Accessor<boolean>
-    readonly send: (event: TodosEvent) => void
+    readonly send: Senders<TodosEvent>
   }) => {
     const { todo, send } = props
     const { id } = todo
@@ -134,12 +134,12 @@ const TodoItem = component(
           h.input({
             type: "checkbox",
             checked: () => todo.done,
-            onChange: () => send(TodosEvent.Toggle({ id })),
+            onChange: () => send.Toggle({ id }),
           }),
           h.label(
             {
               class: () => (todo.done ? styles.doneLabel : styles.label),
-              onDblclick: () => send(TodosEvent.Edit({ id })),
+              onDblclick: () => send.Edit({ id }),
             },
             () => todo.title,
           ),
@@ -147,7 +147,7 @@ const TodoItem = component(
             {
               class: styles.destroy,
               "aria-label": () => `Delete ${todo.title}`,
-              onClick: () => send(TodosEvent.Remove({ id })),
+              onClick: () => send.Remove({ id }),
             },
             "×",
           ),
@@ -157,12 +157,12 @@ const TodoItem = component(
           value: () => todo.title,
           ref: (input) => queueMicrotask(() => input.focus()),
           onKeydown: (event) => {
-            if (event.key === "Escape") send(TodosEvent.CancelEdit)
+            if (event.key === "Escape") send.CancelEdit()
             if (event.key === "Enter") event.currentTarget.blur()
           },
           onBlur: (event) => {
             if (!props.editing()) return
-            send(TodosEvent.Rename({ id, title: event.currentTarget.value }))
+            send.Rename({ id, title: event.currentTarget.value })
           },
         }),
       }),
@@ -204,7 +204,7 @@ export const TodoPage = Effect.fnUntraced(function* (
         autofocus: true,
         onKeydown: (event) => {
           if (event.key !== "Enter") return
-          send(TodosEvent.Add({ title: event.currentTarget.value }))
+          send.Add({ title: event.currentTarget.value })
           event.currentTarget.value = ""
         },
       }),
@@ -220,7 +220,7 @@ export const TodoPage = Effect.fnUntraced(function* (
             "aria-label": "Mark all as complete",
             checked: () => left() === 0,
             onChange: (event) =>
-              send(TodosEvent.ToggleAll({ done: event.currentTarget.checked })),
+              send.ToggleAll({ done: event.currentTarget.checked }),
           }),
           h.ul(
             { class: styles.list },
@@ -248,7 +248,7 @@ export const TodoPage = Effect.fnUntraced(function* (
             children: h.button(
               {
                 class: styles.clear,
-                onClick: () => send(TodosEvent.ClearDone),
+                onClick: () => send.ClearDone(),
               },
               "Clear completed",
             ),

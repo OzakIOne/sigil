@@ -107,7 +107,7 @@ const Note = component((props: { readonly id: Accessor<number> }) =>
     yield* Effect.forkScoped(notes.watch) // interrupted when the component is removed
     return h.article(
       h.h1(() => AsyncResult.getOrElse(note(), () => "…")),
-      h.button({ onClick: () => editor.send(EditorEvent.Save) }, () =>
+      h.button({ onClick: () => editor.send.Save() }, () =>
         editor.matches("Saving") ? "saving…" : "save",
       ),
     )
@@ -169,18 +169,19 @@ different data (a dialog, a wizard, a connection that retries) get a statechart 
 
 What sigil adds ([sigil/machine](../packages/sigil/src/machine)):
 
-| Piece                                                      | Why                                                                                                                                                                         |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                |
-| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component |
-| `Handle` / `MachineHandle`                                 | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one. sigil's adds `select` and `project`                                     |
-| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                            |
-| `valueMachine`                                             | the short form for one value: the events that change it (pure `update`) and optionally the work that uses it (`run`: `Idle`, `Running`, `Done`, `Failed`)                   |
+| Piece                                                      | Why                                                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                                                                                                                       |
+| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component                                                                                                        |
+| `Handle` / `MachineHandle`                                 | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one. sigil's adds `select` and `project`                                                                                                                                            |
+| senders (`makeSenders`)                                    | `handle.send` has one function per event of the machine's event Schema, typed by its fields (`send.Open({ by })`); events whose tag starts with `$` are the machine's own and get none                                                                                             |
+| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                                                                                                                                   |
+| `valueMachine`                                             | the short form for one value: the events that change it (`on`, pure) and optionally the work that uses it (`run`, with an `arg` read at the click: `Idle`, `Running`, `Done`, `Failed`); its handle adds `value`, and with `run` also `run`, `running`, `result`, `error`, `reset` |
 
 The kit's components export their `State` and `Event` schemas, an **options service** with per-instance
 configuration (`modal`, `autoCloseMs`, …) read by the machine, and `setup(input)` returning what any
 renderer's `useMachine` takes. A controlled prop is an event the renderer sends when the prop changes
-(`Dialog.follow(open)`); there is no props reconciliation inside the machine.
+(`dialog.setOpen(open)`); there is no props reconciliation inside the machine.
 
 Two costs:
 

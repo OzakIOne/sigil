@@ -3,8 +3,9 @@
 - Read `node_modules/effect/AGENTS.md` before writing Effect code, and `docs/design.md` before changing the
   framework.
 - Run commands through the flake: `nix develop -c pnpm …`. `pnpm check` and `pnpm test` must pass.
-- Machines are the only writers of app state: an event changes it through a transition, views read it with
-  `handle.select` / `handle.project`. The signal graph is the synchronous engine behind them, not an app API.
+- Machines are the only writers of app state: an event, sent with the handle's sender (`handle.send.Save()`),
+  changes it through a transition; views read it with `handle.select` / `handle.project` (a value machine's
+  handle also has `value`). The signal graph is the synchronous engine behind them, not an app API.
   There are two ways to write a machine: `valueMachine` for one value (its events, and optionally the work
   that submits it, `run`), and `Machine.make` when states carry different data (a dialog, a wizard, a
   connection that retries).

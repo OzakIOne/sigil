@@ -6,15 +6,17 @@ import { loginRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
 /**
- * The form: the name in the field and where to go once signed in. `run` signs
- * in and navigates; a second click while it runs is ignored.
+ * The form: the name in the field. `run` signs in with it and navigates to
+ * the page given at the click; a second click while it runs is ignored.
  */
 const login = valueMachine({
-  value: Schema.Struct({ name: Schema.String, redirect: Schema.String }),
-  initial: (redirect: string) => ({ name: "ada", redirect }),
-  events: { Typed: { name: Schema.String } },
-  update: (value, event) => ({ ...value, name: event.name }),
-  run: Effect.fnUntraced(function* ({ name, redirect }) {
+  value: Schema.String,
+  initial: "ada",
+  on: (fields) => ({
+    Typed: fields({ name: Schema.String }, (_, { name }) => name),
+  }),
+  arg: Schema.String,
+  run: Effect.fnUntraced(function* (name: string, redirect: string) {
     yield* (yield* Session).signIn(name)
     yield* (yield* Router).navigate(redirect, { replace: true })
   }),
@@ -23,24 +25,21 @@ const login = valueMachine({
 export default Effect.fnUntraced(function* (
   match: Route.MatchHandle<typeof loginRoute>,
 ) {
-  const form = yield* useMachine(login, {
-    input: match.search().redirect ?? "/",
-  })
+  const form = yield* useMachine(login)
   return (
     <section>
       <h1>Sign in</h1>
       <input
         class={styles.input}
-        value={form.select((s) => s.value.name)}
+        value={form.value}
         onInput={(event) =>
-          form.send(
-            login.events.Typed({
-              name: (event.target as HTMLInputElement).value,
-            }),
-          )
+          form.send.Typed({ name: (event.target as HTMLInputElement).value })
         }
       />
-      <button class={styles.button} onClick={() => form.send(login.run)}>
+      <button
+        class={styles.button}
+        onClick={() => form.run(match.search().redirect ?? "/")}
+      >
         Sign in
       </button>
     </section>

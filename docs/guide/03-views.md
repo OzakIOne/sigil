@@ -4,11 +4,11 @@ The default syntax is the `h` builder: one typed function per HTML element. A fu
 child is reactive and updates one attribute or one text node.
 
 ```ts snippets/views.test.ts
-    const count = handle.select((state) => state.value)
+    const count = handle.value
     return h.button(
       {
         class: () => (count() > 2 ? "hot" : "cold"),
-        onClick: () => handle.send(counter.events.Increment),
+        onClick: () => handle.send.Increment(),
       },
       "clicked ",
       count,

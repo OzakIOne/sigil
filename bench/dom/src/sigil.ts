@@ -86,7 +86,7 @@ export const sigil = (tbody: HTMLElement): Promise<Bench> => {
             h.td(
               { class: "col-md-4" },
               h.a(
-                { onClick: () => send(TableEvent.Select({ id: row.id })) },
+                { onClick: () => send.Select({ id: row.id }) },
                 () => row.label,
               ),
             ),
@@ -95,13 +95,11 @@ export const sigil = (tbody: HTMLElement): Promise<Bench> => {
               h.a(
                 {
                   onClick: () =>
-                    send(
-                      TableEvent.Remove({
-                        index: handle
-                          .state()
-                          .rows.findIndex((r) => r.id === row.id),
-                      }),
-                    ),
+                    send.Remove({
+                      index: handle
+                        .state()
+                        .rows.findIndex((r) => r.id === row.id),
+                    }),
                 },
                 h.span({
                   class: "glyphicon glyphicon-remove",
@@ -114,17 +112,16 @@ export const sigil = (tbody: HTMLElement): Promise<Bench> => {
       })
     }),
   )
-  const send = (event: typeof TableEvent.Type) => handle.send(event)
   const bench: Bench = {
-    run: () => send(TableEvent.Fill({ count: 1000 })),
-    runLots: () => send(TableEvent.Fill({ count: 10000 })),
-    add: () => send(TableEvent.Append({ count: 1000 })),
-    update: () => send(TableEvent.Update),
-    clear: () => send(TableEvent.Clear),
-    swap: () => send(TableEvent.Swap),
+    run: () => handle.send.Fill({ count: 1000 }),
+    runLots: () => handle.send.Fill({ count: 10000 }),
+    add: () => handle.send.Append({ count: 1000 }),
+    update: () => handle.send.Update(),
+    clear: () => handle.send.Clear(),
+    swap: () => handle.send.Swap(),
     select: (index) =>
-      send(TableEvent.Select({ id: handle.state().rows[index]?.id ?? 0 })),
-    remove: (index) => send(TableEvent.Remove({ index })),
+      handle.send.Select({ id: handle.state().rows[index]?.id ?? 0 }),
+    remove: (index) => handle.send.Remove({ index }),
   }
   return Effect.runPromise(
     render(View(), tbody).pipe(

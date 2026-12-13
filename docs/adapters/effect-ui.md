@@ -58,7 +58,7 @@ Escape reports nothing (its listener went away with the actor).
 
 kit's `connect` needs a `Handle`. A view only has the Model, so `view()` builds a Handle whose `state()` is the
 mirrored state, whose `elements` are `makeElements(name, id)` (the same ids the actor's `Elements` uses), and
-whose `send` only records. `handle.actor` is the live `ActorRef`, looked up by id when a callback reads it
+whose senders (`makeSenders(machine.eventSchema, record)`) only record. `handle.actor` is the live `ActorRef`, looked up by id when a callback reads it
 (kit's tab keys read `actor.client.getSnapshot()`). `spread(builder, bag)` then applies the bag:
 
 - A `string`, `number` or `true` value becomes `.attr(key, …)`. `false` and `undefined` remove the attribute.
@@ -126,7 +126,7 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
    the actor's state, so a mismatch only shows for one flush.
 3. **Callbacks in input** (`onValueChange`, `onOpenChange`) cannot be props: props are Schemas and the Layer
    is built once. Pass them in `setup`, or use `$.emit` on `Changed`. Controlled props (`value`, `open`) are
-   not wired: sending `Dialog.follow(open)` on a prop change would need a keyed provide or a Command.
+   not wired: calling `dialog.setOpen(open)` on a prop change would need a keyed provide or a Command.
 4. **Two sources of state.** The live state is in the actor and the Model has a copy that lags by one
    Subscription hop. `update` must not branch on the Model to predict a transition. Send the event and let
    the actor decide.

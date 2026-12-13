@@ -33,14 +33,14 @@ const Counter = () => {
       <button
         type="button"
         className={button}
-        onClick={() => counter.send(clicksMachine.events.Click)}
+        onClick={() => counter.send.Click()}
       >
         Clicked {count} times ({count % 2 === 0 ? "even" : "odd"})
       </button>{" "}
       <button
         type="button"
         className={button}
-        onClick={() => counter.send(clicksMachine.events.Clear)}
+        onClick={() => counter.send.Clear()}
       >
         Reset
       </button>
@@ -52,8 +52,7 @@ const Counter = () => {
 const accountDeleted = valueMachine({
   value: Schema.Boolean,
   initial: false,
-  events: { Delete: {} },
-  update: () => true,
+  on: () => ({ Delete: () => true }),
 })
 
 const DeleteDialog = () => {
@@ -98,7 +97,7 @@ const DeleteDialog = () => {
             type="button"
             className={button}
             onClick={() => {
-              account.send(accountDeleted.events.Delete)
+              account.send.Delete()
               dialog.setOpen(false)
             }}
           >

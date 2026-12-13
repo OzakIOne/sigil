@@ -5,6 +5,5 @@ import { valueMachine } from "sigil/machine"
 export const clicksMachine = valueMachine({
   value: Schema.Number,
   initial: 0,
-  events: { Click: {}, Clear: {} },
-  update: (clicks, event) => (event._tag === "Click" ? clicks + 1 : 0),
+  on: () => ({ Click: (clicks) => clicks + 1, Clear: () => 0 }),
 })

@@ -67,6 +67,8 @@ assert.isTrue(actor.client.matches("Running"))
 
 `connect` reads a **handle** and returns the component's API: one function per **part** that returns its
 props. The **anatomy** stamps `data-component` and `data-part`; `handle.elements` gives stable ids.
+`handle.send` has one **sender** per event of the machine's event Schema: `timer.send.Start()`, and for an
+event with fields `send.Open({ by })`, typed by those fields.
 
 ```ts snippets/machines.test.ts
 const parts = anatomy("timer", ["root", "toggle"])
@@ -98,5 +100,5 @@ const dialog = Dialog.setup({ autoCloseMs: 10_000 })
 const api = Dialog.connect(yield* useMachine(Dialog.machine, dialog), dialog)
 ```
 
-A controlled prop is an event: send `Dialog.follow(open)` when your `open` prop changes. The same `connect`
+A controlled prop is an event: call `dialog.setOpen(open)` when your `open` prop changes. The same `connect`
 works in React and effect/ui ([adapters](07-adapters.md)).

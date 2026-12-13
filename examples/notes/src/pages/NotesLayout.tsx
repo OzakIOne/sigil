@@ -6,22 +6,23 @@ import { Notes } from "../Notes.ts"
 import { noteRoute, notesRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
+/**
+ * Adding a note is work with no value: its title is given at the click, and a
+ * second click while the note is saved is ignored. Notes.create invalidates
+ * the "notes" key: the list reloads in place.
+ */
+const addNote = valueMachine({
+  value: Schema.Void,
+  initial: undefined,
+  arg: Schema.String,
+  run: (_, title: string) => Notes.use((all) => all.create(title)),
+})
+
 export default Effect.fnUntraced(function* (
   notes: Route.MatchHandle<typeof notesRoute>,
 ) {
-  /**
-   * Adding a note is work with no value: a second click while the note is
-   * saved is ignored. It is titled after the list it is added to, and
-   * Notes.create invalidates the "notes" key: the list reloads in place.
-   */
-  const addNote = valueMachine({
-    value: Schema.Void,
-    initial: undefined,
-    run: () =>
-      Notes.use((all) => all.create(`Note ${notes.data().length + 1}`)),
-  })
   const add = yield* useMachine(addNote)
-  const adding = add.select((s) => s._tag === "Running")
+  const nextTitle = () => `Note ${notes.data().length + 1}`
   return (
     <div class={styles.split}>
       <aside>
@@ -42,10 +43,10 @@ export default Effect.fnUntraced(function* (
         </ul>
         <button
           class={styles.button}
-          disabled={adding}
-          onClick={() => add.send(addNote.run)}
+          disabled={add.running}
+          onClick={() => add.run(nextTitle())}
         >
-          {() => (adding() ? "Adding…" : "Add note")}
+          {() => (add.running() ? "Adding…" : "Add note")}
         </button>
       </aside>
       <article>

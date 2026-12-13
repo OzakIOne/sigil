@@ -32,7 +32,7 @@ A reactive `class` picks between classes that were compiled ahead of time. The b
     return h.button(
       {
         class: () => (toggle.matches("Live") ? styles.live : styles.paused),
-        onClick: () => toggle.send(FeedEvent.Toggle),
+        onClick: () => toggle.send.Toggle(),
       },
       "toggle",
     )

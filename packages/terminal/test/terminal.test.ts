@@ -87,8 +87,7 @@ describe("paint", () => {
 const counter = valueMachine({
   value: Schema.Number,
   initial: (n: number) => n,
-  events: { Set: { n: Schema.Number } },
-  update: (_, event) => event.n,
+  on: (fields) => ({ Set: fields({ n: Schema.Number }, (_, { n }) => n) }),
 })
 
 /** A view of a counter machine's state; `set` sends it events. */
@@ -97,8 +96,8 @@ const counted = (initial: number, view: (n: () => number) => View<"box">) => {
   const Counter = component(() =>
     Effect.gen(function* () {
       const count = yield* useMachine(counter, { input: initial })
-      send = (n) => count.send(counter.events.Set({ n }))
-      return view(count.select((s) => s.value))
+      send = (n) => count.send.Set({ n })
+      return view(count.value)
     }),
   )
   return { view: Counter(), set: (n: number) => send(n) }
@@ -164,10 +163,8 @@ describe("kit machines in the terminal", () => {
         yield* Effect.forkScoped(
           Stream.runForEach(props.keys, ({ key }) =>
             Effect.sync(() => {
-              if (key === "ArrowRight")
-                tabs.send(Tabs.TabsEvent.Move({ by: "next" }))
-              if (key === "ArrowLeft")
-                tabs.send(Tabs.TabsEvent.Move({ by: "previous" }))
+              if (key === "ArrowRight") tabs.send.Move({ by: "next" })
+              if (key === "ArrowLeft") tabs.send.Move({ by: "previous" })
             }),
           ),
         )

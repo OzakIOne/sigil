@@ -7,12 +7,7 @@
 import { Effect, Schema, Scope } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { component, For, h, render, type View } from "sigil/dom"
-import {
-  type MachineHandle,
-  useMachine,
-  valueMachine,
-  type ValueIdle,
-} from "sigil/machine"
+import { useMachine, valueMachine } from "sigil/machine"
 
 export const runs: Record<string, number> = {}
 const tick = (name: string) => {
@@ -24,10 +19,10 @@ const items = Array.from({ length: 1000 }, (_, i) => `item ${i}`)
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  events: { Increment: {} },
-  update: (count) => count + 1,
+  on: () => ({ Increment: (count) => count + 1 }),
 })
-type Counter = MachineHandle<ValueIdle<number>, typeof counter.events.Type>
+const useCounter = () => useMachine(counter)
+type Counter = Effect.Success<ReturnType<typeof useCounter>>
 
 /** A list of labels; `Rename` changes one. */
 const LabelsState = State({ Shown: { labels: Schema.Array(Schema.String) } })
@@ -52,13 +47,10 @@ const StaticList = component((list: ReadonlyArray<string>) => {
 })
 
 const CounterView = (handle: Counter) => {
-  const count = handle.select((s) => s.value)
+  const count = handle.value
   return h.div(
     h.span({ id: "count" }, () => (tick("count text"), String(count()))),
-    h.button(
-      { id: "inc", onClick: () => handle.send(counter.events.Increment) },
-      "+",
-    ),
+    h.button({ id: "inc", onClick: () => handle.send.Increment() }, "+"),
   )
 }
 
@@ -66,7 +58,7 @@ const CounterView = (handle: Counter) => {
 const LocalCounter = component(() =>
   Effect.gen(function* () {
     tick("Counter")
-    return CounterView(yield* useMachine(counter))
+    return CounterView(yield* useCounter())
   }),
 )
 const LocalPanel = component(() => {
@@ -124,12 +116,10 @@ const RowsPage = component(() =>
         {
           id: "inc",
           onClick: () =>
-            list.send(
-              LabelsEvent.Rename({
-                index: 500,
-                label: `${list.state().labels[500]}!`,
-              }),
-            ),
+            list.send.Rename({
+              index: 500,
+              label: `${list.state().labels[500]}!`,
+            }),
         },
         "+",
       ),

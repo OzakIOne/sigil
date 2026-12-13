@@ -15,18 +15,17 @@ import { useMachine, valueMachine } from "sigil/machine"
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  events: { Increment: {} },
-  update: (count) => count + 1,
+  on: () => ({ Increment: (count) => count + 1 }),
 })
 
 const Counter = component(() =>
   Effect.gen(function* () {
     const handle = yield* useMachine(counter)
-    const count = handle.select((state) => state.value)
+    const count = handle.value
     return h.button(
       {
         class: () => (count() > 2 ? "hot" : "cold"),
-        onClick: () => handle.send(counter.events.Increment),
+        onClick: () => handle.send.Increment(),
       },
       "clicked ",
       count,
@@ -74,9 +73,10 @@ const todoList = valueMachine({
     { id: 1, title: "write" },
     { id: 2, title: "ship" },
   ],
-  events: { Reverse: {}, Clear: {} },
-  update: (todos, event) =>
-    event._tag === "Reverse" ? [...todos].reverse() : [],
+  on: () => ({
+    Reverse: (todos) => [...todos].reverse(),
+    Clear: () => [],
+  }),
 })
 
 it.effect("Show switches branches, For keeps rows by key", () =>
@@ -100,10 +100,10 @@ it.effect("Show switches branches, For keeps rows by key", () =>
       container,
     )
     const ship = container.querySelectorAll("li")[1]
-    list.send(todoList.events.Reverse)
+    list.send.Reverse()
 
     expect(container.querySelector("li")).toBe(ship)
-    list.send(todoList.events.Clear)
+    list.send.Clear()
     expect(container.textContent).toBe("nothing to do")
   }).pipe(Effect.scoped),
 )

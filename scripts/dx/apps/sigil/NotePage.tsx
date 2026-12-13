@@ -8,14 +8,12 @@ import type { noteRoute } from "./routes.tsx"
 const clicks = valueMachine({
   value: Schema.Number,
   initial: 0,
-  events: { Click: {} },
-  update: (count) => count + 1,
+  on: () => ({ Click: (count) => count + 1 }),
 })
 
 export const NotePage = (note: Route.MatchHandle<typeof noteRoute>) =>
   Effect.gen(function* () {
     const counter = yield* useMachine(clicks)
-    const count = counter.select((s) => s.value)
     const setup = Dialog.setup({ modal: true })
     const dialog = Dialog.connect(
       yield* useMachine(Dialog.machine, setup),
@@ -24,8 +22,8 @@ export const NotePage = (note: Route.MatchHandle<typeof noteRoute>) =>
     return (
       <section>
         <h1 id="title">{() => note.data().title}</h1>
-        <button id="inc" onClick={() => counter.send(clicks.events.Click)}>
-          clicked {count}
+        <button id="inc" onClick={() => counter.send.Click()}>
+          clicked {counter.value}
         </button>
         <p id="marker">version 1</p>
         <button bind={dialog.trigger}>Open</button>

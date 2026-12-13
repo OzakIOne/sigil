@@ -9,8 +9,7 @@ const sections = ["profile", "danger"] as const
 const accountDeleted = valueMachine({
   value: Schema.Boolean,
   initial: false,
-  events: { Delete: {} },
-  update: () => true,
+  on: () => ({ Delete: () => true }),
 })
 
 export default Effect.fnUntraced(function* () {
@@ -18,7 +17,6 @@ export default Effect.fnUntraced(function* () {
     yield* useMachine(Tabs.machine, Tabs.setup({ values: sections })),
   )
   const account = yield* useMachine(accountDeleted)
-  const deleted = account.select((s) => s.value)
   const deleteDialog = Dialog.setup({ autoCloseMs: 10_000 })
   const dialog = Dialog.connect(
     yield* useMachine(Dialog.machine, deleteDialog),
@@ -43,7 +41,7 @@ export default Effect.fnUntraced(function* () {
       </div>
       <div bind={tabs.content("danger")}>
         <button class={styles.button} bind={dialog.trigger}>
-          {() => (deleted() ? "Deleted" : "Delete account…")}
+          {() => (account.value() ? "Deleted" : "Delete account…")}
         </button>
         <div class={styles.backdrop} bind={dialog.backdrop} />
         <div class={styles.dialog} bind={dialog.content}>
@@ -55,7 +53,7 @@ export default Effect.fnUntraced(function* () {
             <button
               class={styles.button}
               onClick={() => {
-                account.send(accountDeleted.events.Delete)
+                account.send.Delete()
                 dialog.setOpen(false)
               }}
             >

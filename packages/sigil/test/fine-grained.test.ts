@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { component, For, h, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { type Senders, useMachine } from "sigil/machine"
 
 /**
  * Machines are the only writers of app state; views read it through
@@ -48,7 +48,7 @@ const counterMachine = Machine.make({
 
 it.effect("select: an event writes the one text node whose value changed", () =>
   Effect.gen(function* () {
-    let send!: (event: typeof CounterEvent.Type) => void
+    let send!: Senders<typeof CounterEvent.Type>
     const Counter = component(() =>
       Effect.gen(function* () {
         const counter = yield* useMachine(counterMachine)
@@ -67,7 +67,7 @@ it.effect("select: an event writes the one text node whose value changed", () =>
     )
     const records = yield* mutations(
       container,
-      Effect.sync(() => send(CounterEvent.Increment)),
+      Effect.sync(() => send.Increment()),
     )
     expect(count!.textContent).toBe("1")
     expect(records.map((r) => [r.type, r.target])).toEqual([
@@ -76,7 +76,7 @@ it.effect("select: an event writes the one text node whose value changed", () =>
     // The label's binding did not run: its node was not touched either.
     const renamed = yield* mutations(
       container,
-      Effect.sync(() => send(CounterEvent.Rename({ label: "taps" }))),
+      Effect.sync(() => send.Rename({ label: "taps" })),
     )
     expect(renamed.map((r) => [r.type, r.target])).toEqual([
       ["characterData", label],
@@ -120,7 +120,7 @@ const listMachine = Machine.make({
 let keyed = 0
 
 const mountList = Effect.gen(function* () {
-  let send!: (event: typeof ListEvent.Type) => void
+  let send!: Senders<typeof ListEvent.Type>
   const List = component(() =>
     Effect.gen(function* () {
       const list = yield* useMachine(listMachine, { input: { size: 10_000 } })
@@ -140,7 +140,7 @@ const mountList = Effect.gen(function* () {
   )
   const container = document.createElement("div")
   yield* render(List(), container)
-  return { container, send: (event: typeof ListEvent.Type) => send(event) }
+  return { container, send }
 })
 
 it.effect(
@@ -154,9 +154,7 @@ it.effect(
       keyed = 0
       const records = yield* mutations(
         container,
-        Effect.sync(() =>
-          send(ListEvent.Rename({ id: 500, title: "changed" })),
-        ),
+        Effect.sync(() => send.Rename({ id: 500, title: "changed" })),
       )
       expect(text.textContent).toBe("changed")
       expect(records.map((r) => [r.type, r.target])).toEqual([
@@ -173,8 +171,8 @@ it.effect(
     Effect.gen(function* () {
       const { container, send } = yield* mountList
       const before = [...container.querySelectorAll("li")]
-      send(ListEvent.Remove({ id: 3 }))
-      send(ListEvent.Prepend({ row: { id: -1, title: "new" } }))
+      send.Remove({ id: 3 })
+      send.Prepend({ row: { id: -1, title: "new" } })
       const after = [...container.querySelectorAll("li")]
       expect(after).toHaveLength(10_000)
       expect(after[0]!.textContent).toBe("new")

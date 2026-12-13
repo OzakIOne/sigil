@@ -7,8 +7,8 @@ A terminal renderer on top of the in-memory tree host. Views, machines, `For`, `
 
 The tabs are an `effect-machine` actor spawned by sigil's own
 `useMachine(Tabs.machine, Tabs.setup({ values }))` and read through `Tabs.connect(handle)`; the actor
-is stopped with the component's owner. Keys become events (`Tabs.TabsEvent.Move({ by: "next" })`) sent
-with `handle.send`, which processes them before it returns.
+is stopped with the component's owner. Keys become events sent with the handle's senders
+(`handle.send.Move({ by: "next" })`), which process them before they return.
 
 ## Host mapping
 

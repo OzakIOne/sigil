@@ -93,12 +93,12 @@ const mount = Effect.gen(function* () {
         h.button(
           {
             id: "save",
-            onClick: () => notes.send(NotesEvent.Save({ note: `n${++next}` })),
+            onClick: () => notes.send.Save({ note: `n${++next}` }),
           },
           "Save",
         ),
         h.button(
-          { id: "cancel", onClick: () => notes.send(NotesEvent.Cancel) },
+          { id: "cancel", onClick: () => notes.send.Cancel() },
           "Cancel",
         ),
       )

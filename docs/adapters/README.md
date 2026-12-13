@@ -78,8 +78,8 @@ terminal without changes.
 
 `Tabs.machine` and `Tabs.connect` from `@sigil/kit` are used unchanged by the DOM examples, the React example,
 the effect/ui example and the terminal example. The machines are `effect-machine` machines; `connect` takes a
-`Handle` ([machine.ts](../../packages/sigil/src/machine/machine.ts)): `state()`, `send`, `matches`, `actor`,
-`elements`. Each adapter spawns the actor with `Kit.setup(...)` and only decides how `state()` becomes
+`Handle` ([machine.ts](../../packages/sigil/src/machine/machine.ts)): `state()`, `send` (one sender per event,
+built with `makeSenders`), `matches`, `actor`, `elements`. Each adapter spawns the actor with `Kit.setup(...)` and only decides how `state()` becomes
 reactive:
 
 | Renderer  | `state()` is                                                                        |

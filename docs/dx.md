@@ -89,8 +89,8 @@ scripts/dx/vitest.config.ts`). "Names the fix" means the message says what to wr
 | Route data read outside its route | tsc, 979 chars, does not name it | impossible: a page gets its route as props | error component: "Invariant failed" | silent: `undefined`            |
 | Reactive value read once          | **silent**                       | impossible: `view` reruns                  | impossible: the component rerenders | dev warning with a doc link    |
 
-"Reactive value read once" is writing `h.p(counter.select((s) => s.value)())` instead of passing the accessor,
-`h.p(counter.select((s) => s.value))`: the call reads the state once while the view is built, so the text never
+"Reactive value read once" is writing `h.p(counter.value())` instead of passing the accessor,
+`h.p(counter.value)`: the call reads the state once while the view is built, so the text never
 updates.
 
 Where sigil is worse:

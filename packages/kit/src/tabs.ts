@@ -112,11 +112,11 @@ export const machine = Machine.make({
     ),
   )
 
-const keys: Record<string, TabsEvent> = {
-  ArrowRight: TabsEvent.Move({ by: "next" }),
-  ArrowLeft: TabsEvent.Move({ by: "previous" }),
-  Home: TabsEvent.Move({ by: "first" }),
-  End: TabsEvent.Move({ by: "last" }),
+const keys: Record<string, "next" | "previous" | "first" | "last"> = {
+  ArrowRight: "next",
+  ArrowLeft: "previous",
+  Home: "first",
+  End: "last",
 }
 
 export const connect = (tabs: Handle<TabsState, TabsEvent>) => {
@@ -124,7 +124,7 @@ export const connect = (tabs: Handle<TabsState, TabsEvent>) => {
   const value = () => tabs.state().value
   return {
     value,
-    select: (next: string) => tabs.send(TabsEvent.Select({ value: next })),
+    select: (next: string) => tabs.send.Select({ value: next }),
     root: () => ({ ...parts.root }),
     list: () => ({
       ...parts.list,
@@ -133,10 +133,10 @@ export const connect = (tabs: Handle<TabsState, TabsEvent>) => {
         readonly key: string
         readonly preventDefault: () => void
       }) => {
-        const move = keys[event.key]
-        if (move === undefined) return
+        const by = keys[event.key]
+        if (by === undefined) return
         event.preventDefault()
-        tabs.send(move)
+        tabs.send.Move({ by })
       },
     }),
     trigger: (item: string) => () => ({
@@ -148,7 +148,7 @@ export const connect = (tabs: Handle<TabsState, TabsEvent>) => {
       "aria-controls": elements.id(`content-${item}`),
       tabindex: value() === item ? "0" : "-1",
       "data-state": value() === item ? "active" : "inactive",
-      onClick: () => tabs.send(TabsEvent.Select({ value: item })),
+      onClick: () => tabs.send.Select({ value: item }),
     }),
     content: (item: string) => () => ({
       ...parts.content,

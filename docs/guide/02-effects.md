@@ -12,8 +12,7 @@ const Greeting = component(() =>
   Effect.gen(function* () {
     const greeter = yield* Greeter
     const form = yield* useMachine(nameForm)
-    const name = form.select((state) => state.value)
-    const reply = yield* resource(name, greeter.greet)
+    const reply = yield* resource(form.value, greeter.greet)
     yield* Effect.forkScoped(Effect.logInfo("Greeting mounted"))
 ```
 
@@ -40,30 +39,29 @@ event. A `valueMachine` with `run` is that machine for one value and the work th
 `run` join the machine's, and so the component's:
 
 ```ts snippets/effects.test.ts
-// Leaving Running interrupts the run; Running has no Run: a second click is ignored.
+// Removing the component interrupts the run; a click while it runs is ignored.
 const nameForm = valueMachine({
   value: Schema.String,
   initial: "ada",
-  events: { Rename: { name: Schema.String } },
-  update: (_, event) => event.name,
-  run: (name) => Greeter.use((greeter) => greeter.greet(`${name}!`)),
+  on: (fields) => ({
+    Rename: fields({ name: Schema.String }, (_, { name }) => name),
+  }),
+  arg: Schema.String, // read at the click
+  run: (name, mark) => Greeter.use((greeter) => greeter.greet(name + mark)),
   success: Schema.String,
 })
 ```
 
 ```ts snippets/effects.test.ts
-      h.button({ onClick: () => form.send(nameForm.run) }, () => {
-        const state = form.state()
-        return state._tag === "Running"
-          ? "saving…"
-          : state._tag === "Done"
-            ? state.result
-            : "save"
-      })
+      h.button(
+        { onClick: (event) => form.run(event.shiftKey ? "!!" : "!") },
+        () => (form.running() ? "saving…" : (form.result() ?? "save")),
+      )
 ```
 
-What would be flags elsewhere are states: "pending" is `form.matches("Running")`, and a double click does
-nothing because `Running` has no `Run` transition. A failure is a state too (`Failed`, with `error`). When the
+`form.run(arg)` takes what is read at the click (here the mark, from the click event); the value is the
+machine's. What would be flags elsewhere are states: "pending" is `form.running()` (the state is `Running`),
+and a double click does nothing because `run` is ignored while `Running`. A failure is a state too (`Failed`, with `error`). When the
 states carry different data, write the statechart with `Machine.make`: a state's `.task` with `onSuccess` and `onFailure` events
 ([Machines](05-machines.md)). An item shown before its write finishes is state of that machine, which the
 failure event's transition drops.
@@ -103,12 +101,10 @@ const Clicks = component(() =>
     return h.button(
       {
         onClick: Effect.sleep(10).pipe(
-          Effect.andThen(
-            Effect.sync(() => clicks.send(counter.events.Increment)),
-          ),
+          Effect.andThen(Effect.sync(() => clicks.send.Increment())),
         ),
       },
-      () => `saved ${clicks.state().value}`,
+      () => `saved ${clicks.value()}`,
     )
   }),
 )

@@ -29,7 +29,7 @@ it.effect("an Effect handler runs in the component's runtime", () =>
         const handle = yield* useMachine(counter)
         const count = handle.select((s) => s.count)
         return h.button(
-          { onClick: Effect.sync(() => handle.send(CounterEvent.Increment)) },
+          { onClick: Effect.sync(() => handle.send.Increment()) },
           () => String(count()),
         )
       }),

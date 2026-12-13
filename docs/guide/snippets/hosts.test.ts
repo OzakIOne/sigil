@@ -19,16 +19,17 @@ it.effect("one view renders to a string", () =>
 const titled = valueMachine({
   value: Schema.String,
   initial: "first",
-  events: { Rename: { text: Schema.String } },
-  update: (_, event) => event.text,
+  on: (fields) => ({
+    Rename: fields({ text: Schema.String }, (_, { text }) => text),
+  }),
 })
 
 it.effect("and stays reactive in an in-memory tree", () =>
   Effect.gen(function* () {
     const title = yield* useMachine(titled)
-    const root = yield* renderTree(h.h1(title.select((state) => state.value)))
+    const root = yield* renderTree(h.h1(title.value))
 
-    title.send(titled.events.Rename({ text: "second" }))
+    title.send.Rename({ text: "second" })
 
     expect(textOf(root)).toBe("second")
   }).pipe(Effect.scoped),
@@ -37,8 +38,7 @@ it.effect("and stays reactive in an in-memory tree", () =>
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  events: { Increment: {} },
-  update: (count) => count + 1,
+  on: () => ({ Increment: (count) => count + 1 }),
 })
 
 it.effect("the browser adopts the server's HTML", () =>
@@ -47,9 +47,9 @@ it.effect("the browser adopts the server's HTML", () =>
       Effect.gen(function* () {
         const handle = yield* useMachine(counter)
         return h.button(
-          { onClick: () => handle.send(counter.events.Increment) },
+          { onClick: () => handle.send.Increment() },
           "Clicked ",
-          handle.select((state) => state.value),
+          handle.value,
         )
       }),
     )

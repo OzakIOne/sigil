@@ -280,12 +280,32 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
-    file: "value-machine-reserved-event.ts",
-    line: 8,
+    file: "sender-wrong-fields.ts",
+    line: 15,
     errors: [
       {
-        code: "TS2769",
-        text: "Type '{ title: Schema.String; }' is not assignable to type 'undefined'.",
+        code: "TS2322",
+        text: "Type 'number' is not assignable to type 'string'.",
+      },
+    ],
+  },
+  {
+    file: "run-without-its-arg.ts",
+    line: 14,
+    errors: [
+      {
+        code: "TS2554",
+        text: "Expected 1 arguments, but got 0.",
+      },
+    ],
+  },
+  {
+    file: "send-own-event.ts",
+    line: 13,
+    errors: [
+      {
+        code: "TS2339",
+        text: "Property '$run' does not exist on type 'Senders<",
       },
     ],
   },

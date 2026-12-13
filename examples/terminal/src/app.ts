@@ -3,17 +3,17 @@ import { Event, Machine, State } from "effect-machine"
 import { box, text } from "@sigil/design/terminal"
 import { Tabs } from "@sigil/kit"
 import { type Key, t } from "@sigil/terminal"
-import { useMachine } from "sigil/machine"
+import { type Senders, useMachine } from "sigil/machine"
 import { component, For } from "sigil/render"
 import { fromStream, selector } from "sigil/signal"
 
 export const panels = ["Overview", "CPU", "Todos"] as const
 
-const tabKeys: Record<string, Tabs.TabsEvent> = {
-  ArrowRight: Tabs.TabsEvent.Move({ by: "next" }),
-  ArrowLeft: Tabs.TabsEvent.Move({ by: "previous" }),
-  Home: Tabs.TabsEvent.Move({ by: "first" }),
-  End: Tabs.TabsEvent.Move({ by: "last" }),
+const tabKeys: Record<string, (send: Senders<Tabs.TabsEvent>) => void> = {
+  ArrowRight: (send) => send.Move({ by: "next" }),
+  ArrowLeft: (send) => send.Move({ by: "previous" }),
+  Home: (send) => send.Move({ by: "first" }),
+  End: (send) => send.Move({ by: "last" }),
 }
 
 const bars = "▁▂▃▄▅▆▇█"
@@ -93,12 +93,15 @@ const todosMachine = Machine.make({
     })
   })
 
-const todoKeys: Record<string, typeof TodosEvent.Type> = {
-  ArrowUp: TodosEvent.Move({ by: -1 }),
-  ArrowDown: TodosEvent.Move({ by: 1 }),
-  " ": TodosEvent.Toggle,
-  a: TodosEvent.Add,
-  d: TodosEvent.Delete,
+const todoKeys: Record<
+  string,
+  (send: Senders<typeof TodosEvent.Type>) => void
+> = {
+  ArrowUp: (send) => send.Move({ by: -1 }),
+  ArrowDown: (send) => send.Move({ by: 1 }),
+  " ": (send) => send.Toggle(),
+  a: (send) => send.Add(),
+  d: (send) => send.Delete(),
 }
 
 /**
@@ -130,9 +133,9 @@ export const App = component((props: { readonly keys: Stream.Stream<Key> }) =>
       Stream.runForEach(props.keys, (key) =>
         Effect.sync(() => {
           const move = tabKeys[key.key]
-          if (move !== undefined) return tabs.send(move)
-          const event = todoKeys[key.key]
-          if (api.value() === "Todos" && event !== undefined) list.send(event)
+          if (move !== undefined) return move(tabs.send)
+          const act = todoKeys[key.key]
+          if (api.value() === "Todos" && act !== undefined) act(list.send)
         }),
       ),
     )

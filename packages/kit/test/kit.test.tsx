@@ -30,9 +30,9 @@ const DialogDemo = component(
     Effect.gen(function* () {
       const dialog = Dialog.setup(props.input)
       const handle = yield* useMachine(Dialog.machine, dialog)
-      const open = props.open
-      if (open !== undefined) watch(() => handle.send(Dialog.follow(open())))
       const api = Dialog.connect(handle, dialog)
+      const open = props.open
+      if (open !== undefined) watch(() => api.setOpen(open()))
       return (
         <div>
           <button bind={api.trigger}>Open</button>
@@ -116,8 +116,9 @@ it.live(
 const toggle = valueMachine({
   value: Schema.Boolean,
   initial: false,
-  events: { Set: { open: Schema.Boolean } },
-  update: (_, event) => event.open,
+  on: (fields) => ({
+    Set: fields({ open: Schema.Boolean }, (_, { open }) => open),
+  }),
 })
 
 it.live("a controlled dialog follows its prop", () =>
@@ -126,10 +127,8 @@ it.live("a controlled dialog follows its prop", () =>
     const Owner = component(() =>
       Effect.gen(function* () {
         const owner = yield* useMachine(toggle)
-        setOpen = (open) => owner.send(toggle.events.Set({ open }))
-        return (
-          <DialogDemo input={() => ({})} open={owner.select((s) => s.value)} />
-        )
+        setOpen = (open) => owner.send.Set({ open })
+        return <DialogDemo input={() => ({})} open={owner.value} />
       }),
     )
     const container = mount(() => <Owner />)
