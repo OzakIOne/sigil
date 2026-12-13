@@ -1,0 +1,21 @@
+{
+  "name": "@sigil/example-kitchen-sink",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "sigil": "workspace:*",
+    "effect": "4.2.0",
+    "@sigil/jsx": "workspace:*",
+    "@sigil/design": "workspace:*",
+    "@effect/platform-browser": "4.2.0"
+  },
+  "devDependencies": {
+    "@sigil/vite": "workspace:*"
+  }
+}
