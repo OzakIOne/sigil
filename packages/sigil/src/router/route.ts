@@ -514,7 +514,11 @@ const makeSearchCodec = (fields: StructFields | undefined) => {
   }
 }
 
-let routeIds = 0
+/** The indices leading to `route`'s children: `"0.2."` for the third child's children of the first. */
+const positionOf = (route: AnyRoute): string =>
+  route.parent === undefined
+    ? ""
+    : `${positionOf(route.parent)}${route.parent.children.indexOf(route)}.`
 
 const build = (
   parent: AnyRoute | undefined,
@@ -540,7 +544,13 @@ const build = (
       : Schema.encodeUnknownOption(paramsCodec)
   const search = makeSearchCodec(options.search)
   const route: AnyRoute & { href: (options?: HrefOptions) => string } = {
-    id: id ?? (parent === undefined ? "__root__" : `${fullPath}#${++routeIds}`),
+    // Its place in the tree, so the server's and the browser's ids agree
+    // whatever else the process built (server state is keyed by it).
+    id:
+      id ??
+      (parent === undefined
+        ? "__root__"
+        : `${fullPath}#${positionOf(parent)}${parent.children.length}`),
     fullPath,
     parent,
     depth: parent === undefined ? 0 : parent.depth + 1,

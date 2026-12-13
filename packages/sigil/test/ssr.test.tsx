@@ -219,3 +219,16 @@ it.effect("start: without a server render, renders the app", () =>
     )
   }).pipe(Effect.scoped),
 )
+
+it("a route's id is its place in the tree: the same in another process that built other routes first", () => {
+  const ids = () => {
+    const root = Route.root()
+    const notes = Route.make(root, { path: "notes" })
+    return [Route.make(notes, { path: ":id" }).id, notes.id]
+  }
+  const first = ids()
+  // Routes made in between, as a server that reloaded its modules or ran other apps.
+  Route.make(Route.root(), { path: "elsewhere" })
+  expect(ids()).toEqual(first)
+  expect(first).toEqual(["/notes/:id#0.0", "/notes#0"])
+})
