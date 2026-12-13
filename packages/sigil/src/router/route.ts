@@ -52,7 +52,7 @@ export class NotFound extends Data.TaggedError("NotFound")<{
 export const redirect = <T extends AnyTypedRoute>(
   route: T,
   ...[options]: HrefArgs<
-    ParamsOf<T>,
+    ParamsInOf<T>,
     SearchOf<T>,
     { readonly replace?: boolean }
   >
@@ -238,9 +238,12 @@ export interface Route<
   Data,
   E = never,
   R = never,
+  /** The params `href` takes: those with a default (an optional `:param?`) may be left out. */
+  ParamsIn = Params,
 > extends AnyRoute {
   readonly "~types": {
     readonly params: Params
+    readonly paramsIn: ParamsIn
     readonly search: Search
     readonly context: Ctx
     readonly data: Data
@@ -248,7 +251,7 @@ export interface Route<
     readonly services: R
   }
   /** Prints the URL of this route. Search values equal to their default are left out. */
-  readonly href: (...args: HrefArgs<Params, Search>) => string
+  readonly href: (...args: HrefArgs<ParamsIn, Search>) => string
 }
 
 /**
@@ -343,13 +346,21 @@ export type HrefArgs<Params, Search, Extra = {}> =
           readonly hash?: string | undefined
         } & Extra,
       ]
-    : [
-        options: {
-          readonly params: Params
-          readonly search?: Partial<Search> | undefined
-          readonly hash?: string | undefined
-        } & Extra,
-      ]
+    : {} extends Params
+      ? [
+          options?: {
+            readonly params?: Params | undefined
+            readonly search?: Partial<Search> | undefined
+            readonly hash?: string | undefined
+          } & Extra,
+        ]
+      : [
+          options: {
+            readonly params: Params
+            readonly search?: Partial<Search> | undefined
+            readonly hash?: string | undefined
+          } & Extra,
+        ]
 
 /**
  * A URL read by `router.parse(href)`: the route it matches, its decoded params
@@ -366,6 +377,10 @@ export interface Parsed<T extends AnyTypedRoute = AnyTypedRoute> {
 export type AnyTypedRoute = Route<any, any, any, any, any, any>
 export type ParamsOf<T> =
   T extends Route<infer P, any, any, any, any, any> ? P : never
+/** The params a URL of `T` is printed from: a param with a default is optional. */
+export type ParamsInOf<T> = T extends AnyTypedRoute
+  ? T["~types"]["paramsIn"]
+  : never
 export type SearchOf<T> =
   T extends Route<any, infer S, any, any, any, any> ? S : never
 export type DataOf<T> =
@@ -503,6 +518,25 @@ const build = (
 
 type FieldsType<F> = F extends StructFields ? Schema.Struct<F>["Type"] : {}
 
+/** Whether a field has a decoding default (`Route.withDefault`): it may be left out of a URL. */
+type Defaulted<S> =
+  S extends Schema.withDecodingDefaultTypeKey<any, any> ? true : false
+
+/** The params of fields `F` as `href` takes them: fields with a default are optional. */
+type FieldsInput<F> = F extends StructFields
+  ? Simplify<
+      {
+        readonly [
+          K in keyof F as Defaulted<F[K]> extends true ? never : K
+        ]: F[K]["Type"]
+      } & {
+        readonly [
+          K in keyof F as Defaulted<F[K]> extends true ? K : never
+        ]?: F[K]["Type"]
+      }
+    >
+  : {}
+
 /** The root route: the app shell. Its context is what `Router.layer` is given. */
 export const root = <
   Ctx = {},
@@ -557,7 +591,8 @@ export const make = <
   Simplify<Merge<ContextOf<P>, Own>>,
   Data,
   E | ErrorOf<P>,
-  R | ServicesOf<P>
+  R | ServicesOf<P>,
+  Simplify<ParamsInOf<P> & FieldsInput<PF>>
 > =>
   build(
     parent,

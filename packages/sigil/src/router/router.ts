@@ -42,7 +42,7 @@ import {
   type Lazy,
   type Page,
   type AnyPageComponent,
-  type ParamsOf,
+  type ParamsInOf,
   type Parsed,
   type Redirect,
   type RouteMeta,
@@ -171,7 +171,7 @@ export interface RouterShape {
   readonly navigate: <T extends AnyTypedRoute>(
     route: T,
     ...options: HrefArgs<
-      ParamsOf<T>,
+      ParamsInOf<T>,
       SearchOf<T>,
       { readonly replace?: boolean | undefined }
     >
@@ -186,11 +186,11 @@ export interface RouterShape {
   /** Preloads `route` after `preloadDelay` (unless `preload` is off); `cancelPreload` drops a preload still waiting. */
   readonly preload: <T extends AnyTypedRoute>(
     route: T,
-    ...options: HrefArgs<ParamsOf<T>, SearchOf<T>>
+    ...options: HrefArgs<ParamsInOf<T>, SearchOf<T>>
   ) => Effect.Effect<void>
   readonly cancelPreload: <T extends AnyTypedRoute>(
     route: T,
-    ...options: HrefArgs<ParamsOf<T>, SearchOf<T>>
+    ...options: HrefArgs<ParamsInOf<T>, SearchOf<T>>
   ) => Effect.Effect<void>
   /**
    * Reloads every loader that has reactivity keys, as if all its keys were

@@ -358,8 +358,12 @@ describe("router", () => {
         },
         loader: ({ params }) => Effect.succeed(params.feed),
       })
+      // The param has a default, so `href`, `navigate` and `Link` may leave it out.
+      expect(news.href()).toBe("/news")
+      expect(news.href({ params: {} })).toBe("/news")
       expect(news.href({ params: { feed: "top" } })).toBe("/news")
       expect(news.href({ params: { feed: "new" } })).toBe("/news/new")
+      void Link({ to: news, children: "news" })
       const scene = yield* Scene.make(RouterView(), {
         url: "/news",
         layers: [
@@ -376,6 +380,9 @@ describe("router", () => {
       yield* scene.expect(text(/^feed/)).toHaveText("feed top")
       yield* scene.navigate("/news/new")
       yield* scene.expect(text(/^feed/)).toHaveText("feed new")
+      yield* scene.run(Router.use((router) => router.navigate(news)))
+      yield* scene.expectUrl("/news")
+      yield* scene.expect(text(/^feed/)).toHaveText("feed top")
       yield* scene.navigate("/news/old")
       yield* scene.expect(text("nothing")).toBeVisible
     }).pipe(Effect.scoped),

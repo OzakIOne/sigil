@@ -23,7 +23,7 @@ import {
   type FallbackChild,
   type HrefArgs,
   type MatchHandle,
-  type ParamsOf,
+  type ParamsInOf,
   type SearchOf,
 } from "./route.ts"
 import { internalsOf, type Match, Router, type RouterShape } from "./router.ts"
@@ -245,12 +245,17 @@ type LinkTarget<T extends AnyTypedRoute> = {
   readonly search?:
     Partial<SearchOf<T>> | ((current: SearchOf<T>) => Partial<SearchOf<T>>)
   readonly hash?: string
-} & ([keyof ParamsOf<T>] extends [never]
+} & ([keyof ParamsInOf<T>] extends [never]
   ? { readonly params?: undefined }
-  : {
-      /** The route's params, or an accessor of them (the href follows it). */
-      readonly params: ParamsOf<T> | Accessor<ParamsOf<T>>
-    })
+  : {} extends ParamsInOf<T>
+    ? {
+        /** The route's params, or an accessor of them; those with a default may be left out. */
+        readonly params?: ParamsInOf<T> | Accessor<ParamsInOf<T>>
+      }
+    : {
+        /** The route's params, or an accessor of them (the href follows it). */
+        readonly params: ParamsInOf<T> | Accessor<ParamsInOf<T>>
+      })
 
 export type LinkProps<T extends AnyTypedRoute> = {
   readonly to: T
