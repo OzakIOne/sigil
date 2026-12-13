@@ -1,6 +1,6 @@
 import { Cause, Context, Option, type Scope } from "effect"
 import { SigilError, SIGIL_NO_ROUTER } from "../diagnostics/codes.ts"
-import { computed, untrack, watch } from "../signal/core.ts"
+import { type Accessor, computed, untrack, watch } from "../signal/core.ts"
 import { HostEffects } from "../render/platform.ts"
 import { ErrorBoundary } from "../render/scoped.ts"
 import {
@@ -25,7 +25,7 @@ import {
   type SearchOf,
 } from "./route.ts"
 import { internalsOf, type Match, Router, type RouterShape } from "./router.ts"
-import { printHref } from "./url.ts"
+import { printHref, rawSearch } from "./url.ts"
 
 /** How many Outlets are above: which match an Outlet renders. */
 const OutletDepth = Context.Reference<number>("sigil/router/OutletDepth", {
@@ -203,34 +203,62 @@ const handleOf = (
   },
 })
 
+type LinkTarget<T extends AnyTypedRoute> = {
+  /**
+   * The search of the link's URL: fields, or a function of the target route's
+   * current search (`(search) => ({ ...search, page: 2 })`), read reactively.
+   */
+  readonly search?:
+    Partial<SearchOf<T>> | ((current: SearchOf<T>) => Partial<SearchOf<T>>)
+  readonly hash?: string
+} & ([keyof ParamsOf<T>] extends [never]
+  ? { readonly params?: undefined }
+  : {
+      /** The route's params, or an accessor of them (the href follows it). */
+      readonly params: ParamsOf<T> | Accessor<ParamsOf<T>>
+    })
+
 export type LinkProps<T extends AnyTypedRoute> = {
   readonly to: T
   readonly children?: ServiceFreeChild
   readonly class?: string
   readonly preload?: "intent" | false
-} & ([] extends HrefArgs<ParamsOf<T>, SearchOf<T>>
-  ? Partial<NonNullable<HrefArgs<ParamsOf<T>, SearchOf<T>>[0]>>
-  : HrefArgs<ParamsOf<T>, SearchOf<T>>[0]) &
+  /**
+   * Active only on its own path: `/dashboard` is not active on
+   * `/dashboard/invoices`. Without it, a link is active on the paths below it.
+   */
+  readonly exact?: boolean
+} & LinkTarget<T> &
   Omit<Props, "children" | "class" | "href">
 
-const isActive = (
+/** Whether `location` is the page `href` links to: its path (or one below it), and its search when the link sets one. */
+const isAt = (
   location: Location,
+  to: AnyRoute,
   href: string,
+  search: Record<string, unknown> | undefined,
   exact: boolean,
 ): boolean => {
-  const pathname = new URL(href, "http://sigil.local").pathname
-  if (exact) return location.pathname === pathname
-  return (
-    location.pathname === pathname ||
-    (location.pathname.startsWith(pathname === "/" ? "/" : `${pathname}/`) &&
-      pathname !== "/")
+  const url = new URL(href, "http://sigil.local")
+  const pathname = url.pathname
+  const onPath = exact
+    ? location.pathname === pathname
+    : location.pathname === pathname ||
+      (pathname !== "/" && location.pathname.startsWith(`${pathname}/`))
+  if (!onPath || search === undefined) return onPath
+  const shown = to.decodeSearch(rawSearch(location.search))
+  const linked = to.decodeSearch(rawSearch(url.search))
+  return Object.keys(search).every(
+    (key) => JSON.stringify(shown[key]) === JSON.stringify(linked[key]),
   )
 }
 
 /**
- * A typed `<a>`: prints its href from the route, navigates on click, preloads
- * on hover and focus after `preloadDelay` (cancelled if the pointer leaves),
- * and marks itself `data-status="active"` / `aria-current="page"`.
+ * A typed `<a>`: prints its href from the route (following `params` and
+ * `search` when they are accessors), navigates on click, preloads on hover
+ * and focus after `preloadDelay` (cancelled if the pointer leaves), and marks
+ * itself `data-status="active"` (`"pending"` while the navigation to it
+ * loads) and `aria-current="page"`.
  */
 export const Link: <T extends AnyTypedRoute>(
   props: LinkProps<T>,
@@ -238,25 +266,50 @@ export const Link: <T extends AnyTypedRoute>(
   T extends AnyTypedRoute,
 >(props: LinkProps<T>): View<"a", never, Scope.Scope> {
   const router = routerFor("Link")
-  const { to, params, search, hash, preload, children, ...rest } =
+  const { to, params, search, hash, preload, exact, children, ...rest } =
     props as LinkProps<T> & {
-      readonly params?: Record<string, unknown>
-      readonly search?: Record<string, unknown>
+      readonly params?: unknown
+      readonly search?: unknown
       readonly hash?: string
     }
-  const href = printHref(to, { params, search, hash })
+  const paramsOf = (): Record<string, unknown> | undefined =>
+    typeof params === "function"
+      ? (params as () => Record<string, unknown>)()
+      : (params as Record<string, unknown> | undefined)
+  const searchOf = (): Record<string, unknown> | undefined =>
+    typeof search === "function"
+      ? (search as (current: unknown) => Record<string, unknown>)(
+          to.decodeSearch(rawSearch(router.location().search)),
+        )
+      : (search as Record<string, unknown> | undefined)
+  const target = computed(() => {
+    const fields = searchOf()
+    return {
+      href: printHref(to, { params: paramsOf(), search: fields, hash }),
+      search: fields,
+    }
+  })
+  const href = () => target().href
   const internal = internalsOf(router)
   // `false` turns preloading off for this link; otherwise the router's `preload` default decides.
   const intent = () => {
-    if (preload !== false) internal.preload(href)
+    if (preload !== false) internal.preload(untrack(href))
+  }
+  const at = (location: Location | undefined, exactly: boolean) => {
+    if (location === undefined) return false
+    const { href, search } = target()
+    return isAt(location, to, href, search, exactly)
   }
   return element("a", {
     ...rest,
     href,
     "data-status": () =>
-      isActive(router.location(), href, false) ? "active" : undefined,
-    "aria-current": () =>
-      isActive(router.location(), href, true) ? "page" : undefined,
+      at(router.pendingLocation(), true)
+        ? "pending"
+        : at(router.location(), exact === true)
+          ? "active"
+          : undefined,
+    "aria-current": () => (at(router.location(), true) ? "page" : undefined),
     onClick: (event: MouseEvent) => {
       if (
         event.defaultPrevented ||
@@ -268,12 +321,12 @@ export const Link: <T extends AnyTypedRoute>(
       )
         return
       event.preventDefault()
-      internal.go(href, false)
+      internal.go(untrack(href), false)
     },
     onMouseEnter: intent,
     onFocus: intent,
     onTouchStart: intent,
-    onMouseLeave: () => internal.cancelPreload(href),
+    onMouseLeave: () => internal.cancelPreload(untrack(href)),
     children,
   })
 })

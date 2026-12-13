@@ -183,10 +183,15 @@ default, read when the value is missing or bad and left out of URLs), `loaderDep
 that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gives live queries),
 `pendingComponent`, `errorComponent`, `notFoundComponent`, `meta` (`title`, `breadcrumb`),
 `staleTime`, `preloadStaleTime`, `gcTime`, `pendingMs`, `pendingMinMs`. The router (`yield* Router`) has the
-accessors `location`, `matches`, `pending`, `notFound`, `meta`; `parse(href)`; the Effects `navigate(route, {
+accessors `location`, `matches`, `pending`, `pendingLocation`, `notFound`, `meta`; `parse(href)`; the Effects `navigate(route, {
 params, search, hash, replace })`, `preload(route, …)`, `cancelPreload(route, …)`, `invalidate`, `refresh`,
 `back` and `settled`. Router options (`Router.layer({ root, pages, context, defaults, state })`) set
-`defaults` (`preload`, `preloadDelay`, `staleTime`, …). Loader results are kept in a `Cache` keyed by match
+`defaults` (`preload`, `preloadDelay`, `staleTime`, …). `Link` takes `to`, `params` (or an accessor),
+`search` (fields, or a function of the target's current search: `(s) => ({ ...s, page: 2 })`), `hash`,
+`preload`, `exact`; it is `data-status="active"` on its path and below (`exact`: its path only; with `search`,
+those fields must match too), `"pending"` while the navigation to it loads, and `aria-current="page"` on
+exactly its page. `router.invalidate` keeps the shown matches, so a page body that read a service once does
+not see new values: read what changes from `match.data()` or `match.context()`. Loader results are kept in a `Cache` keyed by match
 id. `Router.layer` needs a `Reactivity`
 (`Reactivity.layer` from `effect/reactivity`), shared with the services whose writes invalidate keys.
 

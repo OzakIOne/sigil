@@ -238,7 +238,7 @@ const proofs: ReadonlyArray<Proof> = [
     errors: [
       {
         code: "TS2353",
-        text: "'slug' does not exist in type '{ readonly id: number; }'",
+        text: "'slug' does not exist in type 'Accessor<{ readonly id: number; }> | { readonly id: number; }'",
       },
     ],
   },

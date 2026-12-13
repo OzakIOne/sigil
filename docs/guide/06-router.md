@@ -105,6 +105,12 @@ expect(postRoute.href({ params: { id: 7 }, search: { page: 1 } })).toBe(
 )
 ```
 
+`Link({ to, params, search })` prints its href from the route; `params` may be an accessor and `search` a
+function of the target's current search (`(search) => ({ ...search, page: 2 })`), and the href follows them.
+It is `data-status="active"` on its path and the paths below (`exact` for its path only; a link with `search`
+also needs those fields to match), `"pending"` while the navigation to it loads (`router.pendingLocation()`),
+and `aria-current="page"` on exactly its page.
+
 ## Reactivity keys
 
 Declare the app's keys once: `const key = Route.keys<{ notes: void; note: number }>()`, so a misspelt name or a

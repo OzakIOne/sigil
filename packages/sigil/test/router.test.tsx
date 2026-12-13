@@ -15,7 +15,8 @@ import { Reactivity } from "effect/reactivity"
 import { TestClock } from "effect/testing"
 import { it } from "@effect/vitest"
 import { afterEach, describe, expect } from "vitest"
-import { provideService, render } from "sigil/dom"
+import { component, h, provideService, render } from "sigil/dom"
+import { useMachine, valueMachine } from "sigil/machine"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 import { role, Scene, text } from "sigil/test"
 
@@ -335,6 +336,7 @@ describe("router", () => {
         "notFound",
         "parse",
         "pending",
+        "pendingLocation",
         "preload",
         "refresh",
         "settled",
@@ -459,6 +461,118 @@ describe("router", () => {
     void Link({ to: postRoute, params: { id: 1 }, children: "x" })
     void Link({ to: postsRoute, children: "x" })
   })
+
+  it.effect("a Link follows accessors and matches exact paths and search", () =>
+    Effect.gen(function* () {
+      const root = Route.root()
+      const dashboard = Route.make(root, { path: "dashboard" })
+      const invoices = Route.make(dashboard, {
+        path: "invoices",
+        search: { show: Route.withDefault(Schema.String, "all") },
+      })
+      const invoice = Route.make(dashboard, {
+        path: "invoices/:id",
+        params: { id: Schema.FiniteFromString },
+        loader: ({ params }) => Effect.succeed(params.id),
+      })
+      const Nav = component(() =>
+        Effect.gen(function* () {
+          const next = yield* useMachine(
+            valueMachine({
+              name: "next",
+              schema: Schema.Number,
+              initial: 1,
+              events: { Next: {} },
+              on: { Next: (id) => id + 1 },
+            }),
+          )
+          return (
+            <nav>
+              <Link to={dashboard}>all</Link>
+              <Link to={dashboard} exact>
+                home
+              </Link>
+              <Link to={invoices} search={{ show: "all" }}>
+                every
+              </Link>
+              <Link to={invoices} search={{ show: "paid" }}>
+                paid
+              </Link>
+              <Link
+                to={invoices}
+                search={(current) => ({ ...current, show: "late" })}
+              >
+                late
+              </Link>
+              <Link to={invoice} params={() => ({ id: next.value() })}>
+                next
+              </Link>
+              <button onClick={() => next.send.Next()}>more</button>
+            </nav>
+          )
+        }),
+      )
+      const scene = yield* Scene.make(RouterView(), {
+        url: "/dashboard/invoices?show=paid",
+        layers: [
+          Router.layer({
+            root,
+            pages: [
+              Route.page(root, () => h.main(Nav(), Outlet())),
+              Route.page(invoices, () => <p>invoices</p>),
+              Route.page(invoice, (match) => (
+                <p>{() => `invoice ${match.data()}`}</p>
+              )),
+            ],
+          }),
+        ],
+      })
+      const link = (name: string) => role("link", { name })
+      yield* scene.expect(link("all")).toHaveAttribute("data-status", "active")
+      yield* scene.expect(link("home")).toHaveAttribute("data-status", null)
+      yield* scene.expect(link("paid")).toHaveAttribute("aria-current", "page")
+      yield* scene.expect(link("every")).toHaveAttribute("aria-current", null)
+      yield* scene
+        .expect(link("late"))
+        .toHaveAttribute("href", "/dashboard/invoices?show=late")
+      yield* scene
+        .expect(link("next"))
+        .toHaveAttribute("href", "/dashboard/invoices/1")
+      yield* scene.click(role("button", { name: "more" }))
+      yield* scene
+        .expect(link("next"))
+        .toHaveAttribute("href", "/dashboard/invoices/2")
+      yield* scene.click(link("next"))
+      yield* scene.expect(text("invoice 2")).toBeVisible
+      yield* scene.expect(link("next")).toHaveAttribute("data-status", "active")
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("a Link is pending while the navigation to it loads", () =>
+    Effect.gen(function* () {
+      const { container, router, settled } = setup("/")
+      yield* settled
+      const holder = document.createElement("div")
+      container.append(holder)
+      yield* render(
+        provideService(
+          Link({ to: slowRoute, children: "slow" }),
+          Router,
+          router,
+        ),
+        holder,
+      ).pipe(Scope.provide(yield* Scope.make()))
+      const status = () =>
+        holder.querySelector("a")?.getAttribute("data-status")
+      expect(status()).toBe(null)
+      holder.querySelector("a")!.click()
+      expect(status()).toBe("pending")
+      expect(router.pendingLocation()?.pathname).toBe("/slow")
+      yield* settled
+      expect(status()).toBe("active")
+      expect(router.pendingLocation()).toBe(undefined)
+    }),
+  )
 
   it.live("marks the active link", () =>
     Effect.gen(function* () {

@@ -155,6 +155,8 @@ export interface RouterShape {
   readonly notFound: Accessor<boolean>
   /** True while a navigation is loading (the old page is still shown). */
   readonly pending: Accessor<boolean>
+  /** Where the navigation that is loading goes; `undefined` when none is. */
+  readonly pendingLocation: Accessor<Location | undefined>
   /**
    * Goes to `route`, with its params and search typed by the route:
    * `router.navigate(noteRoute, { params: { id: 2 } })`. A URL from outside
@@ -454,6 +456,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     const location = signal(history.location())
     const matches = signal<ReadonlyArray<Match>>([])
     const pending = signal(false)
+    const pendingLocation = signal<Location | undefined>(undefined)
     const notFoundSignal = signal(false)
     const idle = yield* Latch.make(false)
     /** Where the current navigation goes, and how many background reloads run: what `sigil/test` waits for. */
@@ -931,6 +934,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
 
     const finish = () => {
       pending.set(false)
+      pendingLocation.set(undefined)
       idle.openUnsafe()
     }
 
@@ -941,6 +945,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     const start = (loc: Location, action: HistoryAction, force = false) => {
       target = loc.href
       pending.set(true)
+      pendingLocation.set(loc)
       idle.closeUnsafe()
       if (config.scrollRestoration && hasWindow && action !== "replace")
         scrollPositions.set(location.peek().key, window.scrollY)
@@ -1114,6 +1119,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       location,
       matches,
       pending,
+      pendingLocation,
       notFound: notFoundSignal,
       navigate: (route, ...[to]) =>
         Effect.sync(() => go(hrefOf(route, to), to?.replace === true)),
