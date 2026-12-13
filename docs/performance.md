@@ -124,12 +124,11 @@ of size.
 
 `@sigil/vite` ([packages/vite](../packages/vite/src/index.ts)) holds the config every app needs:
 
-| Setting                                                                          | Why                                                                       |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `resolve.dedupe: ["effect"]`                                                     | one copy of Effect, or services and schemas from two copies stop matching |
-| JSX for `@sigil/jsx`, unless the app set its own                                 | JSX apps need no config; React apps keep `importSource: "react"`          |
-| `treeshake: { propertyReadSideEffects: false, unknownGlobalSideEffects: false }` | Effect and sigil have no side effects on property or global reads         |
-| `effect-machine` marked side-effect free                                         | drops its unused modules                                                  |
+| Setting                                          | Why                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------- |
+| `resolve.dedupe: ["effect"]`                     | one copy of Effect, or services and schemas from two copies stop matching |
+| JSX for `@sigil/jsx`, unless the app set its own | JSX apps need no config; React apps keep `importSource: "react"`          |
+| `effect-machine` marked side-effect free         | drops its unused modules                                                  |
 
 **Lazy loading** needs no plugin: `Route.lazy(() => import("./Page.ts"))` makes one chunk per page, and the
 router fetches a page's chunk together with its data on intent (hover or focus, after 50 ms).

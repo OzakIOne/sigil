@@ -3,7 +3,6 @@ import * as kit from "@sigil/kit"
 import * as style from "@sigil/style"
 import * as styleNative from "@sigil/style/native"
 import * as styleTerminal from "@sigil/style/terminal"
-import * as styleVite from "@sigil/style/vite"
 import * as diagnostics from "sigil/diagnostics"
 import * as dom from "sigil/dom"
 import * as machine from "sigil/machine"
@@ -60,7 +59,6 @@ describe("AGENTS.md", () => {
     style,
     styleTerminal,
     styleNative,
-    styleVite,
   }
   for (const [name, mod] of Object.entries(modules)) {
     it(`names every export of ${name}`, () => {

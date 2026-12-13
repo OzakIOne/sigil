@@ -25,7 +25,6 @@ sigil's styling is `@sigil/style`, built on [yumcss](https://github.com/astahmer
 | `@sigil/style/terminal` | `terminalStyle(preset, { colors, conditions })` → `{ box, text }`: the terminal style backend                                        |
 | `@sigil/style/native`   | `nativeStyle(preset, { conditions })`: the React Native style backend                                                                |
 | `@sigil/style/canvas`   | `canvasStyle(preset, { conditions })` → `{ paint, box, text }` and `drawCanvas(context, node)`: the canvas style backend             |
-| `@sigil/style/vite`     | `stylePlugin(css)`, which `sigil({ style: css })` from `@sigil/vite` adds                                                            |
 | `@sigil/design`         | the examples' design system: `preset`, `css`, and `box` / `text` for the terminal example                                            |
 
 ## Setup
