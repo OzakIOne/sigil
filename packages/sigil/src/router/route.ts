@@ -479,13 +479,14 @@ type FieldsType<F> = F extends StructFields ? Schema.Struct<F>["Type"] : {}
 export const root = <
   Ctx = {},
   const SF extends StructFields = {},
+  Deps = undefined,
   Own = {},
   Data = undefined,
   E = never,
   R = never,
 >(
   options: Omit<
-    RouteOptions<{}, FieldsType<SF>, undefined, Ctx, Own, Data, E, R>,
+    RouteOptions<{}, FieldsType<SF>, Deps, Ctx, Own, Data, E, R>,
     "path" | "params" | "search"
   > & {
     readonly search?: SF

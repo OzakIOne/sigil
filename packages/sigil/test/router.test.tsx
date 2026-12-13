@@ -210,6 +210,49 @@ describe("router", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.effect("the root route's loader reloads when its loaderDeps change", () =>
+    Effect.gen(function* () {
+      const loads: Array<string> = []
+      const root = Route.root({
+        search: {
+          lang: Route.withDefault(Schema.String, "en"),
+          q: Route.withDefault(Schema.String, ""),
+        },
+        loaderDeps: ({ search }) => ({ lang: search.lang }),
+        loader: ({ deps }) =>
+          Effect.sync(() => {
+            loads.push(deps.lang)
+            return deps.lang
+          }),
+      })
+      const scene = yield* Scene.make(RouterView(), {
+        url: "/",
+        layers: [
+          Router.layer({
+            root,
+            pages: [
+              Route.page(root, (match) => (
+                <main>
+                  <p>{() => `lang ${match.data()}`}</p>
+                  <button onClick={() => match.setSearch({ lang: "fr" })}>
+                    fr
+                  </button>
+                  <button onClick={() => match.setSearch({ q: "x" })}>q</button>
+                </main>
+              )),
+            ],
+          }),
+        ],
+      })
+      yield* scene.click(role("button", { name: "q" }))
+      yield* scene.expectUrl("/?q=x")
+      expect(loads).toEqual(["en"])
+      yield* scene.click(role("button", { name: "fr" }))
+      yield* scene.expect(text(/^lang/)).toHaveText("lang fr")
+      expect(loads).toEqual(["en", "fr"])
+    }).pipe(Effect.scoped),
+  )
+
   it.effect(
     "a layout's setSearch keeps the path and search of the page below it",
     () =>
