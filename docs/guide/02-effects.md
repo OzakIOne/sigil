@@ -92,26 +92,25 @@ h.main(provideService(h.div(Badge()), Theme, { name: "dark" }))
 
 ## Event handlers
 
-A handler (`onClick`, `onSubmit`, …) sends an event. It may be a function, an Effect, or a function returning
-an Effect. The Effect runs in the component's Scope, so removing the component interrupts it. A `click` or
-`submit` that arrives while the previous run of the same handler on that element still goes on is ignored. A
-handler Effect can neither fail nor need a service: handle its errors, and read services in the body.
+A handler (`onClick`, `onSubmit`, …) is a plain function: it sends an event, and returns nothing.
 
 ```ts snippets/effects.test.ts
 const Clicks = component(() =>
   Effect.gen(function* () {
     const clicks = yield* useMachine(counter)
     return h.button(
-      {
-        onClick: Effect.sleep(10).pipe(
-          Effect.andThen(Effect.sync(() => clicks.send.Increment())),
-        ),
-      },
-      () => `saved ${clicks.value()}`,
+      { onClick: () => clicks.send.Increment() },
+      () => `clicked ${clicks.value()}`,
     )
   }),
 )
 ```
+
+A handler is never an Effect: `onClick: save`, or `onClick: () => save`, is a type error, because the Effect
+would run outside any state, with a pending flag no machine, log or test sees. The work goes in the `.task` of
+the state the event leads to (above). An Effect that is not app state, such as a navigation or a replay step,
+runs with a runner the body takes from Effect: `const run = yield* FiberSet.makeRuntime()`, then
+`onClick: () => void run(router.navigate(homeRoute))`; its fibers stop with the component.
 
 ## Typed failures
 

@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Clock, Deferred, Effect, Layer, Schema } from "effect"
+import { Clock, Deferred, Effect, FiberSet, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect } from "vitest"
 import { component, h, render } from "sigil/dom"
@@ -232,20 +232,27 @@ describe("settling", () => {
 })
 
 describe("failures", () => {
-  const Broken = component(() => (
-    <div>
-      <button onClick={Effect.die(new Error("the handler broke"))}>
-        Break
-      </button>
-      <button
-        onClick={() => {
-          throw new Error("the listener threw")
-        }}
-      >
-        Throw
-      </button>
-    </div>
-  ))
+  const Broken = component(() =>
+    Effect.gen(function* () {
+      const run = yield* FiberSet.makeRuntime<never, void, never>()
+      return (
+        <div>
+          <button
+            onClick={() => void run(Effect.die(new Error("the handler broke")))}
+          >
+            Break
+          </button>
+          <button
+            onClick={() => {
+              throw new Error("the listener threw")
+            }}
+          >
+            Throw
+          </button>
+        </div>
+      )
+    }),
+  )
 
   it.effect("a defect in a handler fails the step, unless expected", () =>
     Effect.gen(function* () {

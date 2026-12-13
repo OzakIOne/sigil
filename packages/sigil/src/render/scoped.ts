@@ -53,29 +53,6 @@ const Recover = Context.Reference<((error: unknown) => void) | undefined>(
   { defaultValue: () => undefined },
 )
 
-/**
- * A runtime that also runs event handlers. A host keeps each element's
- * handlers in `slot` (under `$$type`) and gives events to the runtime of the
- * owner the element was built under, so Effect enters the bundle only through
- * `makeRuntime`.
- */
-export interface HandlerRuntime extends Runtime {
-  /**
-   * Calls the `type` handler in `slot`. When it is an Effect, or returns one,
-   * the Effect is forked in the component's Scope (interrupted when the
-   * component is removed). A `click` or `submit` arriving while the previous
-   * run of that element's handler goes on is ignored.
-   */
-  readonly handle: (
-    slot: Record<string, unknown>,
-    type: string,
-    event: unknown,
-  ) => void
-}
-
-/** Events whose Effect handler ignores a new event while its last run goes on. */
-const oncePerPress = new Set(["click", "submit"])
-
 /** The owner of the component whose fibers run with this Context. */
 const ComponentOwner = Context.Reference<Owner | undefined>(
   "sigil/ComponentOwner",
@@ -105,7 +82,7 @@ interface Render {
  * root Scope can wait for it. One object per component: its methods are on
  * the prototype.
  */
-class ComponentRuntime implements HandlerRuntime {
+class ComponentRuntime implements Runtime {
   readonly context: Context.Context<never>
   readonly render: Render
   constructor(context: Context.Context<never>, render: Render) {
@@ -124,29 +101,6 @@ class ComponentRuntime implements HandlerRuntime {
       Context.merge(this.context, services),
       this.render,
     )
-  }
-
-  handle(slot: Record<string, unknown>, type: string, event: unknown): void {
-    const busy = `$$busy${type}`
-    if (slot[busy] === true) return
-    const handler = slot[`$$${type}`]
-    const out =
-      typeof handler === "function"
-        ? (handler as (event: unknown) => unknown)(event)
-        : handler
-    if (!Effect.isEffect(out)) return
-    const context = this.context
-    const fiber = Effect.runSyncWith(context)(
-      Effect.forkIn(
-        out as Effect.Effect<unknown>,
-        Context.getUnsafe(context, Scope.Scope),
-      ),
-    )
-    if (!oncePerPress.has(type)) return
-    slot[busy] = true
-    fiber.addObserver(() => {
-      slot[busy] = false
-    })
   }
 
   runBody<B>(

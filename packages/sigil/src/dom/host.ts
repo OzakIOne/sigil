@@ -1,8 +1,6 @@
 import { Effect, type Scope } from "effect"
-import { SigilError, SIGIL_NO_RUNTIME } from "../diagnostics/codes.ts"
-import { type HandlerRuntime, mount } from "../render/scoped.ts"
+import { mount } from "../render/scoped.ts"
 import { HostEffects } from "../render/platform.ts"
-import { getOwner } from "../signal/core.ts"
 import { domEffects } from "./effects.ts"
 import { normalize } from "./normalize.ts"
 import {
@@ -65,44 +63,21 @@ type Handler = (event: Event) => void
 /**
  * One listener function shared by every element: it reads the handler from a
  * property on the element, so swapping a handler (a machine part changing)
- * never re-adds a listener, and an element costs no Map and no closure.
- *
- * An element built under a runtime (`render`, `mount`) gives its events to
- * it, which also runs handlers that are Effects (`HandlerRuntime.handle`).
- * Without one (`renderUnsafe`) only functions are handlers, and one that
- * returns an Effect throws `SIGIL_NO_RUNTIME` instead of dropping it.
+ * never re-adds a listener, and an element costs no Map and no closure. A
+ * handler is a plain function: it sends events, and work the user causes is
+ * the `.task` of the state they lead to.
  */
 function dispatch(this: Element, event: Event): void {
-  const slot = this as unknown as Record<string, unknown>
-  const runtime = slot["$$runtime"] as HandlerRuntime | undefined
-  if (runtime !== undefined) return runtime.handle(slot, event.type, event)
-  const result: unknown = (slot[`$$${event.type}`] as Handler | undefined)?.(
-    event,
-  )
-  // Recognised by its shape (pipeable, yieldable), so this bundle carries no Effect code.
-  if (
-    typeof result === "object" &&
-    result !== null &&
-    typeof (result as { pipe?: unknown }).pipe === "function" &&
-    Symbol.iterator in result
-  )
-    throw new SigilError(
-      SIGIL_NO_RUNTIME,
-      `an "${event.type}" handler returned an Effect under renderUnsafe`,
-    )
+  ;(
+    (this as unknown as Record<string, unknown>)[`$$${event.type}`] as
+      Handler | undefined
+  )?.(event)
 }
 
 const setEvent = (el: Element, type: string, value: unknown): void => {
   const slot = el as unknown as Record<string, unknown>
   const key = `$$${type}`
   if (!(key in slot)) el.addEventListener(type, dispatch)
-  slot["$$runtime"] ??= getOwner()?.runtime
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    slot["$$runtime"] === undefined
-  )
-    throw new SigilError(SIGIL_NO_RUNTIME, `an Effect "${type}" handler`)
   slot[key] = value ?? undefined
 }
 

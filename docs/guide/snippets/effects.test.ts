@@ -160,23 +160,18 @@ const Clicks = component(() =>
   Effect.gen(function* () {
     const clicks = yield* useMachine(counter)
     return h.button(
-      {
-        onClick: Effect.sleep(10).pipe(
-          Effect.andThen(Effect.sync(() => clicks.send.Increment())),
-        ),
-      },
-      () => `saved ${clicks.value()}`,
+      { onClick: () => clicks.send.Increment() },
+      () => `clicked ${clicks.value()}`,
     )
   }),
 )
 
-it.live("an Effect handler runs once per press", () =>
+it.effect("a handler sends an event", () =>
   Effect.gen(function* () {
     const container = document.createElement("div")
     yield* render(Clicks(), container)
     container.querySelector("button")!.click()
     container.querySelector("button")!.click()
-    yield* Effect.sleep(20)
-    expect(container.textContent).toBe("saved 1")
+    expect(container.textContent).toBe("clicked 2")
   }).pipe(Effect.scoped),
 )

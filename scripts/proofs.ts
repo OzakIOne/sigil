@@ -489,8 +489,18 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
-    file: "handler-can-fail.ts",
-    line: 10,
+    file: "handler-is-an-effect.ts",
+    line: 8,
+    errors: [
+      {
+        code: "TS2769",
+        text: "'onClick' does not exist in type",
+      },
+    ],
+  },
+  {
+    file: "handler-returns-an-effect.ts",
+    line: 9,
     errors: [
       {
         code: "TS2769",

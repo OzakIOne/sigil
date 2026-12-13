@@ -1,4 +1,3 @@
-import type { Effect } from "effect"
 import type { Binding } from "../render/platform.ts"
 import type { Accessor } from "../signal/core.ts"
 import {
@@ -30,13 +29,13 @@ type Reactive<A> = A | Accessor<A>
 type Tags = HTMLElementTagNameMap
 
 /**
- * An event handler: a function, an Effect, or a function returning an
- * Effect. The Effect runs in the component's Scope; it can neither fail nor
- * need a service (handle its errors, read services in the component body).
+ * An event handler: a plain function that sends events (`() =>
+ * form.send.Save()`). It returns nothing: an Effect, or a function returning
+ * one, is a type error, because work the user causes is the `.task` of the
+ * state the event leads to (`void | undefined` is what keeps TypeScript from
+ * accepting any return value, as it does for `void`).
  */
-export type Handler<Ev> =
-  | ((event: Ev) => void | Effect.Effect<void, never, never>)
-  | Effect.Effect<void, never, never>
+export type Handler<Ev> = (event: Ev) => void | undefined
 
 type EventProps<K extends keyof Tags> = {
   readonly [E in keyof HTMLElementEventMap as EventProp<E>]?: Handler<

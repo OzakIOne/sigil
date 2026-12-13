@@ -1,4 +1,3 @@
-import type { Effect } from "effect"
 import {
   type Binding,
   type Child,
@@ -7,7 +6,7 @@ import {
   type Props,
   type ServiceFreeChild,
 } from "sigil/render"
-import type { EventProp } from "sigil/dom"
+import type { EventProp, Handler } from "sigil/dom"
 
 /**
  * The optional JSX adapter: `jsxImportSource: "@sigil/jsx"`. It produces the
@@ -37,18 +36,11 @@ export type JsxChild = ServiceFreeChild
 
 type Accessible<A> = A | (() => A)
 
-/**
- * A function, an Effect, or a function returning an Effect that can neither
- * fail nor need a service; it runs in the component's Scope.
- */
-type EventHandler<Ev> =
-  | ((event: Ev) => void | Effect.Effect<void, never, never>)
-  | Effect.Effect<void, never, never>
-
+/** A plain function that sends events; an Effect, or a function returning one, is a type error. */
 type EventHandlers = {
-  readonly [
-    K in keyof GlobalEventHandlersEventMap as EventProp<K>
-  ]?: EventHandler<GlobalEventHandlersEventMap[K]>
+  readonly [K in keyof GlobalEventHandlersEventMap as EventProp<K>]?: Handler<
+    GlobalEventHandlersEventMap[K]
+  >
 }
 
 /** Attributes accept a value or an accessor; an accessor binds the attribute fine-grained. */

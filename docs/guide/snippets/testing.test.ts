@@ -146,7 +146,14 @@ it.effect("the server renders the list under the TestClock", () =>
 it.effect("a defect fails the step that caused it", () =>
   Effect.gen(function* () {
     const Broken = component(() =>
-      h.button({ onClick: Effect.die(new Error("boom")) }, "Break"),
+      h.button(
+        {
+          onClick: () => {
+            throw new Error("boom")
+          },
+        },
+        "Break",
+      ),
     )
     const scene = yield* Scene.make(Broken())
     const error = yield* Effect.flip(scene.click(role("button")))

@@ -112,7 +112,7 @@ Where sigil is better:
 - [forbidden/](../forbidden) holds 28 mistakes that must not compile, each with its expected error;
   `node scripts/proofs.ts` (part of `pnpm check`) fails when one compiles. They include an app creating its own
   writable state, writing to a projection, a link with a wrong param, a typed component failure no `recover`
-  handles, and a handler whose Effect can fail.
+  handles, and a handler that is an Effect.
 - A component body's typed errors are in its view's type (`View<T, E, R>`); `render` and pages only take views
   whose `E` is `never`, so each failure is handled with `recover` or an error boundary.
 - `hydrate` adopts the server's HTML; a mismatch warns and redraws only the nodes that differ.

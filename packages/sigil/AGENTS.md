@@ -46,8 +46,10 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
    is no way to read another route's data; pass the match (or its data) to child components as a prop.
 6. **Async work is an Effect** yielded in a component body (`resource`, `useMachine`, `sse`, `fromStream`,
    `Effect.forkScoped`), a loader or a machine state; it stops when the component is removed or the state is left.
-   An `on*` handler may be an Effect (or return one) that neither fails nor needs a service: it runs in the
-   component's Scope, and a `click` / `submit` is ignored while that handler's previous run goes on.
+   An `on*` handler is a plain function that sends events and returns nothing: an Effect, or a function
+   returning one, is a type error. Work a click causes is the `.task` of the state its event leads to; an
+   Effect that is not app state (a navigation, a replay step) runs with a runner the body takes,
+   `const run = yield* FiberSet.makeRuntime()`, then `onClick={() => void run(router.navigate(homeRoute))}`.
 7. **Services are checked by the compiler.** A component body that is an Effect reads a service with
    `yield* Tag`; the view's type `View<Tag, E, R>` carries it in `R`, and `render`, `renderTree`, `renderToString` and
    `Router.layer` (for pages and loaders) require it. Provide one Layer to the Effect that runs them, or give a

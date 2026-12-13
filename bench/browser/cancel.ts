@@ -5,7 +5,7 @@
  * `resource`, a component whose machine runs a task, and a route branch whose
  * loaders read a query and the API (left by navigating home).
  */
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, FiberSet, Layer, Schema } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { component, h, provideService, render, Show } from "sigil/dom"
@@ -84,6 +84,8 @@ const shown = valueMachine({
 const App = component(() =>
   Effect.gen(function* () {
     const visible = yield* useMachine(shown)
+    // A navigation is the router's work, not app state: run it with a runner this component owns.
+    const run = yield* FiberSet.makeRuntime<never, void, never>()
     const router = yield* Layer.build(
       Router.layer({
         root: rootRoute,
@@ -102,7 +104,10 @@ const App = component(() =>
           `hide ${part}`,
         ),
       ),
-      h.button({ id: "go-home", onClick: router.navigate(homeRoute) }, "home"),
+      h.button(
+        { id: "go-home", onClick: () => void run(router.navigate(homeRoute)) },
+        "home",
+      ),
       Show({
         when: () => visible.value().query,
         children: () => QueryReader(),
