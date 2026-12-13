@@ -139,7 +139,7 @@ const TodoItem = component(
           h.label(
             {
               class: () => (todo.done ? styles.doneLabel : styles.label),
-              onDblclick: () => send.Edit({ id }),
+              onDblClick: () => send.Edit({ id }),
             },
             () => todo.title,
           ),
@@ -156,7 +156,7 @@ const TodoItem = component(
           class: styles.edit,
           value: () => todo.title,
           ref: (input) => queueMicrotask(() => input.focus()),
-          onKeydown: (event) => {
+          onKeyDown: (event) => {
             if (event.key === "Escape") send.CancelEdit()
             if (event.key === "Enter") event.currentTarget.blur()
           },
@@ -202,7 +202,7 @@ export const TodoPage = Effect.fnUntraced(function* (
         class: styles.newTodo,
         placeholder: "What needs to be done?",
         autofocus: true,
-        onKeydown: (event) => {
+        onKeyDown: (event) => {
           if (event.key !== "Enter") return
           send.Add({ title: event.currentTarget.value })
           event.currentTarget.value = ""

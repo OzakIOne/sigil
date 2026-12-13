@@ -7,6 +7,7 @@ import {
   type Props,
   type ServiceFreeChild,
 } from "sigil/render"
+import type { EventProp } from "sigil/dom"
 
 /**
  * The optional JSX adapter: `jsxImportSource: "@sigil/jsx"`. It produces the
@@ -46,7 +47,7 @@ type EventHandler<Ev> =
 
 type EventHandlers = {
   readonly [
-    K in keyof GlobalEventHandlersEventMap as `on${Capitalize<K>}`
+    K in keyof GlobalEventHandlersEventMap as EventProp<K>
   ]?: EventHandler<GlobalEventHandlersEventMap[K]>
 }
 

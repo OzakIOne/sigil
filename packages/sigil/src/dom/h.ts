@@ -11,6 +11,7 @@ import {
   type ServicesOf,
   type View,
 } from "../render/view.ts"
+import type { EventProp } from "./events.ts"
 
 /**
  * The default view API: one typed function per HTML element, no JSX, no
@@ -38,7 +39,7 @@ export type Handler<Ev> =
   | Effect.Effect<void, never, never>
 
 type EventProps<K extends keyof Tags> = {
-  readonly [E in keyof HTMLElementEventMap as `on${Capitalize<E>}`]?: Handler<
+  readonly [E in keyof HTMLElementEventMap as EventProp<E>]?: Handler<
     HTMLElementEventMap[E] & { readonly currentTarget: Tags[K] }
   >
 }
