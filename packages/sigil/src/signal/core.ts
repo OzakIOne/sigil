@@ -183,6 +183,12 @@ class EqualsSignalNode<A> extends SignalNode<A> {
   }
 }
 
+/** How many times a computed or a watcher has run, ever: what a scene's step counts. */
+let runs = 0
+
+/** @internal The runs of computeds and watchers so far (`sigil/test` counts a step's). */
+export const computationRuns = (): number => runs
+
 /**
  * What computeds and watchers share: an owner that tracks what it reads while
  * `execute` runs and is refreshed when one of those changes.
@@ -217,6 +223,7 @@ abstract class Computation implements Owner {
   }
 
   run(): void {
+    runs++
     disposeOwner(this)
     const previousOwner = currentOwner
     const previousObserver = currentObserver

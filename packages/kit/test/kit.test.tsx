@@ -85,7 +85,9 @@ it.effect(
       yield* scene.expect(dialog).toBeVisible
       yield* scene.expect(trigger).toHaveAttribute("aria-expanded", "true")
       yield* scene.expect(role("button", { name: "Close" })).toBeFocused
-      yield* scene.press("Escape")
+      const escape = yield* scene.press("Escape")
+      // The dialog handled the key, so the browser's default is cancelled.
+      expect(escape.defaultPrevented).toBe(true)
       yield* scene.expect(dialog).toBeHidden
       yield* scene.expect(trigger).toBeFocused
       expect(changes).toEqual([true, false])

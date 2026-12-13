@@ -22,6 +22,7 @@ import {
   untrack,
   watch,
 } from "../signal/core.ts"
+import { Work } from "../test/work.ts"
 
 /**
  * A query: a named lookup whose results are cached by argument in the
@@ -143,6 +144,16 @@ export class QueryClient extends Context.Service<
           entries.clear()
         }),
       )
+      // A scene waits for the lookups in flight.
+      const unwatch = (yield* Work).watch(() => {
+        const looking = Array.from(entries.keys()).filter(
+          (id) => entries.get(id)!.inflight !== undefined,
+        )
+        return looking.length === 0
+          ? undefined
+          : { what: `query lookup ${looking.join(", ")}` }
+      })
+      yield* Effect.addFinalizer(() => Effect.sync(unwatch))
 
       const cacheKey = (query: AnyQuery, arg: unknown) =>
         `${query.name}|${JSON.stringify(

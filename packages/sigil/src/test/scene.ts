@@ -10,13 +10,11 @@ import {
   Logger,
   References,
   Scheduler,
-  Schema,
   Scope,
   Supervisor,
 } from "effect"
 import { Inspector } from "../machine/actor.ts"
 import { Reactivity } from "effect/reactivity"
-import type { TestClock } from "effect/testing"
 import { render } from "../dom/host.ts"
 import {
   EventLog,
@@ -25,27 +23,35 @@ import {
   type Kind,
   layer as eventLogLayer,
 } from "../log/log.ts"
+import type { HostEffects } from "../render/platform.ts"
 import type { Child, ServicesOf } from "../render/view.ts"
 import { History } from "../router/history.ts"
-import { describe, isVisible, type Locator, type TextMatch } from "./locator.ts"
+import { computationRuns } from "../signal/core.ts"
+import {
+  describe,
+  isVisible,
+  type Locator,
+  matches,
+  normalize,
+  type TextMatch,
+  textOf,
+} from "./locator.ts"
+import { counting, drain, fail, SceneError, testClock } from "./settle.ts"
 import { type Busy, Work } from "./work.ts"
+
+export { SceneError } from "./settle.ts"
 
 /**
  * A scene: the app rendered into happy-dom, in memory at a URL, with the
  * services the test gives it, driven by steps a user takes. Every step and
  * assertion settles first (and a step after it acts): it runs what is
- * scheduled, then, while the router, a machine's task or a `resource` is
- * still busy, moves the `TestClock` to the next timer, so a slow loader or
- * task finishes at unit speed. A defect, a typed failure nobody handles, an
- * error-level log (every `SIGIL_*` error report) or a listener that throws
- * fails the step that caused it, unless the step is wrapped in
- * `expectFailure`.
+ * scheduled, then, while the router, a machine's task, a `resource` or a
+ * query lookup is still busy, moves the `TestClock` to the next timer, so a
+ * slow loader or task finishes at unit speed. A defect, a typed failure
+ * nobody handles, an error-level log (every `SIGIL_*` error report) or a
+ * listener that throws fails the step that caused it, unless the step is
+ * wrapped in `expectFailure`.
  */
-
-/** Why a step or an assertion failed. */
-export class SceneError extends Schema.TaggedError<SceneError>()("SceneError", {
-  message: Schema.String,
-}) {}
 
 /** Options of a step. */
 export interface StepOptions {
@@ -55,18 +61,42 @@ export interface StepOptions {
    * `scene.settle` waits for everything.
    */
   readonly running?: ReadonlyArray<string>
+  /**
+   * `"pending"`: the step runs what is scheduled but does not move the
+   * `TestClock`, so it ends with a navigation (a loader, a `resource`, a
+   * query, a task) still pending, and the test can look at the pending UI.
+   * Time stands still for the next steps and assertions too, until nothing
+   * is busy or `scene.settle` (`scene.advance` still moves it by what it is
+   * asked).
+   */
+  readonly until?: "pending"
+}
+
+/** What a step did, from its action to the end of its settling. */
+export interface StepResult {
+  /** DOM writes: the mutation records it caused (a text changed, an attribute set, nodes added or removed). */
+  readonly writes: number
+  /** Runs of computeds and watchers (each DOM binding is one): a fine-grained update reruns few. */
+  readonly computations: number
+  /** A listener called `preventDefault()` on the event the step dispatched (a key press's `keydown`, a click). */
+  readonly defaultPrevented: boolean
 }
 
 export interface Expectation {
-  /** The element's shown text matches (a string exactly, whitespace normalized). */
+  /** The element's shown text matches (a string exactly, whitespace normalized), as `innerText` reads it. */
   readonly toHaveText: (match: TextMatch) => Effect.Effect<void, SceneError>
   /** The texts of every element the locator matches, in document order. */
   readonly toHaveTexts: (
     matches: ReadonlyArray<TextMatch>,
   ) => Effect.Effect<void, SceneError>
   readonly toBeVisible: Effect.Effect<void, SceneError>
-  /** No shown element matches: none at all, or the one matched is hidden. */
+  /**
+   * Elements match, hidden ones included, and none is shown. A locator that
+   * matches nothing fails it: an element that is gone is `toBeAbsent`.
+   */
   readonly toBeHidden: Effect.Effect<void, SceneError>
+  /** No element matches, shown or hidden: it is not in the page. */
+  readonly toBeAbsent: Effect.Effect<void, SceneError>
   readonly toBeDisabled: Effect.Effect<void, SceneError>
   readonly toBeEnabled: Effect.Effect<void, SceneError>
   /** A form control's value. */
@@ -79,48 +109,54 @@ export interface Expectation {
   ) => Effect.Effect<void, SceneError>
 }
 
+/** A step: an Effect that settles before and after it acts, and says what it did. */
+export type Step = Effect.Effect<StepResult, SceneError>
+
 export interface Scene<in R = never> {
   /** Where the app is rendered: what locators search. */
   readonly root: HTMLElement
   /** Pointer down, focus, pointer up and click on the one element `locator` matches; it must be shown and enabled. */
-  readonly click: (
-    locator: Locator,
-    options?: StepOptions,
-  ) => Effect.Effect<void, SceneError>
+  readonly click: (locator: Locator, options?: StepOptions) => Step
+  /** Two clicks, then `dblclick`. */
+  readonly dblclick: (locator: Locator, options?: StepOptions) => Step
+  /**
+   * Moves the pointer onto the element: `pointerover`, `pointerenter`,
+   * `mouseover`, `mouseenter` (on it and every ancestor it enters), then
+   * `pointermove` and `mousemove`; the element hovered before gets the
+   * `…out` and `…leave` events.
+   */
+  readonly hover: (locator: Locator, options?: StepOptions) => Step
   /** Focuses the field and types `text` in it, one key and `input` event per character, replacing what it held. */
-  readonly type: (
+  readonly type: (locator: Locator, text: string, options?: StepOptions) => Step
+  /** Picks `files` in an `<input type="file">` (several need `multiple`), then dispatches `input` and `change`. */
+  readonly upload: (
     locator: Locator,
-    text: string,
+    files: ReadonlyArray<File>,
     options?: StepOptions,
-  ) => Effect.Effect<void, SceneError>
+  ) => Step
   /**
    * Presses `key` (`"Enter"`, `"Escape"`, `"ArrowLeft"`, `"Shift+Tab"`) on
    * the element `locator` matches (focused first), else on the focused one.
    * Enter and Space activate a button or a link, Enter in a form's field
-   * submits it, Tab moves the focus, unless a listener prevents it.
+   * submits it, Tab moves the focus, unless a listener prevents it (the
+   * result's `defaultPrevented`).
    */
   readonly press: (
     key: string,
     locator?: Locator,
     options?: StepOptions,
-  ) => Effect.Effect<void, SceneError>
+  ) => Step
   /** Picks the option of a `<select>` whose value or text is `option`. */
   readonly select: (
     locator: Locator,
     option: string,
     options?: StepOptions,
-  ) => Effect.Effect<void, SceneError>
+  ) => Step
   /** Goes to `href`, as the address bar would. */
-  readonly navigate: (
-    href: string,
-    options?: StepOptions,
-  ) => Effect.Effect<void, SceneError>
+  readonly navigate: (href: string, options?: StepOptions) => Step
   /** Moves the `TestClock` by `duration`, running the timers due, then settles. */
-  readonly advance: (
-    duration: Duration.Input,
-    options?: StepOptions,
-  ) => Effect.Effect<void, SceneError>
-  /** Waits until nothing is busy, tasks a step let run included. */
+  readonly advance: (duration: Duration.Input, options?: StepOptions) => Step
+  /** Waits until nothing is busy, tasks a step let run included, and lets time move again after `until: "pending"`. */
   readonly settle: Effect.Effect<void, SceneError>
   readonly expect: (locator: Locator) => Expectation
   /** The URL (`pathname`, search and hash) matches. */
@@ -169,33 +205,25 @@ export interface Options<L extends ReadonlyArray<Layer.Any>> {
   readonly timeout?: Duration.Input
 }
 
-type LayersOut<L extends ReadonlyArray<Layer.Any>> = Layer.Success<L[number]>
-/** What the layers need that neither the scene nor a layer before them provides. */
-type Missing<L extends ReadonlyArray<Layer.Any>, Have> = L extends readonly [
+/** @internal */
+export type LayersOut<L extends ReadonlyArray<Layer.Any>> = Layer.Success<
+  L[number]
+>
+/** @internal What the layers need that neither the scene nor a layer before them provides. */
+export type Missing<
+  L extends ReadonlyArray<Layer.Any>,
+  Have,
+> = L extends readonly [
   infer Head extends Layer.Any,
   ...infer Tail extends ReadonlyArray<Layer.Any>,
 ]
   ? | Exclude<Layer.Services<Head>, Have>
     | Missing<Tail, Have | Layer.Success<Head>>
   : never
-type LayersError<L extends ReadonlyArray<Layer.Any>> = Layer.Error<L[number]>
-
-/** At most this much `TestClock` time passes in one settle. */
-const maxAdvance = Duration.toMillis(Duration.hours(1))
-
-const macrotask = Effect.callback<void>((resume) => {
-  const id = setImmediate(() => resume(Effect.void))
-  return Effect.sync(() => clearImmediate(id))
-})
-
-const fail = (message: string) => Effect.fail(new SceneError({ message }))
-
-const normalize = (text: string) => text.replace(/\s+/g, " ").trim()
-
-const matches = (match: TextMatch, text: string) =>
-  typeof match === "string"
-    ? normalize(text) === normalize(match)
-    : match.test(normalize(text))
+/** @internal */
+export type LayersError<L extends ReadonlyArray<Layer.Any>> = Layer.Error<
+  L[number]
+>
 
 /** `value` as JSON, to show in a message. */
 const quote = (value: unknown): string => JSON.stringify(value) ?? String(value)
@@ -233,30 +261,6 @@ const messageOf = (message: unknown): string =>
     )
     .join("\n")
 
-/** A Scheduler that counts the tasks it runs and those still queued. */
-const counting = (parent: Scheduler.Scheduler) => {
-  const counts = { queued: 0, ran: 0 }
-  const scheduler: Scheduler.Scheduler = {
-    executionMode: parent.executionMode,
-    shouldYield: (fiber) => parent.shouldYield(fiber),
-    makeDispatcher: () => {
-      const dispatcher = parent.makeDispatcher()
-      return {
-        scheduleTask: (task, priority) => {
-          counts.queued++
-          dispatcher.scheduleTask(() => {
-            counts.queued--
-            counts.ran++
-            task()
-          }, priority)
-        },
-        flush: () => dispatcher.flush(),
-      }
-    },
-  }
-  return { scheduler, counts }
-}
-
 interface Task {
   readonly actor: string
   readonly state: string
@@ -288,20 +292,14 @@ export function make<
   LayersError<L> | SceneError,
   | Scope.Scope
   | Missing<L, Provided>
-  | Exclude<ServicesOf<C>, Provided | LayersOut<L>>
+  | Exclude<ServicesOf<C>, Provided | HostEffects | LayersOut<L>>
 >
 export function make(
   app: Child | Layer.Layer<never, unknown, unknown>,
   options: Options<ReadonlyArray<Layer.Any>> = {},
 ): Effect.Effect<Scene<unknown>, unknown, unknown> {
   return Effect.gen(function* () {
-    const clock = (yield* Clock.Clock) as TestClock.TestClock
-    if (typeof clock.stateUnsafe !== "function")
-      return yield* Effect.die(
-        new Error(
-          "Scene.make needs the TestClock: run the test with it.effect from @effect/vitest.",
-        ),
-      )
+    const clock = yield* testClock(yield* Clock.Clock, "Scene.make")
     const timeout = Duration.toMillis(
       Duration.fromInputUnsafe(options.timeout ?? "2 seconds"),
     )
@@ -508,48 +506,25 @@ export function make(
       return out
     }
 
-    /** Runs what is scheduled; while something is busy, moves the TestClock to its next timer. */
-    const drain = Effect.fnUntraced(function* (running: ReadonlyArray<string>) {
-      let advanced = 0
-      let quiet = 0
-      let waitedSince: number | undefined
-      let seen = -1
-      for (;;) {
-        yield* macrotask
-        const progress = counts.ran + mutations
-        if (counts.queued > 0 || progress !== seen) {
-          seen = progress
-          quiet = 0
-          waitedSince = undefined
-          continue
-        }
-        quiet++
-        const left = busy(running)
-        if (left.length === 0) return
-        const sleeps = clock.stateUnsafe().sleeps
-        if (
-          left.every((item) => item.outside !== true) &&
-          sleeps.length > 0 &&
-          quiet >= 2
-        ) {
-          const now = clock.currentTimeMillisUnsafe()
-          const next = sleeps[0]![0]
-          advanced += next - now
-          if (advanced > maxAdvance)
-            return yield* fail(
-              `The scene did not settle within ${Duration.format(Duration.millis(maxAdvance))} of TestClock time. Still busy:\n${left.map((item) => `  - ${item.what}`).join("\n")}`,
-            )
-          yield* clock.setTime(next)
-          quiet = 0
-          continue
-        }
-        waitedSince ??= performance.now()
-        if (performance.now() - waitedSince > timeout)
-          return yield* fail(
-            `The scene did not settle: nothing ran for ${Duration.format(Duration.millis(timeout))}${sleeps.length === 0 ? " and no timer is set" : " while waiting on work outside Effect"}. Still busy:\n${left.map((item) => `  - ${item.what}${item.outside === true ? " (outside Effect)" : ""}`).join("\n")}`,
-          )
-      }
+    /** After a step with `until: "pending"`: time stands still until nothing is busy or `settle`. */
+    let held = false
+    const settling = (running: ReadonlyArray<string>) => ({
+      clock,
+      counts,
+      progress: () => counts.ran + mutations,
+      busy: () => busy(running),
+      timeout,
     })
+    const drainFor = (running: ReadonlyArray<string>) =>
+      Effect.suspend(() =>
+        drain(settling(running), held).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (held && busy(running).length === 0) held = false
+            }),
+          ),
+        ),
+      )
 
     /** Failures a running `expectFailure` takes, with whether each was seen. */
     let expected: Array<{ match: TextMatch; seen: boolean }> = []
@@ -575,7 +550,7 @@ export function make(
     })
 
     const settleFor = (running: ReadonlyArray<string>) =>
-      Effect.andThen(drain(running), check)
+      Effect.andThen(drainFor(running), check)
 
     /** Remembers the tasks of `running` machines still going, so later settles do not wait for them. */
     const allow = (running: ReadonlyArray<string>) =>
@@ -584,25 +559,46 @@ export function make(
           if (running.includes(nameOf(task.actor))) allowed.add(id)
       })
 
+    /** Whether a listener prevented the default of what the current step dispatched. */
+    let prevented = false
+
     /** Runs a user action: a listener that throws is reported, as a browser does, not thrown to the test. */
-    const user = (act: () => void) =>
+    const user = (act: () => boolean) =>
       Effect.sync(() => {
         try {
-          act()
+          if (act()) prevented = true
         } catch (error) {
           failed(`a listener threw: ${messageOf(error)}`, error)
         }
       })
 
+    /** Mutation records delivered so far, those still queued included. */
+    const writesSoFar = () => {
+      mutations += observer.takeRecords().length
+      return mutations
+    }
+
     const step = (
       options: StepOptions | undefined,
       act: Effect.Effect<void, SceneError>,
-    ) => {
+    ): Step => {
       const running = options?.running ?? []
       return settleFor([]).pipe(
-        Effect.andThen(act),
-        Effect.andThen(settleFor(running)),
-        Effect.andThen(allow(running)),
+        Effect.andThen(
+          Effect.sync(() => {
+            if (options?.until === "pending") held = true
+            prevented = false
+            return { writes: writesSoFar(), computations: computationRuns() }
+          }),
+        ),
+        Effect.tap(() => act),
+        Effect.tap(() => settleFor(running)),
+        Effect.tap(() => allow(running)),
+        Effect.map((before): StepResult => ({
+          writes: writesSoFar() - before.writes,
+          computations: computationRuns() - before.computations,
+          defaultPrevented: prevented,
+        })),
       )
     }
 
@@ -611,9 +607,10 @@ export function make(
         ? ""
         : `:\n${elements.map((element) => `  - ${describe(element)}`).join("\n")}`
 
-    const all = (locator: Locator) =>
+    const all = (locator: Locator, hidden?: boolean) =>
       Effect.try({
-        try: () => locator.all(root),
+        try: () =>
+          locator.all(root, hidden === undefined ? undefined : { hidden }),
         catch: (error) =>
           new SceneError({
             message: error instanceof Error ? error.message : String(error),
@@ -643,6 +640,7 @@ export function make(
 
     const settle = Effect.suspend(() => {
       allowed.clear()
+      held = false
       return settleFor([])
     })
 
@@ -659,13 +657,38 @@ export function make(
           }),
         )
 
+    /** The element the pointer is on. */
+    let hovered: Element | undefined
+
     const scene: Scene<unknown> = {
       root,
       click: (locator, options) =>
         step(
           options,
           Effect.flatMap(actionable(locator), (element) =>
-            user(() => click(element)),
+            user(() => click(element, 1)),
+          ),
+        ),
+      dblclick: (locator, options) =>
+        step(
+          options,
+          Effect.flatMap(actionable(locator), (element) =>
+            user(() => {
+              const first = click(element, 1)
+              const second = click(element, 2)
+              return !mouse(element, "dblclick", 2) || first || second
+            }),
+          ),
+        ),
+      hover: (locator, options) =>
+        step(
+          options,
+          Effect.flatMap(one(locator), (element) =>
+            user(() => {
+              const from = hovered
+              hovered = element
+              return hover(from, element)
+            }),
           ),
         ),
       type: (locator, text, options) =>
@@ -673,6 +696,21 @@ export function make(
           options,
           Effect.flatMap(actionable(locator), (element) =>
             user(() => type(element, text)),
+          ),
+        ),
+      upload: (locator, files, options) =>
+        step(
+          options,
+          Effect.flatMap(actionable(locator), (element) =>
+            !(element instanceof HTMLInputElement) || element.type !== "file"
+              ? fail(
+                  `${locator.description} is not an <input type="file">: ${describe(element)}`,
+                )
+              : files.length > 1 && !element.multiple
+                ? fail(
+                    `${locator.description} takes one file (it has no multiple), not ${files.length}: ${describe(element)}`,
+                  )
+                : user(() => upload(element, files)),
           ),
         ),
       press: (key, locator, options) =>
@@ -715,7 +753,7 @@ export function make(
         return {
           toHaveText: (match) =>
             expectThat((element) => {
-              const text = shown(element)
+              const text = textOf(element)
               return matches(match, text)
                 ? undefined
                 : `has text ${JSON.stringify(text)}, not ${show(match)}`
@@ -724,7 +762,7 @@ export function make(
             settleFor([]).pipe(
               Effect.andThen(all(locator)),
               Effect.flatMap((found) => {
-                const texts = found.map(shown)
+                const texts = found.map((element) => textOf(element))
                 return texts.length === expected.length &&
                   expected.every((match, i) => matches(match, texts[i]!))
                   ? Effect.void
@@ -737,13 +775,29 @@ export function make(
             isVisible(element) ? undefined : "is hidden",
           ),
           toBeHidden: settleFor([]).pipe(
-            Effect.andThen(all(locator)),
+            Effect.andThen(all(locator, true)),
             Effect.flatMap((found) => {
               const visible = found.filter(isVisible)
-              return visible.length === 0
-                ? Effect.void
-                : fail(`${locator.description} is shown${candidates(visible)}`)
+              return found.length === 0
+                ? fail(
+                    `${locator.description} matched no element, shown or hidden: an element that is gone is toBeAbsent`,
+                  )
+                : visible.length === 0
+                  ? Effect.void
+                  : fail(
+                      `${locator.description} is shown${candidates(visible)}`,
+                    )
             }),
+          ),
+          toBeAbsent: settleFor([]).pipe(
+            Effect.andThen(all(locator, true)),
+            Effect.flatMap((found) =>
+              found.length === 0
+                ? Effect.void
+                : fail(
+                    `${locator.description} is in the page${candidates(found)}`,
+                  ),
+            ),
           ),
           toBeDisabled: expectThat((element) =>
             disabled(element) ? undefined : "is enabled",
@@ -854,17 +908,6 @@ const disabled = (element: Element): boolean =>
   element.getAttribute("aria-disabled") === "true" ||
   element.closest("fieldset[disabled]") !== null
 
-const shown = (element: Element): string => {
-  if (!isVisible(element)) return ""
-  const walk = (node: Node): string =>
-    node.nodeType === 3
-      ? (node.textContent ?? "")
-      : node.nodeType === 1 && isVisible(node as Element)
-        ? Array.from(node.childNodes, walk).join("")
-        : ""
-  return normalize(walk(element))
-}
-
 /** The shown elements with a role or text, one per line, to say what the page has when nothing matched. */
 const outline = (root: Element): string => {
   const lines: Array<string> = []
@@ -888,36 +931,86 @@ const focusable = (element: Element) =>
     element.hasAttribute("tabindex") ||
     ["a", "button", "input", "select", "textarea"].includes(element.localName))
 
-const pointer = (element: Element, type: string) =>
+/** Dispatches a pointer event (a mouse event where there is no `PointerEvent`); whether no listener prevented its default. */
+const pointer = (element: Element, type: string, detail = 0, bubbles = true) =>
   element.dispatchEvent(
     new (typeof PointerEvent === "function" ? PointerEvent : MouseEvent)(type, {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
+      bubbles,
+      cancelable: bubbles,
+      composed: bubbles,
       button: 0,
+      detail,
     }),
   )
 
-const mouse = (element: Element, type: string) =>
+const mouse = (element: Element, type: string, detail = 0, bubbles = true) =>
   element.dispatchEvent(
     new MouseEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
+      bubbles,
+      cancelable: bubbles,
+      composed: bubbles,
       button: 0,
+      detail,
     }),
   )
 
-const click = (element: HTMLElement) => {
+/** One click (`detail` counts them, as a browser does); whether its `click` had its default prevented. */
+const click = (element: HTMLElement, detail: number): boolean => {
   pointer(element, "pointerdown")
-  mouse(element, "mousedown")
+  mouse(element, "mousedown", detail)
   const target = element.closest<HTMLElement>(
     "a[href],button,input,select,textarea,[tabindex]",
   )
   if (target !== null && focusable(target)) target.focus()
   pointer(element, "pointerup")
-  mouse(element, "mouseup")
-  element.click()
+  mouse(element, "mouseup", detail)
+  return !pointer(element, "click", detail)
+}
+
+/** `element` and its ancestors, innermost first. */
+const chain = (element: Element | undefined): Array<Element> => {
+  const out: Array<Element> = []
+  for (let el = element ?? null; el !== null; el = el.parentElement)
+    out.push(el)
+  return out
+}
+
+/** The pointer leaves `from` (when it was on an element) for `to`. */
+const hover = (from: Element | undefined, to: Element): boolean => {
+  if (from !== to) {
+    const left = from?.isConnected === true ? chain(from) : []
+    const entered = chain(to)
+    if (left.length > 0) {
+      pointer(from!, "pointerout")
+      mouse(from!, "mouseout")
+      for (const el of left.filter((el) => !entered.includes(el))) {
+        pointer(el, "pointerleave", 0, false)
+        mouse(el, "mouseleave", 0, false)
+      }
+    }
+    pointer(to, "pointerover")
+    mouse(to, "mouseover")
+    for (const el of entered.filter((el) => !left.includes(el)).reverse()) {
+      pointer(el, "pointerenter", 0, false)
+      mouse(el, "mouseenter", 0, false)
+    }
+  }
+  pointer(to, "pointermove")
+  mouse(to, "mousemove")
+  return false
+}
+
+/** Picks `files` in the file input, as the file chooser does. */
+const upload = (
+  element: HTMLInputElement,
+  files: ReadonlyArray<File>,
+): boolean => {
+  const transfer = new DataTransfer()
+  for (const file of files) transfer.items.add(file)
+  element.files = transfer.files
+  element.dispatchEvent(new Event("input", { bubbles: true, composed: true }))
+  element.dispatchEvent(new Event("change", { bubbles: true }))
+  return false
 }
 
 const keyboard = (
@@ -943,7 +1036,7 @@ interface Modifiers {
   readonly metaKey: boolean
 }
 
-const type = (element: HTMLElement, text: string) => {
+const type = (element: HTMLElement, text: string): boolean => {
   element.focus()
   const field = element as HTMLInputElement
   const none: Modifiers = {
@@ -975,9 +1068,11 @@ const type = (element: HTMLElement, text: string) => {
     keyboard(element, "keyup", char, none)
   }
   element.dispatchEvent(new Event("change", { bubbles: true }))
+  return false
 }
 
-const press = (element: HTMLElement, chord: string) => {
+/** Presses `chord` on `element`; whether its `keydown` had its default prevented. */
+const press = (element: HTMLElement, chord: string): boolean => {
   const parts = chord.split("+")
   const key = parts.pop()!
   const modifiers: Modifiers = {
@@ -1011,6 +1106,7 @@ const press = (element: HTMLElement, chord: string) => {
   const up = keyboard(element, "keyup", key, modifiers)
   if (proceed && up && key === " " && element.localName === "button")
     element.click()
+  return !proceed
 }
 
 const pick = (element: HTMLSelectElement, option: string): boolean => {
