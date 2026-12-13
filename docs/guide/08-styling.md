@@ -8,7 +8,7 @@ sigil styles with `@sigil/style`, built on [yumcss](https://github.com/astahmer/
 - **Build-time atomic CSS, no runtime on the web.** Each `css.class(...)` call becomes a string literal; its rules
   go to one stylesheet, one rule per (condition, property, value), shared by the whole app.
 - **The same styles on every host.** A **portable style** (`$frame`, `$layout`, `$text`) is atomic CSS in the
-  browser, props in a terminal and a style object in React Native.
+  browser, props in a terminal, a style object in React Native and draw calls on a 2D canvas.
 
 The details, sizes and limits are in [styling.md](../styling.md).
 
@@ -87,7 +87,7 @@ css.class({ float: "left" })
 
 A style written in the design vocabulary is drawn by every **style backend**, from the same tokens: atomic
 classes on the web, cells and named colors in a terminal (`terminalStyle`), unitless numbers in React Native
-(`nativeStyle`).
+(`nativeStyle`), yumcss's canvas paint format on a 2D canvas (`canvasStyle`).
 
 ```ts snippets/styling.test.ts
   const card = {
@@ -118,10 +118,26 @@ classes on the web, cells and named colors in a terminal (`terminalStyle`), unit
     flexDirection: "row",
     gap: 8,
   })
+  // A canvas: yumcss's canvas paint format, which `drawCanvas` draws.
+  expect(canvasStyle(preset).paint(card)).toEqual({
+    radius: [6, 6, 6, 6],
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "#22d3ee",
+    layout: {
+      display: "flex",
+      flexDirection: "row",
+      rowGap: 8,
+      columnGap: 8,
+      paddingLeft: 8,
+      paddingRight: 8,
+    },
+  })
 ```
 
 Spread a terminal result into `t.box` / `t.text` props (`t.box({ ...box(card), title: "CPU" }, …)`) and pass a
-native one to `style` (`<View style={native(card)} />`). A condition such as `_dark` is a selector on the web; a
-terminal or native backend decides it with a function (`conditions: { dark: () => scheme === "dark" }`). A
-declaration a host cannot draw (a shadow in a terminal, a gradient in React Native) throws instead of being
-dropped.
+native one to `style` (`<View style={native(card)} />`). On a canvas, build boxes and text runs and draw them:
+`drawCanvas(context, canvas.box(card, canvas.text(ok, "ok")))`; this styles drawing only, sigil has no canvas host
+for views. A condition such as `_dark` is a selector on the web; the other backends decide it with a function
+(`conditions: { dark: () => scheme === "dark" }`). A declaration a host cannot draw (a shadow in a terminal, a
+gradient in React Native or on the canvas) throws instead of being dropped.

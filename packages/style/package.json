@@ -7,12 +7,13 @@
     ".": "./src/index.ts",
     "./vite": "./src/vite.ts",
     "./terminal": "./src/terminal.ts",
-    "./native": "./src/native.ts"
+    "./native": "./src/native.ts",
+    "./canvas": "./src/canvas.ts"
   },
   "dependencies": {
     "@sigil/terminal": "workspace:*",
     "oxc-parser": "0.148.0",
-    "yumcss": "github:astahmer/yumcss#e0a6d555a47c67b7f3b9f6fd70985f7b7252a22b&path:/packages/yumcss"
+    "yumcss": "0.2.0"
   },
   "peerDependencies": {
     "vite": "8.3.8"

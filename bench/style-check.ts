@@ -1,7 +1,8 @@
 /**
  * `@sigil/style` in headless Chrome: builds packages/style/test/app (one card
  * and label, compiled by `sigil({ style })`, drawn by sigil's DOM host) and
- * checks the computed styles, then the dark theme; then serves the built
+ * checks the computed styles, then the dark theme; draws the same card and
+ * label on a 2D canvas (`app/canvas.ts`) and reads its pixels; then serves the built
  * notes example (`pnpm build` first) and checks its page is styled by the
  * examples' design system. Exits 1 on a failed check.
  * Usage: node bench/style-check.ts [--chrome=path] [--screenshot=file.png]
@@ -54,6 +55,46 @@ const sheet = built.output.flatMap((o) =>
   o.type === "asset" && o.fileName.endsWith(".css") ? [String(o.source)] : [],
 )
 
+const canvasBuild = (await build({
+  configFile: false,
+  logLevel: "silent",
+  root: app,
+  build: { write: false, rolldownOptions: { input: `${app}/canvas.ts` } },
+})) as Rolldown.RolldownOutput
+const canvasCode = canvasBuild.output.flatMap((o) =>
+  o.type === "chunk" ? [o.code] : [],
+)
+
+/**
+ * A canvas's drawn rect and pixels: the left and top border, a corner the
+ * radius leaves empty, the padding (no background), and the colors of the
+ * label's fully covered pixels.
+ */
+const pixels = (page: Page, id: string) =>
+  page.$eval(`#${id}`, (element) => {
+    const canvas = element as HTMLCanvasElement
+    const context = canvas.getContext("2d")!
+    const at = (x: number, y: number) =>
+      [...context.getImageData(x, y, 1, 1).data].join(",")
+    const width = Number(canvas.dataset["width"])
+    const height = Number(canvas.dataset["height"])
+    // The label's line box: inside the 1px border and 8px padding.
+    const text = context.getImageData(9, 9, Math.floor(width) - 18, 19).data
+    const solid = new Set<string>()
+    for (let i = 0; i < text.length; i += 4)
+      if (text[i + 3] === 255)
+        solid.add(`${text[i]},${text[i + 1]},${text[i + 2]}`)
+    return {
+      size: [width, height],
+      leftBorder: at(0, 18),
+      topBorder: at(17, 0),
+      corner: at(0, 0),
+      padding: at(4, 18),
+      outside: at(Math.ceil(width) + 1, 18),
+      label: [...solid],
+    }
+  })
+
 const browser = await chromium.launch({ executablePath: chrome })
 try {
   const page = await browser.newPage()
@@ -92,6 +133,30 @@ try {
     await computed(page, "#label", ["color"]),
     { color: "rgb(255, 255, 255)" },
     "the label under the dark theme",
+  )
+
+  await page.setContent(
+    `<!doctype html><body><script type="module">${canvasCode.join("")}</script></body>`,
+  )
+  await page.waitForSelector("#dark")
+  const light = await pixels(page, "light")
+  expect(
+    { ...light, label: undefined, size: light.size[1] },
+    {
+      size: 37.2,
+      leftBorder: "34,211,238,255",
+      topBorder: "34,211,238,255",
+      corner: "0,0,0,0",
+      padding: "0,0,0,0",
+      outside: "0,0,0,0",
+    },
+    "canvas: the card's border, corners, padding and height",
+  )
+  expect(light.label, ["15,17,21"], "canvas: the label's color")
+  expect(
+    (await pixels(page, "dark")).label,
+    ["255,255,255"],
+    "canvas: the label under _dark",
   )
 
   const server = await preview({

@@ -71,39 +71,39 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 
 ✅ yes · ❌ no · 🟡 partly, or not sure (see the note)
 
-|                                          | effect/ui | TanStack Start | Solid (SolidStart) | sigil |
-| ---------------------------------------- | :-------: | :------------: | :----------------: | :---: |
-| Fine-grained updates                     |    ❌     |       ❌       |         ✅         |  ✅   |
-| SSR + hydration                          |    ✅     |       ✅       |         ✅         |  ✅   |
-| Streaming SSR                            |    ❌     |       ✅       |         ✅         |  ❌   |
-| Layout router                            |    ❌     |       ✅       |         ✅         |  ✅   |
-| Loaders before render                    |    ❌     |       ✅       |         ✅         |  ✅   |
-| Typed params and search                  |    ✅     |       ✅       |         ✅         |  ✅   |
-| Hover preloading                         |    ✅     |       ✅       |         ✅         |  ✅   |
-| Typed errors                             |    ✅     |       ❌       |         ❌         |  ✅   |
-| Compile-time dependency check            |    ✅     |       ❌       |         ❌         |  ✅   |
-| Typed context                            |    ✅¹    |       ❌       |         ❌         |  ✅   |
-| Typed composition                        |    ❌     |       ❌       |         ❌         |  ✅   |
-| End-to-end cancellation                  |    🟡²    |      🟡³       |         ❌         |  ✅   |
-| Double-submit guard                      |    🟡⁴    |       ❌       |         ❌         |  ✅   |
-| Statecharts                              |    ❌     |       ❌       |         ❌         |  ✅   |
-| Time travel and replay                   |    ✅     |       ❌       |         ❌         |  ✅   |
-| W3C-tested accessible components         |    🟡⁵    |       ❌       |         ❌         |  ✅   |
-| Components on every host                 |    🟡⁶    |       ❌       |         ❌         |  ✅   |
-| One design system: web, terminal, native |    ❌     |       ❌       |         ❌         |  ✅   |
-| Renderer adapters                        |    ✅     |       ❌       |         ✅         |  ✅   |
-| App tests at unit speed                  |    ✅     |       ❌       |         ❌         |  ✅   |
-| Property tests from types                |    ✅     |       ❌       |         ❌         |  ✅   |
-| Live queries                             |    🟡⁷    |       ❌       |         ❌         |  ✅   |
-| Cross-tab sync                           |    🟡⁴    |      🟡⁸       |        🟡⁴         |  ✅   |
-| Offline-first writes                     |    🟡⁴    |      🟡⁸       |        🟡⁴         |  ✅   |
-| Typed ports                              |    🟡⁴    |       ❌       |         ❌         |  ✅   |
-| Error codes with the fix                 |    🟡⁹    |       ❌       |         ✅         |  ✅   |
-| Derived values in the log                |    ❌     |       ❌       |         ❌         |  ✅   |
-| Event log for AI agents (MCP)            |    ✅     |       ❌       |         ❌         |  ✅   |
-| WebMCP tools                             |    🟡⁴    |       ❌       |         ❌         |  ✅   |
-| In-page devtools                         |    ✅     |       ✅       |         ✅         |  ❌   |
-| Hot module replacement                   |    ❌     |       ✅       |         ✅         |  ❌   |
+|                                                  | effect/ui | TanStack Start | Solid (SolidStart) | sigil |
+| ------------------------------------------------ | :-------: | :------------: | :----------------: | :---: |
+| Fine-grained updates                             |    ❌     |       ❌       |         ✅         |  ✅   |
+| SSR + hydration                                  |    ✅     |       ✅       |         ✅         |  ✅   |
+| Streaming SSR                                    |    ❌     |       ✅       |         ✅         |  ❌   |
+| Layout router                                    |    ❌     |       ✅       |         ✅         |  ✅   |
+| Loaders before render                            |    ❌     |       ✅       |         ✅         |  ✅   |
+| Typed params and search                          |    ✅     |       ✅       |         ✅         |  ✅   |
+| Hover preloading                                 |    ✅     |       ✅       |         ✅         |  ✅   |
+| Typed errors                                     |    ✅     |       ❌       |         ❌         |  ✅   |
+| Compile-time dependency check                    |    ✅     |       ❌       |         ❌         |  ✅   |
+| Typed context                                    |    ✅¹    |       ❌       |         ❌         |  ✅   |
+| Typed composition                                |    ❌     |       ❌       |         ❌         |  ✅   |
+| End-to-end cancellation                          |    🟡²    |      🟡³       |         ❌         |  ✅   |
+| Double-submit guard                              |    🟡⁴    |       ❌       |         ❌         |  ✅   |
+| Statecharts                                      |    ❌     |       ❌       |         ❌         |  ✅   |
+| Time travel and replay                           |    ✅     |       ❌       |         ❌         |  ✅   |
+| W3C-tested accessible components                 |    🟡⁵    |       ❌       |         ❌         |  ✅   |
+| Components on every host                         |    🟡⁶    |       ❌       |         ❌         |  ✅   |
+| One design system: web, canvas, terminal, native |    ❌     |       ❌       |         ❌         |  ✅   |
+| Renderer adapters                                |    ✅     |       ❌       |         ✅         |  ✅   |
+| App tests at unit speed                          |    ✅     |       ❌       |         ❌         |  ✅   |
+| Property tests from types                        |    ✅     |       ❌       |         ❌         |  ✅   |
+| Live queries                                     |    🟡⁷    |       ❌       |         ❌         |  ✅   |
+| Cross-tab sync                                   |    🟡⁴    |      🟡⁸       |        🟡⁴         |  ✅   |
+| Offline-first writes                             |    🟡⁴    |      🟡⁸       |        🟡⁴         |  ✅   |
+| Typed ports                                      |    🟡⁴    |       ❌       |         ❌         |  ✅   |
+| Error codes with the fix                         |    🟡⁹    |       ❌       |         ✅         |  ✅   |
+| Derived values in the log                        |    ❌     |       ❌       |         ❌         |  ✅   |
+| Event log for AI agents (MCP)                    |    ✅     |       ❌       |         ❌         |  ✅   |
+| WebMCP tools                                     |    🟡⁴    |       ❌       |         ❌         |  ✅   |
+| In-page devtools                                 |    ✅     |       ✅       |         ✅         |  ❌   |
+| Hot module replacement                           |    ❌     |       ✅       |         ✅         |  ❌   |
 
 1. Layers per component, checked at compile time.
 2. Fibers are interrupted in the browser; whether the server handler stops too is not checked.

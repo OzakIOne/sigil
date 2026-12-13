@@ -505,8 +505,8 @@ importers:
         specifier: 8.3.8
         version: 8.3.8(@types/node@26.6.12)
       yumcss:
-        specifier: github:astahmer/yumcss#e0a6d555a47c67b7f3b9f6fd70985f7b7252a22b&path:/packages/yumcss
-        version: https://codeload.github.com/astahmer/yumcss/tar.gz/e0a6d555a47c67b7f3b9f6fd70985f7b7252a22b#path:/packages/yumcss(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12))
+        specifier: 0.2.0
+        version: 0.2.0(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12))
 
   packages/terminal:
     dependencies:
@@ -2012,12 +2012,12 @@ packages:
   xstate@5.33.5:
     resolution: {integrity: sha512-i6lL5nZqAUo98TfvOsRETUJS9tlXfcmDuNuyZyNCIR8jIdVorqoMcce5pGyWwA6g2aagtWobCrMsNbd93xgjhg==}
 
-  yumcss@https://codeload.github.com/astahmer/yumcss/tar.gz/e0a6d555a47c67b7f3b9f6fd70985f7b7252a22b#path:/packages/yumcss:
-    resolution: {gitHosted: true, integrity: sha512-d8a+37MXZQUrGIagM5JOWqlsf+x/oGKWn+ZXStNTbPQFN0Ol2MGcLT3gOcwrmUrXdlnUZdnrvUGfP7Rk3eKY5g==, path: /packages/yumcss, tarball: https://codeload.github.com/astahmer/yumcss/tar.gz/e0a6d555a47c67b7f3b9f6fd70985f7b7252a22b}
-    version: 0.0.0
+  yumcss@0.2.0:
+    resolution: {integrity: sha512-fe+LLn+utazpqI8JYRDNj2LEoyZcacsG0oHRd8XxsYjSYMIFVUbt6Axbl1a9gAeKj0vzj7Um/qESjP8X8Nopew==}
     engines: {node: '>=22'}
     peerDependencies:
       astro: '>=5.0.0'
+      konva: '>=10.0.0'
       oxc-parser: 0.148.0
       postcss: 8.5.28
       preact: '>=10.0.0'
@@ -2029,6 +2029,8 @@ packages:
       vue: '>=3.3.0'
     peerDependenciesMeta:
       astro:
+        optional: true
+      konva:
         optional: true
       oxc-parser:
         optional: true
@@ -3290,7 +3292,7 @@ snapshots:
 
   xstate@5.33.5: {}
 
-  yumcss@https://codeload.github.com/astahmer/yumcss/tar.gz/e0a6d555a47c67b7f3b9f6fd70985f7b7252a22b#path:/packages/yumcss(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12)):
+  yumcss@0.2.0(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12)):
     dependencies:
       csstype: 3.2.3
     optionalDependencies:

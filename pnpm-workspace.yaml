@@ -5,5 +5,4 @@ minimumReleaseAgeExclude:
   - "effect@4.2.0"
   - "@effect/vitest@4.2.0"
   - "@types/node@26.6.12"
-allowBuilds:
-  "yumcss@https://codeload.github.com/astahmer/yumcss/tar.gz/e0a6d555a47c67b7f3b9f6fd70985f7b7252a22b#path:/packages/yumcss": true
+  - "yumcss@0.2.0"

@@ -4,6 +4,7 @@ import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
 import { css, preset } from "@sigil/design"
 import { box, text } from "@sigil/design/terminal"
+import { canvasStyle } from "@sigil/style/canvas"
 import { nativeStyle } from "@sigil/style/native"
 import { component, h, render } from "sigil/dom"
 import { useMachine } from "sigil/machine"
@@ -91,5 +92,20 @@ it("one style, drawn by every host", () => {
     display: "flex",
     flexDirection: "row",
     gap: 8,
+  })
+  // A canvas: yumcss's canvas paint format, which `drawCanvas` draws.
+  expect(canvasStyle(preset).paint(card)).toEqual({
+    radius: [6, 6, 6, 6],
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "#22d3ee",
+    layout: {
+      display: "flex",
+      flexDirection: "row",
+      rowGap: 8,
+      columnGap: 8,
+      paddingLeft: 8,
+      paddingRight: 8,
+    },
   })
 })

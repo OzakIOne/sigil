@@ -178,18 +178,20 @@ module. `sigil/machine` only adds the renderer side.
 
 ## Styling — `@sigil/style`
 
-| Term                  | Meaning                                                                                                                                                 | Code                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| **design system**     | An app's styling as typed data: its preset, the css instance built from it, and the styles written against them. One per app, shared by every host.     | `@sigil/design` (the examples')         |
-| **design token**      | A named value of the design system, in a group: a palette color, a spacing step, a radius.                                                              | `spacing.lg`, `colors.$cyan-400`        |
-| **role**              | A semantic color token named by intent; its value changes with the theme. Web color properties accept only roles.                                       | `text`, `muted`, `panel`, `ok`          |
-| **preset**            | The design system as data: tokens, roles, conditions, and which properties accept which tokens.                                                         | `define.preset(...)`                    |
-| **css instance**      | The function bound to the preset that turns a typed style object into a class string; the build compiles its calls.                                     | `createCss(preset)`, `css.class({ … })` |
-| **atomic class**      | One class per (condition, property, value), shared by every element that uses it; written at build time.                                                | `sigil({ style: css })`, `yumcss:css`   |
-| **web style**         | A style for the web: the preset's CSS properties and the design vocabulary, in one object.                                                              | `WebStyle`                              |
-| **design vocabulary** | yumcss's host-neutral style modules: `$frame` (the box), `$layout` (its children), `$text`; colors are palette tokens.                                  | `$frame: { pad: "sm" }`                 |
-| **portable style**    | A style written only in the design vocabulary, also inside conditions: every style backend draws it.                                                    | `PortableStyle`                         |
-| **style backend**     | What lowers styles for one host: atomic CSS on the web, `@sigil/terminal` props, React Native style objects. A declaration the host cannot draw throws. | `terminalStyle`, `nativeStyle`          |
+| Term                    | Meaning                                                                                                                                                                   | Code                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| **design system**       | An app's styling as typed data: its preset, the css instance built from it, and the styles written against them. One per app, shared by every host.                       | `@sigil/design` (the examples')                 |
+| **design token**        | A named value of the design system, in a group: a palette color, a spacing step, a radius.                                                                                | `spacing.lg`, `colors.$cyan-400`                |
+| **role**                | A semantic color token named by intent; its value changes with the theme. Web color properties accept only roles.                                                         | `text`, `muted`, `panel`, `ok`                  |
+| **preset**              | The design system as data: tokens, roles, conditions, and which properties accept which tokens.                                                                           | `define.preset(...)`                            |
+| **css instance**        | The function bound to the preset that turns a typed style object into a class string; the build compiles its calls.                                                       | `createCss(preset)`, `css.class({ … })`         |
+| **atomic class**        | One class per (condition, property, value), shared by every element that uses it; written at build time.                                                                  | `sigil({ style: css })`, `yumcss:css`           |
+| **web style**           | A style for the web: the preset's CSS properties and the design vocabulary, in one object.                                                                                | `WebStyle`                                      |
+| **design vocabulary**   | yumcss's host-neutral style modules: `$frame` (the box), `$layout` (its children), `$text`; colors are palette tokens.                                                    | `$frame: { pad: "sm" }`                         |
+| **portable style**      | A style written only in the design vocabulary, also inside conditions: every style backend draws it.                                                                      | `PortableStyle`                                 |
+| **style backend**       | What lowers styles for one host: atomic CSS on the web, `@sigil/terminal` props, React Native style objects, a 2D canvas. A declaration the host cannot draw throws.      | `terminalStyle`, `nativeStyle`, `canvasStyle`   |
+| **canvas paint format** | yumcss's canvas style object: pixel numbers, colors, corner radii, layout apart under `layout`. It draws nothing itself.                                                  | `CanvasPaintStyle`, `canvasStyle(preset).paint` |
+| **canvas adapter**      | What reads the canvas paint format for one canvas library and declares the features it draws; yumcss throws on the others before it maps. sigil's paints on a 2D context. | `canvas2d`, `drawCanvas`                        |
 
 ## Performance — `bench/`
 

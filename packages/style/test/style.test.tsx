@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client"
 import { Text, View } from "react-native-web"
 import { afterEach, describe, expect } from "vitest"
 import { useSignal } from "@sigil/react"
+import { type Canvas2D, canvasStyle, drawCanvas } from "@sigil/style/canvas"
 import { nativeStyle } from "@sigil/style/native"
 import { terminalStyle } from "@sigil/style/terminal"
 import { paint, t } from "@sigil/terminal"
@@ -19,7 +20,8 @@ import { card, label } from "./app/styles.ts"
 /**
  * One design system, every host: the card and label of `app/styles.ts`, typed
  * against one preset, drawn by the web build and sigil's DOM host, the
- * terminal host, and React Native (react-native-web, through `@sigil/react`).
+ * terminal host, React Native (react-native-web, through `@sigil/react`) and
+ * a 2D canvas (its draw calls here, its pixels in Chrome: `pnpm browser:style`).
  */
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -264,6 +266,153 @@ describe("React Native", () => {
     )
     expect(() => nativeStyle(preset)(label)).toThrow(
       'condition "_dark" is not supported by this target',
+    )
+  })
+})
+
+/**
+ * A 2D context that records what is drawn. happy-dom has no canvas without
+ * node-canvas, so the pixels are read in Chrome (`pnpm browser:style`); here
+ * every glyph is 8px wide, and coordinates are rounded to a thousandth.
+ */
+const recorder = () => {
+  const calls: Array<string> = []
+  const n = (value: number) => Math.round(value * 1000) / 1000
+  const context: Canvas2D = {
+    font: "",
+    fillStyle: "",
+    textBaseline: "alphabetic",
+    beginPath: () => calls.push("beginPath"),
+    roundRect: (x, y, w, h, radii) =>
+      calls.push(
+        `roundRect ${n(x)} ${n(y)} ${n(w)} ${n(h)} ${JSON.stringify(radii)}`,
+      ),
+    fill: (rule?: unknown) =>
+      calls.push(
+        `fill ${String(context.fillStyle)} ${String(rule ?? "nonzero")}`,
+      ),
+    fillText: (text, x, y) =>
+      calls.push(
+        `fillText ${text} ${n(x)} ${n(y)} ${context.font} ${String(context.fillStyle)} ${context.textBaseline}`,
+      ),
+    measureText: (text) => ({ width: text.length * 8 }) as TextMetrics,
+  }
+  return { context, calls }
+}
+
+describe("canvas", () => {
+  it("the same styles in yumcss's canvas paint format", () => {
+    const canvas = canvasStyle(preset, { conditions: { dark: () => false } })
+    expect(canvas.paint(card)).toEqual({
+      radius: [6, 6, 6, 6],
+      borderWidth: 1,
+      borderStyle: "solid",
+      borderColor: "#22d3ee",
+      layout: {
+        display: "flex",
+        flexDirection: "row",
+        rowGap: 8,
+        columnGap: 8,
+        paddingTop: 8,
+        paddingRight: 8,
+        paddingBottom: 8,
+        paddingLeft: 8,
+      },
+    })
+    expect(canvas.paint(label)).toEqual({ color: "#0f1115", fontWeight: 600 })
+  })
+
+  it("drawCanvas draws the card and its label: border ring, radii, text, the dark color under _dark", () => {
+    const draw = (dark: boolean) => {
+      const canvas = canvasStyle(preset, { conditions: { dark: () => dark } })
+      const { context, calls } = recorder()
+      const rect = drawCanvas(
+        context,
+        canvas.box(card, canvas.text(label, "ok")),
+        { x: 10, y: 20 },
+      )
+      return { rect, calls }
+    }
+    // The label is 16 × 19.2 (a 1.2 line); the card adds 8px padding and a 1px border per side.
+    expect(draw(false)).toEqual({
+      rect: { x: 10, y: 20, width: 34, height: 37.2 },
+      calls: [
+        "beginPath",
+        "roundRect 10 20 34 37.2 [6,6,6,6]",
+        "roundRect 11 21 32 35.2 [5,5,5,5]",
+        "fill #22d3ee evenodd",
+        "fillText ok 19 38.6 normal 600 16px sans-serif #0f1115 middle",
+      ],
+    })
+    expect(draw(true).calls.at(-1)).toBe(
+      "fillText ok 19 38.6 normal 600 16px sans-serif #ffffff middle",
+    )
+  })
+
+  it("a column stacks with its gap and stretches its children across unless sized", () => {
+    const canvas = canvasStyle(preset)
+    const { context, calls } = recorder()
+    const rect = drawCanvas(
+      context,
+      canvas.box(
+        {
+          $frame: { fill: "$ink-950", pad: "lg" },
+          $layout: { flow: "stackY", gap: "sm" },
+        },
+        canvas.text({ $frame: { fill: "$cyan-400" } }, "a"),
+        canvas.text({ $frame: { w: "lg", fill: "$green-400" } }, "b"),
+        canvas.text({ $text: { color: "$white" } }, "abc"),
+      ),
+    )
+    expect(rect).toEqual({ x: 0, y: 0, width: 56, height: 105.6 })
+    expect(calls).toEqual([
+      "beginPath",
+      "roundRect 0 0 56 105.6 [0,0,0,0]",
+      "fill #0f1115 nonzero",
+      // The first run is 8px of text, stretched to the column's 24px.
+      "beginPath",
+      "roundRect 16 16 24 19.2 [0,0,0,0]",
+      "fill #22d3ee nonzero",
+      "fillText a 16 25.6 normal 400 16px sans-serif #000000 middle",
+      // `w` sizes the second: 16px wide, not stretched.
+      "beginPath",
+      "roundRect 16 43.2 16 19.2 [0,0,0,0]",
+      "fill #4ade80 nonzero",
+      "fillText b 16 52.8 normal 400 16px sans-serif #000000 middle",
+      "fillText abc 16 80 normal 400 16px sans-serif #ffffff middle",
+    ])
+  })
+
+  it("what the painter cannot draw throws, naming it", () => {
+    const canvas = canvasStyle(preset, { conditions: { dark: () => true } })
+    expect(() =>
+      canvas.box({ $frame: { fill: ["$white", "$ink-950"] } }),
+    ).toThrow(
+      "yumcss/canvas/sigil-2d: linear-gradient is not supported by sigil-2d (background)",
+    )
+    expect(() => canvas.box({ $frame: { opacity: 50 } })).toThrow(
+      "yumcss/canvas/sigil-2d: opacity is not supported by sigil-2d (opacity)",
+    )
+    expect(() =>
+      canvas.text({ _hover: { $text: { color: "$white" } } }, "ok"),
+    ).toThrow(
+      "yumcss/canvas/sigil-2d: states is not supported by sigil-2d (hover)",
+    )
+    expect(() => canvas.box({ $layout: { align: "center" } })).toThrow(
+      "@sigil/style/canvas: layout.alignItems is not drawn",
+    )
+    expect(() => canvas.box(label)).toThrow(
+      "@sigil/style/canvas: a box draws no text: color goes on its text run",
+    )
+    expect(() => canvas.text(card, "ok")).toThrow(
+      "@sigil/style/canvas: a text run lays out no children: it has no flexDirection",
+    )
+    // The paint format has no backdrop blur: yumcss's canvas backend refuses it.
+    expect(() => canvas.box({ $frame: { blurBg: "4px" } })).toThrow(
+      'yumcss/canvas: property "backdropFilter" has no canvas paint format representation',
+    )
+    expect(() => canvasStyle(preset).text(label, "ok")).toThrow(
+      'yumcss/canvas: condition "_dark" is not supported by this target',
     )
   })
 })
