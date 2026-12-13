@@ -489,8 +489,11 @@ export const withRuntime = <A>(
   f: (runtime: Runtime) => Runtime,
   build: () => A,
 ): A => {
-  const runtime = f(runtimeOf("a view that provides a service"))
   const parent = getOwner()
+  // Without a runtime (`renderUnsafe`) no component body reads a service:
+  // one that is an Effect reports SIGIL_NO_RUNTIME itself.
+  if (parent?.runtime === undefined) return build()
+  const runtime = f(parent.runtime)
   return owner((dispose) => {
     runWithOwner(parent, () => onCleanup(dispose))
     getOwner()!.runtime = runtime
@@ -634,7 +637,7 @@ export function members<
   parent: Parent,
   children: C,
   services: Context.Context<I>,
-): View<string, ErrorsOf<C>, Exclude<ServicesOf<C>, I> | Scope.Scope>
+): View<string, ErrorsOf<C>, Exclude<ServicesOf<C>, I>>
 export function members(
   _parent: string,
   children: AnyContent,

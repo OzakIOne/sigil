@@ -1,7 +1,13 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, type Scope } from "effect"
 import { expect } from "vitest"
-import { component, h, provideService } from "sigil/dom"
+import {
+  component,
+  h,
+  provideService,
+  renderUnsafe,
+  type ServicesOf,
+} from "sigil/dom"
 import { renderTree, textOf } from "sigil/tree"
 
 type Equals<A, B> =
@@ -29,3 +35,12 @@ it.effect("a view provides a service to its children", () =>
     expect(textOf(yield* program)).toBe("dark")
   }).pipe(Effect.scoped),
 )
+
+it("providing a service to plain components needs no Scope: renderUnsafe takes it", () => {
+  const view = provideService(h.p("plain"), Theme, { name: "dark" })
+  const needs: Equals<ServicesOf<typeof view>, never> = true
+  void needs
+  const container = document.createElement("div")
+  renderUnsafe(view, container)
+  expect(container.textContent).toBe("plain")
+})

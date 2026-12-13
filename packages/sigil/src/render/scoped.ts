@@ -254,21 +254,19 @@ export const provideService: {
   <I, S>(
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
-  ): <T extends Tag, R, E>(
-    self: View<T, E, R>,
-  ) => View<T, E, Exclude<R, I> | Scope.Scope>
+  ): <T extends Tag, R, E>(self: View<T, E, R>) => View<T, E, Exclude<R, I>>
   <T extends Tag, R, E, I, S>(
     self: View<T, E, R>,
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
-  ): View<T, E, Exclude<R, I> | Scope.Scope>
+  ): View<T, E, Exclude<R, I>>
 } = dual(
   3,
   <T extends Tag, R, E, I, S>(
     self: View<T, E, R>,
     tag: Context.Key<I, S>,
     service: S,
-  ): View<T, E, Exclude<R, I> | Scope.Scope> =>
+  ): View<T, E, Exclude<R, I>> =>
     view(() =>
       withRuntime(
         (runtime) =>
