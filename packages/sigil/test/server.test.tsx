@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Context, Effect, Layer, Schema, Scope } from "effect"
+import { Context, Effect, Layer, Schedule, Schema, Scope } from "effect"
 import {
   HttpClient,
   HttpClientRequest,
@@ -303,7 +303,7 @@ const browser = Effect.fnUntraced(function* (
     container,
   ).pipe(Effect.provide(services))
   const live = (lastEventId?: string) =>
-    follow("/live", { retry: 20, lastEventId }).pipe(
+    follow("/live", { reconnect: Schedule.spaced(20), lastEventId }).pipe(
       Effect.provideService(Router, router),
       Effect.provideService(HttpClient.HttpClient, args.client),
       Effect.provide(services),

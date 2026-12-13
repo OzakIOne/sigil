@@ -1,8 +1,24 @@
-import { Cause, Context, Effect, Layer, Result, Schedule, Schema } from "effect"
+import {
+  Context,
+  Effect,
+  FiberHandle,
+  Layer,
+  Result,
+  type Schedule,
+  Schema,
+} from "effect"
+import { HttpClient, HttpClientRequest } from "effect/http"
 import { Socket } from "effect/socket"
 import { SIGIL_PORT_REJECTED, diagnose } from "../diagnostics/index.ts"
 import { EventLog, type Json, note } from "../log/log.ts"
 import { Replay, type ReplayShape } from "../replay/replay.ts"
+import {
+  lost,
+  readEvents,
+  reconnectDefault,
+  reconnecting,
+  type Status,
+} from "./connection.ts"
 
 /**
  * Ports, after Elm's: the one typed door between an app and the outside world
@@ -13,12 +29,15 @@ import { Replay, type ReplayShape } from "../replay/replay.ts"
  *
  * Inside, machines own the state: a state listens with
  * `port.listen(self, (message) => Event.X(…))` in its `.spawn` (the
- * subscription lasts as long as the state), and a task sends with
- * `yield* port.send(message)`. Both need the port's `Connected<Name>`
+ * subscription lasts as long as the state), hears where the connection is
+ * with `port.status(self, (status) => Event.Y(…))`, and a task sends with
+ * `yield* port.send(message)`. All need the port's `Connected<Name>`
  * service, so a port nothing connects fails to compile where the app is
  * assembled. Outside, `Port.app(...ports)` connects them to JS land
- * (`app.ports.chat.subscribe(fn)`, `app.ports.chat.send(json)`) and
- * `Port.layerSocket(port)` to an Effect `Socket`.
+ * (`app.ports.chat.subscribe(fn)`, `app.ports.chat.send(json)`),
+ * `Port.layerSocket(port)` to an Effect `Socket` and
+ * `Port.layerEventSource(port, url)` to server-sent events (what the server
+ * serves with `Port.serve`).
  *
  * Every incoming message is decoded with `incoming`: one it rejects is
  * reported as `SIGIL_PORT_REJECTED` and dropped, so it never reaches state.
@@ -47,6 +66,12 @@ interface Channel<In, InE, OutE> {
   /** Sends an encoded message to every sink, recorded. */
   readonly send: (message: OutE) => Effect.Effect<void>
   readonly encodeIn: (message: In) => InE
+  /** Calls `listener` with the current status, then with each change; returns the unsubscribe. */
+  readonly watch: (listener: (status: Status) => void) => () => void
+  /** Sets the status, told to the watchers (held while the replay travels). */
+  readonly report: (status: Status) => void
+  /** Calls `listener` with true when a first state listens and false when the last one stops. */
+  readonly onListening: (listener: (listening: boolean) => void) => void
 }
 
 /** The part of a machine's `self` (state work's) that `listen` sends with. */
@@ -77,11 +102,22 @@ export interface Port<
     self: Listener<E>,
     toEvent: (message: In) => E,
   ) => Effect.Effect<never, never, Connected<Name>>
+  /**
+   * Sends `toEvent(status)` to `self` with the connection's current status,
+   * then with each change, until interrupted: yield it in a state's
+   * `.spawn`, so the state holds where the connection is (`Connecting`,
+   * `Open`, `Reconnecting`, `Closed`) and views read it from the machine.
+   */
+  readonly status: <E>(
+    self: Listener<E>,
+    toEvent: (status: Status) => E,
+  ) => Effect.Effect<never, never, Connected<Name>>
 }
 
-/** Any port. */
+/** Any port, including one with no outgoing messages (`never` is not `any`'s). */
 /* eslint-disable typescript/no-explicit-any -- a port's message types are invariant */
-export type AnyPort = Port<any, any, any, any, any>
+export type AnyPort =
+  Port<any, any, any, any, any> | Port<any, any, any, never, never>
 /* eslint-enable typescript/no-explicit-any */
 
 /** The JS side of a port: what the page around the app holds. */
@@ -117,40 +153,54 @@ type ConnectedOf<Ports extends ReadonlyArray<AnyPort>> = Connected<
 
 /**
  * A port: its `name`, what comes in (`incoming`) and what goes out
- * (`outgoing`). Both Schemas must encode to JSON values. Few ports, rich
+ * (`outgoing`; none when left out, such as a port the server pushes values
+ * through). Both Schemas must encode to JSON values. Few ports, rich
  * messages: make each a tagged union.
  */
 export const make = <
   const Name extends string,
   In,
   InE extends Json,
-  Out,
-  OutE extends Json,
+  Out = never,
+  OutE extends Json = never,
 >(options: {
   readonly name: Name
   readonly incoming: Schema.Codec<In, InE>
-  readonly outgoing: Schema.Codec<Out, OutE>
+  readonly outgoing?: Schema.Codec<Out, OutE>
 }): Port<Name, In, InE, Out, OutE> => {
   const key = Context.Service<Connected<Name>, Channel<In, InE, OutE>>(
     `sigil/port/${options.name}`,
   )
-  const encode = Schema.encodeSync(options.outgoing)
+  const outgoing =
+    options.outgoing ?? (Schema.Never as unknown as Schema.Codec<Out, OutE>)
+  const encode = Schema.encodeSync(outgoing)
+  /** Runs `subscribe` (it returns the unsubscribe) until interrupted. */
+  const holding = (
+    subscribe: (channel: Channel<In, InE, OutE>) => () => void,
+  ) =>
+    Effect.flatMap(key, (channel) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => subscribe(channel)),
+        () => Effect.never,
+        (stop) => Effect.sync(stop),
+      ),
+    )
   return {
-    ...options,
+    name: options.name,
+    incoming: options.incoming,
+    outgoing,
     key,
     send: (message) =>
       Effect.flatMap(key, (channel) =>
         Effect.suspend(() => channel.send(encode(message))),
       ),
     listen: (self, toEvent) =>
-      Effect.flatMap(key, (channel) =>
-        Effect.acquireUseRelease(
-          Effect.sync(() =>
-            channel.listen((message) => self.client.send(toEvent(message))),
-          ),
-          () => Effect.never,
-          (stop) => Effect.sync(stop),
-        ),
+      holding((channel) =>
+        channel.listen((message) => self.client.send(toEvent(message))),
+      ),
+    status: (self, toEvent) =>
+      holding((channel) =>
+        channel.watch((status) => self.client.send(toEvent(status))),
       ),
   }
 }
@@ -160,11 +210,15 @@ const connect = <In, InE extends Json, OutE extends Json>(
   port: { readonly name: string; readonly incoming: Schema.Codec<In, InE> },
   services: Context.Context<never>,
   replay: ReplayShape,
+  initial: Status,
 ): Channel<In, InE, OutE> => {
   const decode = Schema.decodeResult(port.incoming)
   const encodeIn = Schema.encodeSync(port.incoming)
   const listeners = new Set<(message: In) => void>()
   const sinks = new Set<(message: OutE) => Effect.Effect<void>>()
+  const watchers = new Set<(status: Status) => void>()
+  const listening = new Set<(listening: boolean) => void>()
+  let status = initial
   const run = Effect.runSyncWith(services)
   const reject = (why: string) =>
     run(diagnose(SIGIL_PORT_REJECTED, { where: `port "${port.name}": ${why}` }))
@@ -189,8 +243,30 @@ const connect = <In, InE extends Json, OutE extends Json>(
     },
     reject,
     listen: (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
+      // Each subscription is its own entry, so one state listening twice counts twice.
+      const entry = (message: In) => listener(message)
+      listeners.add(entry)
+      if (listeners.size === 1) for (const tell of listening) tell(true)
+      return () => {
+        if (listeners.delete(entry) && listeners.size === 0)
+          for (const tell of listening) tell(false)
+      }
+    },
+    watch: (watcher) => {
+      const entry = (next: Status) => watcher(next)
+      watchers.add(entry)
+      entry(status)
+      return () => watchers.delete(entry)
+    },
+    report: (next) => {
+      if (next === status) return
+      status = next
+      replay.whenLive(() => {
+        for (const watcher of Array.from(watchers)) watcher(next)
+      })
+    },
+    onListening: (listener) => {
+      listening.add(listener)
     },
     sink: (sink) => {
       sinks.add(sink)
@@ -233,7 +309,9 @@ export const app = <const Ports extends ReadonlyArray<AnyPort>>(
   readonly ports: Handles<Ports>
   readonly layer: Layer.Layer<ConnectedOf<Ports>>
 } => {
-  const slots = ports.map((port) => {
+  const slots = ports.map((declared) => {
+    // Every port, whatever its message types, is connected the same way.
+    const port = declared as Port<string, unknown, Json, unknown, Json>
     const subscribers = new Set<(message: unknown) => void>()
     const held: Array<unknown> = []
     let channel: Channel<unknown, Json, Json> | undefined
@@ -250,7 +328,7 @@ export const app = <const Ports extends ReadonlyArray<AnyPort>>(
     }
     const open = Effect.gen(function* () {
       const { services, replay } = yield* servicesOf
-      const connected = connect(port, services, replay)
+      const connected = connect(port, services, replay, "Open")
       const unsink = connected.sink((message) =>
         Effect.sync(() => {
           for (const subscriber of Array.from(subscribers)) subscriber(message)
@@ -286,14 +364,30 @@ export const app = <const Ports extends ReadonlyArray<AnyPort>>(
 }
 
 const JsonText = Schema.fromJsonString(Schema.Json)
-
-/** 250 ms, doubling, at most 10 s between attempts. */
-const reconnectDefault = Schedule.min([
-  Schedule.exponential("250 millis"),
-  Schedule.spaced("10 seconds"),
-])
 const parseJson = Schema.decodeResult(JsonText)
 const stringify = Schema.encodeSync(JsonText)
+
+/** Parses `text` as JSON and delivers it; text that is not JSON is reported like a rejected message. */
+const deliverText = (
+  channel: Channel<unknown, Json, Json>,
+  what: string,
+  text: string,
+) => {
+  const message = parseJson(text)
+  if (Result.isFailure(message))
+    channel.reject(`${what} that is not JSON: ${text}`)
+  else channel.deliver(message.success)
+}
+
+/** How a connection to the outside opens again after it closes. */
+export interface ReconnectOptions {
+  /**
+   * The wait between attempts: 250 ms doubling up to 10 s by default. It
+   * starts over once a connection opens; when it ends, the port stops
+   * reconnecting and its status is `Closed`.
+   */
+  readonly reconnect?: Schedule.Schedule<unknown, unknown>
+}
 
 /**
  * Connects `port` to the current `Socket` (`Socket.layerWebSocket(url)`):
@@ -301,11 +395,11 @@ const stringify = Schema.encodeSync(JsonText)
  * `incoming`; each message the app sends goes out as one JSON text frame.
  * The socket is read while the Layer's Scope is open; a frame that is not
  * JSON is reported like a rejected message. A connection that closes or
- * fails to open is opened again, waiting `reconnect` between attempts
- * (250 ms doubling up to 10 s by default; the wait starts over once a
- * connection opens), and messages sent meanwhile wait for it. Like the
- * socket, a port delivers at most once: a message sent while the server is
- * closing the connection is lost (an outbox is the way to deliver a write).
+ * fails to open is opened again (`reconnect`), and messages sent meanwhile
+ * wait for it; the port's status is `Connecting` until the first one opens,
+ * then `Open` and `Reconnecting`. Like the socket, a port delivers at most
+ * once: a message sent while the server is closing the connection is lost
+ * (an outbox is the way to deliver a write).
  */
 export const layerSocket = <
   Name extends string,
@@ -315,14 +409,19 @@ export const layerSocket = <
   OutE extends Json,
 >(
   port: Port<Name, In, InE, Out, OutE>,
-  options: { readonly reconnect?: Schedule.Schedule<unknown, unknown> } = {},
+  options: ReconnectOptions = {},
 ): Layer.Layer<Connected<Name>, never, Socket.Socket> =>
   Layer.effect(
     port.key,
     Effect.gen(function* () {
       const { services, replay } = yield* servicesOf
       const socket = yield* Socket.Socket
-      const channel = connect<In, InE, OutE>(port, services, replay)
+      const channel = connect<In, InE, OutE>(
+        port,
+        services,
+        replay,
+        "Connecting",
+      )
       const writer = yield* socket.writer
       channel.sink((message) =>
         writer
@@ -333,29 +432,119 @@ export const layerSocket = <
             ),
           ),
       )
-      const parse = (frame: string) => {
-        const message = parseJson(frame)
-        if (Result.isFailure(message))
-          channel.reject(`a frame that is not JSON: ${frame}`)
-        else channel.deliver(message.success)
-      }
-      const reconnect = options.reconnect ?? reconnectDefault
-      // One connection: opened (retried until it opens), then read until it closes.
-      const connection = Effect.scoped(
-        Effect.gen(function* () {
-          const pull = yield* Socket.readerString(socket).pipe(
-            Effect.retry(reconnect),
-          )
-          while (true) for (const frame of yield* pull) parse(frame)
-        }),
-      ).pipe(
-        Effect.catchCauseIf(
-          (cause) => !Cause.hasInterruptsOnly(cause),
-          (cause) =>
-            Effect.logDebug(`port "${port.name}": socket closed`, cause),
+      // One connection: opened, then read until it closes.
+      const connection = (opened: Effect.Effect<void>) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const pull = yield* Socket.readerString(socket)
+            yield* opened
+            while (true)
+              for (const frame of yield* pull)
+                deliverText(channel as never, "a frame", frame)
+          }),
+        ).pipe(lost(`port "${port.name}"`))
+      yield* Effect.forkScoped(
+        reconnecting(
+          connection,
+          options.reconnect ?? reconnectDefault,
+          channel.report,
         ),
       )
-      yield* Effect.forkScoped(Effect.forever(connection))
+      return channel
+    }),
+  )
+
+/** What `layerEventSource` takes besides the URL: `post` is required when the port has outgoing messages. */
+export type EventSourceOptions<Out> = ReconnectOptions & {
+  /**
+   * The id sent as `Last-Event-ID` on the first connection, such as the one
+   * a server render embedded, so the server sends what came after it.
+   */
+  readonly lastEventId?: string
+} & ([Out] extends [never]
+    ? { readonly post?: never }
+    : {
+        /** Where each outgoing message is POSTed, as JSON. */
+        readonly post: string
+      })
+
+/**
+ * Connects `port` to the server-sent events of `url` (what `Port.serve`
+ * serves): each event's `data` is parsed as JSON and decoded with
+ * `incoming`. The connection is open while a state listens: the first
+ * `listen` opens it and leaving the last listening state closes it (the
+ * status is `Closed` meanwhile). A connection that closes or fails is opened
+ * again (`reconnect`) with the id of the last event as `Last-Event-ID`, so
+ * the server can send what was missed; the status goes `Connecting`, `Open`,
+ * `Reconnecting`. Each outgoing message is POSTed to `post` as JSON; a POST
+ * that fails is logged and lost, as with a socket. Needs an `HttpClient`.
+ */
+export const layerEventSource = <
+  Name extends string,
+  In,
+  InE extends Json,
+  Out,
+  OutE extends Json,
+>(
+  port: Port<Name, In, InE, Out, OutE>,
+  url: string,
+  ...[options]: [Out] extends [never]
+    ? [options?: EventSourceOptions<Out>]
+    : [options: EventSourceOptions<Out>]
+): Layer.Layer<Connected<Name>, never, HttpClient.HttpClient> =>
+  Layer.effect(
+    port.key,
+    Effect.gen(function* () {
+      const settings: {
+        readonly reconnect?: Schedule.Schedule<unknown, unknown>
+        readonly lastEventId?: string
+        readonly post?: string
+      } = options ?? {}
+      const { services, replay } = yield* servicesOf
+      const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+      const channel = connect<In, InE, OutE>(port, services, replay, "Closed")
+      const post = settings.post
+      if (post !== undefined)
+        channel.sink((message) =>
+          client
+            .execute(
+              HttpClientRequest.post(post).pipe(
+                HttpClientRequest.bodyJsonUnsafe(message),
+              ),
+            )
+            .pipe(
+              Effect.asVoid,
+              Effect.catchCause((cause) =>
+                Effect.logWarning(`port "${port.name}": POST failed`, cause),
+              ),
+            ),
+        )
+      const cursor = { lastEventId: settings.lastEventId }
+      const connection = (opened: Effect.Effect<void>) =>
+        readEvents({
+          client,
+          url,
+          cursor,
+          opened,
+          onEvent: (event) =>
+            Effect.sync(() =>
+              deliverText(channel as never, "an event", event.data),
+            ),
+        }).pipe(lost(`port "${port.name}"`))
+      const follow = reconnecting(
+        connection,
+        settings.reconnect ?? reconnectDefault,
+        channel.report,
+      )
+      // One reading fiber at most: starting one interrupts the one before.
+      const run = yield* FiberHandle.makeRuntime<never>()
+      channel.onListening((listening) => {
+        if (listening) run(follow)
+        else {
+          run(Effect.void)
+          channel.report("Closed")
+        }
+      })
       return channel
     }),
   )

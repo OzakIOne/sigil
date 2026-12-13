@@ -1,10 +1,14 @@
-import { type Duration, Effect, Schema, Stream } from "effect"
+import { Effect, type Schedule, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import type { HttpClient } from "effect/http"
+import { HttpClient } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { note } from "../log/log.ts"
+import {
+  readEvents,
+  reconnectDefault,
+  reconnecting,
+} from "../port/connection.ts"
 import { Router } from "../router/router.ts"
-import { events } from "../sse/sse.ts"
 
 /**
  * The browser side of live queries. The server's live channel
@@ -13,10 +17,11 @@ import { events } from "../sse/sse.ts"
  * reads one reloads in place.
  *
  * Events carry ids; a first connection gets a `ready` event with the current
- * one. After a lost connection, `events` reconnects with
- * `Last-Event-ID` and the server replays the keys sent meanwhile; when it no
- * longer has them (it restarted, or too many events passed) it sends `reset`
- * and `follow` reloads every keyed loader (`router.refresh`).
+ * one. After a lost connection, `follow` reconnects with `Last-Event-ID`
+ * (the same reconnection as a port's `layerEventSource`) and the server
+ * replays the keys sent meanwhile; when it no longer has them (it
+ * restarted, or too many events passed) it sends `reset` and `follow`
+ * reloads every keyed loader (`router.refresh`).
  */
 
 /** The data of an `invalidate` event; `reset` carries no keys. */
@@ -39,8 +44,8 @@ export const origin: string = SecureRandom.uuidV4Unsafe()
 export interface FollowOptions {
   /** The live id of the server render (`RouterState.live`): replays what happened since. */
   readonly lastEventId?: string | undefined
-  /** Delay before reconnecting until the server sends `retry:`. */
-  readonly retry?: Duration.Input
+  /** The wait between reconnection attempts: 250 ms doubling up to 10 s by default, starting over once connected. */
+  readonly reconnect?: Schedule.Schedule<unknown, unknown>
 }
 
 /**
@@ -59,27 +64,38 @@ export const follow = (
   Effect.gen(function* () {
     const router = yield* Router
     const reactivity = yield* Reactivity.Reactivity
-    yield* events(url, Invalidation, {
-      ...(options.retry === undefined ? {} : { retry: options.retry }),
-      ...(options.lastEventId === undefined
-        ? {}
-        : { lastEventId: options.lastEventId }),
-    }).pipe(
-      Stream.runForEach((event) =>
-        event.event === "reset"
-          ? Effect.andThen(
+    const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+    const decode = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(Invalidation),
+    )
+    const cursor = { lastEventId: options.lastEventId }
+    const connection = (opened: Effect.Effect<void>) =>
+      readEvents({
+        client,
+        url,
+        cursor,
+        opened,
+        onEvent: Effect.fnUntraced(function* (event) {
+          if (event.event === "reset")
+            return yield* Effect.andThen(
               note("invalidate", "reset", { from: "live", keys: [] }),
               router.refresh,
             )
-          : event.event !== "invalidate" || event.data.origin === origin
-            ? Effect.void
-            : Effect.andThen(
-                note("invalidate", "live", {
-                  from: "live",
-                  keys: event.data.keys,
-                }),
-                reactivity.invalidate(event.data.keys),
-              ),
-      ),
+          if (event.event !== "invalidate") return
+          const data = yield* decode(event.data)
+          if (data.origin === origin) return
+          yield* note("invalidate", "live", { from: "live", keys: data.keys })
+          yield* reactivity.invalidate(data.keys)
+        }),
+      }).pipe(
+        // A lost connection is opened again; data that does not decode ends `follow`.
+        Effect.catchTag(["HttpClientError", "SseError"], (error) =>
+          Effect.logDebug("sigil/live: connection lost, reconnecting", error),
+        ),
+      )
+    yield* reconnecting(
+      connection,
+      options.reconnect ?? reconnectDefault,
+      () => {},
     )
   })

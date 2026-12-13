@@ -100,6 +100,21 @@ const proofs: ReadonlyArray<Proof> = [
     ),
   },
   {
+    file: "port-eventsource-without-post.ts",
+    line: 5,
+    errors: [{ code: "TS2554", text: "Expected 3 arguments, but got 2." }],
+  },
+  {
+    file: "port-serve-without-receive.ts",
+    line: 6,
+    errors: [
+      {
+        code: "TS2345",
+        text: "Property 'receive' is missing in type",
+      },
+    ],
+  },
+  {
     file: "port-not-json.ts",
     line: 7,
     errors: [

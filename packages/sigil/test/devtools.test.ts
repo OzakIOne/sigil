@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schedule, Schema } from "effect"
 import {
   FetchHttpClient,
   HttpClient,
@@ -109,7 +109,7 @@ const page = Effect.gen(function* () {
   ).pipe(Effect.map(Context.get(Router)))
   yield* render(provideService(RouterView(), Router, router), container)
   yield* router.settled
-  yield* follow(`${origin}/live`, { retry: 20 }).pipe(
+  yield* follow(`${origin}/live`, { reconnect: Schedule.spaced(20) }).pipe(
     Effect.provideService(Router, router),
     Effect.forkScoped,
   )

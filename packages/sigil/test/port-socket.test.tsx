@@ -13,6 +13,7 @@ import { Socket } from "effect/socket"
 import { expect } from "vitest"
 import { render } from "sigil/dom"
 import { EventLog } from "sigil/log"
+import { Actor, Event, Machine, State } from "sigil/machine"
 import { Port } from "sigil/port"
 import { Replay } from "sigil/replay"
 import { Chat, chat } from "./chat.tsx"
@@ -183,4 +184,47 @@ it.live("the port opens the socket again when the server closes it", () =>
       expect(connections - before).toBe(2)
     }).pipe(Effect.scoped, Effect.provide(app))
   }).pipe(Effect.scoped),
+)
+
+const LinkState = State({ Watching: { links: Schema.Array(Port.Status) } })
+const LinkEvent = Event({ Link: { status: Port.Status } })
+
+/** Holds every status of the chat port's connection, in order. */
+const link = Machine.make({
+  name: "link",
+  state: LinkState,
+  event: LinkEvent,
+  initial: LinkState.Watching({ links: [] }),
+})
+  .spawn(LinkState.Watching, ({ self }) =>
+    chat.status(self, (status) => LinkEvent.Link({ status })),
+  )
+  .on(LinkState.Watching, LinkEvent.Link, ({ state, event }) =>
+    LinkState.Watching({ links: [...state.links, event.status] }),
+  )
+
+it.live(
+  "a machine hears the socket's status: Connecting, Open, Reconnecting when the server hangs up, Open again",
+  () =>
+    Effect.gen(function* () {
+      const origin = yield* startServer
+      const app = Port.layerSocket(chat, {
+        reconnect: Schedule.spaced("30 millis"),
+      }).pipe(
+        Layer.provide(Socket.layerWebSocket(`${origin}/chat`)),
+        Layer.provide(Socket.layerWebSocketConstructorGlobal),
+        Layer.provideMerge(Layer.fresh(Replay.layer)),
+        Layer.provideMerge(EventLog.layer()),
+      )
+      yield* Effect.gen(function* () {
+        const handle = yield* Actor.make(link)
+        const links = () => handle.state().links
+        yield* until(() => links().at(-1) === "Open", "Open")
+        expect(links()).toEqual(["Connecting", "Open"])
+        // "bye" makes the server close the connection after its answer.
+        yield* chat.send({ _tag: "Say", text: "bye" })
+        yield* until(() => links().length === 4, "Reconnecting, then Open")
+        expect(links()).toEqual(["Connecting", "Open", "Reconnecting", "Open"])
+      }).pipe(Effect.scoped, Effect.provide(app))
+    }).pipe(Effect.scoped),
 )

@@ -1,11 +1,11 @@
 import { it } from "@effect/vitest"
-import { Context, Effect, Layer, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { provideService, render } from "sigil/dom"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
-import { events } from "sigil/sse"
+import { follow } from "sigil/live"
 
 /** The router's default `reloadDelay`: invalidations within it reload a match once. */
 const reloadDelay = 32
@@ -264,18 +264,18 @@ it.live(
   () =>
     Effect.gen(function* () {
       const server = fakeServer()
-      const { container } = yield* mounted
+      const { container, router } = yield* mounted
       // The app's side of the live channel: each event names keys to invalidate.
-      yield* events("/invalidations", Schema.Array(Schema.String)).pipe(
-        Stream.runForEach((event) => Reactivity.invalidate(event.data)),
+      yield* follow("/live").pipe(
         Effect.provideService(HttpClient.HttpClient, server.client),
+        Effect.provideService(Router, router),
         Effect.forkScoped,
       )
       yield* flush
 
       db.set(3, "three")
       db.set(1, "uno")
-      server.send(`data: ["notes","note:1"]\n\n`)
+      server.send(`event: invalidate\ndata: {"keys":["notes","note:1"]}\n\n`)
       yield* flush
 
       expect(container.querySelector("ul")!.textContent).toBe("uno,two,three")
