@@ -440,9 +440,15 @@ export const element = <T extends string>(
     const bind = props["bind"]
     if (typeof bind === "function")
       new BindBinding(host, el, bind as Accessor<Binding>).start()
-    const built = fillingIn(el, () =>
-      nodes(children ?? (props["children"] as Child<unknown>)),
-    )
+    // `fillingIn`, inlined: no closure per element.
+    const outer = filling
+    filling = el
+    let built: Array<HostNode>
+    try {
+      built = nodes(children ?? (props["children"] as Child<unknown>))
+    } finally {
+      filling = outer
+    }
     for (const node of built) host.insert(el, node, null)
     const ref = props["ref"]
     if (typeof ref === "function") (ref as (el: HostNode) => void)(el)
