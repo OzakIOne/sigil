@@ -1,5 +1,4 @@
 import { Effect, Schema } from "effect"
-import { Event } from "effect-machine"
 import { expect, test } from "vitest"
 import { component, h, render } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
@@ -9,11 +8,10 @@ import { observe, record } from "./record.ts"
 // sigil (probes/sigil/missing-service.ts, probes/sigil/outside-route.tsx), so
 // only the reactive read has a runtime probe.
 
-const Assign = Event({ Set: { to: Schema.Number } })
 const count = valueMachine({
   value: Schema.Number,
   initial: 0,
-  event: Assign,
+  events: { Set: { to: Schema.Number } },
   update: (_, event) => event.to,
 })
 
@@ -23,7 +21,7 @@ test("non-reactive read", async () => {
   const Counter = component(() =>
     Effect.gen(function* () {
       const counter = yield* useMachine(count)
-      queueMicrotask(() => counter.send(Assign.Set({ to: 1 })))
+      queueMicrotask(() => counter.send(count.events.Set({ to: 1 })))
       return h.p(counter.select((s) => s.value)())
     }),
   )

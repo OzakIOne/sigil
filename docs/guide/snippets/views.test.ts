@@ -1,6 +1,5 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Event } from "effect-machine"
 import { expect } from "vitest"
 import {
   component,
@@ -13,11 +12,10 @@ import {
 } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
 
-const CounterEvent = Event({ Increment: {} })
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  event: CounterEvent,
+  events: { Increment: {} },
   update: (count) => count + 1,
 })
 
@@ -28,7 +26,7 @@ const Counter = component(() =>
     return h.button(
       {
         class: () => (count() > 2 ? "hot" : "cold"),
-        onClick: () => handle.send(CounterEvent.Increment),
+        onClick: () => handle.send(counter.events.Increment),
       },
       "clicked ",
       count,
@@ -70,14 +68,13 @@ it("children are typed by the HTML content model", () => {
 })
 
 const Todo = Schema.Struct({ id: Schema.Number, title: Schema.String })
-const TodosEvent = Event({ Reverse: {}, Clear: {} })
 const todoList = valueMachine({
   value: Schema.Array(Todo),
   initial: [
     { id: 1, title: "write" },
     { id: 2, title: "ship" },
   ],
-  event: TodosEvent,
+  events: { Reverse: {}, Clear: {} },
   update: (todos, event) =>
     event._tag === "Reverse" ? [...todos].reverse() : [],
 })
@@ -103,10 +100,10 @@ it.effect("Show switches branches, For keeps rows by key", () =>
       container,
     )
     const ship = container.querySelectorAll("li")[1]
-    list.send(TodosEvent.Reverse)
+    list.send(todoList.events.Reverse)
 
     expect(container.querySelector("li")).toBe(ship)
-    list.send(TodosEvent.Clear)
+    list.send(todoList.events.Clear)
     expect(container.textContent).toBe("nothing to do")
   }).pipe(Effect.scoped),
 )

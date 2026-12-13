@@ -5,9 +5,9 @@ Machines are the only writers of app state. They are
 unions, and work that belongs to a state (`.spawn`, `.task`, `.timeout`) is interrupted when the state is
 left. sigil adds what a UI needs around them: element ids, an anatomy, and a handle every renderer can read.
 
-A value and its events is a `valueMachine`; one piece of work the user starts is a `taskMachine` (see
-[State](01-state.md)). Write the statechart by hand when the component has real states, such as a timer that
-runs and stops, or a dialog that is open or closed. Component behaviour lives in such a machine, separate from
+There are two ways to write one. One value, with or without the work that submits it, is a `valueMachine` (see
+[State](01-state.md)). States that carry different data, such as a dialog, a wizard or a connection that
+retries, get a statechart written with `Machine.make`. Component behaviour lives in such a machine, separate from
 markup, as in zag-js.
 
 ```ts snippets/machines.test.ts

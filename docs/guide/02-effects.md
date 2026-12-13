@@ -11,8 +11,7 @@ handles is a type error too (see `recover` below).
 const Greeting = component(() =>
   Effect.gen(function* () {
     const greeter = yield* Greeter
-    const form = yield* useMachine(nameField)
-    const saving = yield* useMachine(greet)
+    const form = yield* useMachine(nameForm)
     const name = form.select((state) => state.value)
     const reply = yield* resource(name, greeter.greet)
     yield* Effect.forkScoped(Effect.logInfo("Greeting mounted"))
@@ -37,32 +36,35 @@ Values are `AsyncResult`s from `effect/reactivity`:
 ## Work the user causes
 
 A click sends an event. The machine enters a state whose `.task` does the work and sends the result as another
-event. `taskMachine` is that machine for one piece of work; the services of `run` join the machine's, and so
-the component's:
+event. A `valueMachine` with `run` is that machine for one value and the work that submits it; the services of
+`run` join the machine's, and so the component's:
 
 ```ts snippets/effects.test.ts
 // Leaving Running interrupts the run; Running has no Run: a second click is ignored.
-const greet = taskMachine({
-  input: Schema.String,
+const nameForm = valueMachine({
+  value: Schema.String,
+  initial: "ada",
+  events: { Rename: { name: Schema.String } },
+  update: (_, event) => event.name,
+  run: (name) => Greeter.use((greeter) => greeter.greet(`${name}!`)),
   success: Schema.String,
-  run: (name: string) => Greeter.use((greeter) => greeter.greet(`${name}!`)),
 })
 ```
 
 ```ts snippets/effects.test.ts
-      h.button({ onClick: () => saving.send(greet.run(name())) }, () => {
-        const state = saving.state()
+      h.button({ onClick: () => form.send(nameForm.run) }, () => {
+        const state = form.state()
         return state._tag === "Running"
           ? "saving…"
           : state._tag === "Done"
-            ? state.value
+            ? state.result
             : "save"
       })
 ```
 
-What would be flags elsewhere are states: "pending" is `saving.matches("Running")`, and a double click does
+What would be flags elsewhere are states: "pending" is `form.matches("Running")`, and a double click does
 nothing because `Running` has no `Run` transition. A failure is a state too (`Failed`, with `error`). When the
-work has more steps, write the statechart by hand: a state's `.task` with `onSuccess` and `onFailure` events
+states carry different data, write the statechart with `Machine.make`: a state's `.task` with `onSuccess` and `onFailure` events
 ([Machines](05-machines.md)). An item shown before its write finishes is state of that machine, which the
 failure event's transition drops.
 
@@ -101,7 +103,9 @@ const Clicks = component(() =>
     return h.button(
       {
         onClick: Effect.sleep(10).pipe(
-          Effect.andThen(Effect.sync(() => clicks.send(CounterEvent.Increment))),
+          Effect.andThen(
+            Effect.sync(() => clicks.send(counter.events.Increment)),
+          ),
         ),
       },
       () => `saved ${clicks.state().value}`,

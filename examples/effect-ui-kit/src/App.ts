@@ -1,6 +1,5 @@
 import { css } from "@sigil/design"
 import { Effect, Schema } from "effect"
-import { Event } from "effect-machine"
 import { Dialog, Tabs } from "@sigil/kit"
 import { Island, MachineBinding } from "@sigil/effect-ui"
 import { Component, Mount, UiSchema } from "effect/ui"
@@ -203,13 +202,11 @@ export const DeleteDialog = Html.component({
     ),
   )
 
-const TallyEvent = Event({ Add: { n: Schema.Number } })
-
 /** The added items, in order. */
 const tally = valueMachine({
   value: Schema.Array(Schema.Struct({ id: Schema.Number, n: Schema.Number })),
   initial: [],
-  event: TallyEvent,
+  events: { Add: { n: Schema.Number } },
   update: (items, event) => [...items, { id: items.length, n: event.n }],
 })
 
@@ -235,7 +232,7 @@ const Tally = Island.make(
             {
               class: styles.button,
               onClick: () => {
-                list.send(TallyEvent.Add({ n: args().step }))
+                list.send(tally.events.Add({ n: args().step }))
                 emit(total())
               },
             },

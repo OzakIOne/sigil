@@ -1,7 +1,7 @@
 # `@sigil/react`: sigil machines inside React
 
 `@sigil/react` ([source](../../packages/react/src/index.ts), ~185 lines) runs sigil's machines (the kit's, or
-an app's `valueMachine` and `taskMachine`) as `effect-machine` actors in React components, and lets React read
+an app's `valueMachine`s) as `effect-machine` actors in React components, and lets React read
 a sigil accessor. The [example](../../examples/react-kit/src/App.tsx) uses the same `Dialog` and `Tabs` machines
 as the sigil DOM examples, unchanged, and keeps its click count in a `valueMachine`.
 
@@ -30,12 +30,12 @@ const DeleteDialog = (props: { readonly open?: boolean }) => {
     if (props.open !== undefined) send(Dialog.follow(props.open))
   }, [props.open, send])
   const dialog = Dialog.connect(handle, setup)
-  const clicks = useMachine(clicksMachine) // a valueMachine: state is { _tag: "Value", value }
+  const clicks = useMachine(clicksMachine) // a valueMachine: state is { _tag: "Idle", value }
   return (
     <>
       <button
         {...normalizeProps(dialog.trigger())}
-        onPointerDown={() => clicks.send(ClicksEvent.Click)}
+        onPointerDown={() => clicks.send(clicksMachine.events.Click)}
       >
         Delete ({clicks.state().value})
       </button>

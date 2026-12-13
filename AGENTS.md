@@ -5,8 +5,9 @@
 - Run commands through the flake: `nix develop -c pnpm …`. `pnpm check` and `pnpm test` must pass.
 - Machines are the only writers of app state: an event changes it through a transition, views read it with
   `handle.select` / `handle.project`. The signal graph is the synchronous engine behind them, not an app API.
-  Use `valueMachine` (a value and its events) or `taskMachine` (one piece of work the user starts) first; write
-  the statechart by hand when the component has real states.
+  There are two ways to write a machine: `valueMachine` for one value (its events, and optionally the work
+  that submits it, `run`), and `Machine.make` when states carry different data (a dialog, a wizard, a
+  connection that retries).
 - Effect runs async work. Work the user causes is a machine state's `.task`; other fibers started from the UI
   are tied to a component (`resource`, `Effect.forkScoped`) or a state Scope, never left running.
 - Component behaviour goes in a machine with `connect` in `packages/kit`; markup only spreads its parts with

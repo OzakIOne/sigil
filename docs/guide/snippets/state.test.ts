@@ -1,9 +1,8 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Event } from "effect-machine"
 import { expect } from "vitest"
 import { component, For, h, render } from "sigil/dom"
-import { taskMachine, useMachine, valueMachine } from "sigil/machine"
+import { useMachine, valueMachine } from "sigil/machine"
 import {
   computed,
   onCleanup,
@@ -13,15 +12,10 @@ import {
   watch,
 } from "sigil/signal"
 
-const CounterEvent = Event({
-  Increment: {},
-  SetStep: { step: Schema.Number },
-})
-
 const counter = valueMachine({
   value: Schema.Struct({ count: Schema.Number, step: Schema.Number }),
   initial: { count: 0, step: 1 },
-  event: CounterEvent,
+  events: { Increment: {}, SetStep: { step: Schema.Number } },
   update: (value, event) =>
     event._tag === "Increment"
       ? { ...value, count: value.count + value.step }
@@ -33,7 +27,7 @@ const Counter = component(() =>
     const handle = yield* useMachine(counter)
     const count = handle.select((state) => state.value.count)
     return h.button(
-      { onClick: () => handle.send(CounterEvent.Increment) },
+      { onClick: () => handle.send(counter.events.Increment) },
       "clicked ",
       count,
       " times",
@@ -53,32 +47,49 @@ it.effect("a machine holds the state, an event changes it", () =>
   }).pipe(Effect.scoped),
 )
 
-const save = taskMachine({
-  input: Schema.String,
+const titleForm = valueMachine({
+  value: Schema.String,
+  initial: "",
+  events: { Typed: { title: Schema.String } },
+  update: (_, event) => event.title,
+  run: (title) => Effect.succeed(title.length).pipe(Effect.delay(10)),
   success: Schema.Number,
-  run: (title: string) => Effect.succeed(title.length).pipe(Effect.delay(10)),
 })
 
-const SaveButton = component(() =>
+const TitleForm = component(() =>
   Effect.gen(function* () {
-    const saving = yield* useMachine(save)
-    return h.button(
-      {
-        disabled: saving.select((state) => state._tag === "Running"),
-        onClick: () => saving.send(save.run("groceries")),
-      },
-      saving.select((state) =>
-        state._tag === "Done" ? `saved ${state.value} letters` : state._tag,
+    const form = yield* useMachine(titleForm)
+    return h.div(
+      h.input({
+        value: form.select((state) => state.value),
+        disabled: form.select((state) => state._tag === "Running"),
+        onInput: (event) =>
+          form.send(
+            titleForm.events.Typed({
+              title: (event.target as HTMLInputElement).value,
+            }),
+          ),
+      }),
+      h.button(
+        {
+          onClick: () => form.send(titleForm.run),
+        },
+        form.select((state) =>
+          state._tag === "Done" ? `saved ${state.result} letters` : state._tag,
+        ),
       ),
     )
   }),
 )
 
-it.live("a task machine runs once per click and keeps the result", () =>
+it.live("a value machine with run submits the current value once", () =>
   Effect.gen(function* () {
     const container = document.createElement("div")
-    yield* render(SaveButton(), container)
+    yield* render(TitleForm(), container)
+    const input = container.querySelector("input")!
     const button = container.querySelector("button")!
+    input.value = "groceries"
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }))
     button.click()
     button.click() // ignored: Running has no Run transition
 
@@ -95,8 +106,8 @@ it.effect("select notifies only when its value changes", () =>
     const seen: Array<number> = []
     owner(() => watch(() => seen.push(count())))
 
-    handle.send(CounterEvent.SetStep({ step: 5 })) // count is still 0
-    handle.send(CounterEvent.Increment)
+    handle.send(counter.events.SetStep({ step: 5 })) // count is still 0
+    handle.send(counter.events.Increment)
 
     expect(seen).toEqual([0, 5])
   }).pipe(Effect.scoped),
@@ -107,18 +118,13 @@ const Todo = Schema.Struct({
   title: Schema.String,
   done: Schema.Boolean,
 })
-const TodosEvent = Event({
-  Toggle: { id: Schema.Number },
-  Add: { todo: Todo },
-})
-
 const todos = valueMachine({
   value: Schema.Array(Todo),
   initial: [
     { id: 1, title: "write", done: false },
     { id: 2, title: "ship", done: false },
   ],
-  event: TodosEvent,
+  events: { Toggle: { id: Schema.Number }, Add: { todo: Todo } },
   update: (list, event) =>
     event._tag === "Toggle"
       ? list.map((todo) =>
@@ -141,7 +147,7 @@ const TodoList = component(() =>
           h.li(
             {
               class: () => (classRuns++, todo.done ? "done" : "open"),
-              onClick: () => list.send(TodosEvent.Toggle({ id: todo.id })),
+              onClick: () => list.send(todos.events.Toggle({ id: todo.id })),
             },
             todo.title,
           ),
@@ -173,7 +179,7 @@ it.effect("a projection is read-only", () =>
     expect(() => {
       ;(items()[0] as { done: boolean }).done = true
     }).toThrow(/read-only/)
-    list.send(TodosEvent.Toggle({ id: 1 }))
+    list.send(todos.events.Toggle({ id: 1 }))
     expect(items()[0]!.done).toBe(true)
   }).pipe(Effect.scoped),
 )
@@ -194,9 +200,9 @@ it.effect("computed derives, watch reacts, owners clean up", () =>
       return dispose
     })
 
-    handle.send(CounterEvent.Increment)
+    handle.send(counter.events.Increment)
     dispose()
-    handle.send(CounterEvent.Increment)
+    handle.send(counter.events.Increment)
 
     expect(log).toEqual(["double is 0", "left 0", "double is 2", "left 2"])
   }).pipe(Effect.scoped),
@@ -216,7 +222,7 @@ it.effect("untrack reads without subscribing", () =>
       }),
     )
 
-    handle.send(CounterEvent.SetStep({ step: 2 }))
+    handle.send(counter.events.SetStep({ step: 2 }))
 
     expect(runs).toBe(1)
   }).pipe(Effect.scoped),
@@ -232,7 +238,7 @@ it.effect("selector notifies only the keys whose answer changed", () =>
         watch(() => void (isSelected(id), runs[id]!++))
     })
 
-    handle.send(CounterEvent.Increment)
+    handle.send(counter.events.Increment)
 
     expect(runs).toEqual([2, 2, 1])
   }).pipe(Effect.scoped),

@@ -100,6 +100,10 @@ const retired = [
     /(?<![.\w$])optimistic\(/,
     "machine state dropped by the failure event's transition",
   ],
+  [
+    /\b(?:taskMachine|TaskMachine|TaskState|TaskEvent)\b/,
+    "valueMachine with run / WorkingValueMachine / ValueState / WorkEvent",
+  ],
 ]
 // App state is written by machines only: these names left `sigil/signal`. Imports span lines, so they are
 // matched on the whole file.

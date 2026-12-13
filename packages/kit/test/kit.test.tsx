@@ -1,6 +1,6 @@
 import { it } from "@effect/vitest"
 import { Effect, Exit, Schema, Scope } from "effect"
-import { Event, simulate } from "effect-machine"
+import { simulate } from "effect-machine"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { component, render, type ServiceFreeChild } from "sigil/dom"
@@ -113,11 +113,10 @@ it.live(
 )
 
 /** The owner of a controlled dialog: its `open` is this machine's state. */
-const ToggleEvent = Event({ Set: { open: Schema.Boolean } })
 const toggle = valueMachine({
   value: Schema.Boolean,
   initial: false,
-  event: ToggleEvent,
+  events: { Set: { open: Schema.Boolean } },
   update: (_, event) => event.open,
 })
 
@@ -127,7 +126,7 @@ it.live("a controlled dialog follows its prop", () =>
     const Owner = component(() =>
       Effect.gen(function* () {
         const owner = yield* useMachine(toggle)
-        setOpen = (open) => owner.send(ToggleEvent.Set({ open }))
+        setOpen = (open) => owner.send(toggle.events.Set({ open }))
         return (
           <DialogDemo input={() => ({})} open={owner.select((s) => s.value)} />
         )

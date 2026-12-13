@@ -8,7 +8,7 @@ child is reactive and updates one attribute or one text node.
     return h.button(
       {
         class: () => (count() > 2 ? "hot" : "cold"),
-        onClick: () => handle.send(CounterEvent.Increment),
+        onClick: () => handle.send(counter.events.Increment),
       },
       "clicked ",
       count,

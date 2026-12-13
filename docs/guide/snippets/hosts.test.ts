@@ -1,6 +1,5 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Event } from "effect-machine"
 import { expect } from "vitest"
 import { component, h, hydrate } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
@@ -17,11 +16,10 @@ it.effect("one view renders to a string", () =>
   }),
 )
 
-const TitleEvent = Event({ Rename: { text: Schema.String } })
 const titled = valueMachine({
   value: Schema.String,
   initial: "first",
-  event: TitleEvent,
+  events: { Rename: { text: Schema.String } },
   update: (_, event) => event.text,
 })
 
@@ -30,17 +28,16 @@ it.effect("and stays reactive in an in-memory tree", () =>
     const title = yield* useMachine(titled)
     const root = yield* renderTree(h.h1(title.select((state) => state.value)))
 
-    title.send(TitleEvent.Rename({ text: "second" }))
+    title.send(titled.events.Rename({ text: "second" }))
 
     expect(textOf(root)).toBe("second")
   }).pipe(Effect.scoped),
 )
 
-const CounterEvent = Event({ Increment: {} })
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  event: CounterEvent,
+  events: { Increment: {} },
   update: (count) => count + 1,
 })
 
@@ -50,7 +47,7 @@ it.effect("the browser adopts the server's HTML", () =>
       Effect.gen(function* () {
         const handle = yield* useMachine(counter)
         return h.button(
-          { onClick: () => handle.send(CounterEvent.Increment) },
+          { onClick: () => handle.send(counter.events.Increment) },
           "Clicked ",
           handle.select((state) => state.value),
         )

@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect"
 import { StrictMode, act, useEffect, useState } from "react"
 import { type Root, createRoot } from "react-dom/client"
 import { afterEach, expect } from "vitest"
-import { type ActorRef, Event } from "effect-machine"
+import type { ActorRef } from "effect-machine"
 import { Dialog } from "@sigil/kit"
 import { normalizeProps, useMachine, useSignal } from "@sigil/react"
 import { useMachine as useSigilMachine, valueMachine } from "sigil/machine"
@@ -26,11 +26,10 @@ const mount = (node: React.ReactNode) => {
   return { container, root }
 }
 
-const CountEvent = Event({ Increment: {} })
 const countMachine = valueMachine({
   value: Schema.Number,
   initial: 0,
-  event: CountEvent,
+  events: { Increment: {} },
   update: (n) => n + 1,
 })
 
@@ -72,8 +71,8 @@ it.live(
       const { container } = mount(<Counter />)
       expect(container.textContent).toBe("0")
       act(() => {
-        counter.send(CountEvent.Increment)
-        counter.send(CountEvent.Increment)
+        counter.send(countMachine.events.Increment)
+        counter.send(countMachine.events.Increment)
       })
       expect(container.textContent).toBe("2")
     }).pipe(Effect.scoped),

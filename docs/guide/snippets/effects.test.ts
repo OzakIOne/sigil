@@ -1,6 +1,5 @@
 import { it } from "@effect/vitest"
 import { Cause, Context, Data, Effect, Layer, Schema } from "effect"
-import { Event } from "effect-machine"
 import { AsyncResult } from "effect/reactivity"
 import { expect } from "vitest"
 import {
@@ -11,7 +10,7 @@ import {
   recover,
   render,
 } from "sigil/dom"
-import { taskMachine, useMachine, valueMachine } from "sigil/machine"
+import { useMachine, valueMachine } from "sigil/machine"
 import { resource } from "sigil/signal"
 
 class Greeter extends Context.Service<
@@ -23,26 +22,20 @@ class Greeter extends Context.Service<
   })
 }
 
-const NameEvent = Event({ Rename: { name: Schema.String } })
-const nameField = valueMachine({
+// Leaving Running interrupts the run; Running has no Run: a second click is ignored.
+const nameForm = valueMachine({
   value: Schema.String,
   initial: "ada",
-  event: NameEvent,
+  events: { Rename: { name: Schema.String } },
   update: (_, event) => event.name,
-})
-
-// Leaving Running interrupts the run; Running has no Run: a second click is ignored.
-const greet = taskMachine({
-  input: Schema.String,
+  run: (name) => Greeter.use((greeter) => greeter.greet(`${name}!`)),
   success: Schema.String,
-  run: (name: string) => Greeter.use((greeter) => greeter.greet(`${name}!`)),
 })
 
 const Greeting = component(() =>
   Effect.gen(function* () {
     const greeter = yield* Greeter
-    const form = yield* useMachine(nameField)
-    const saving = yield* useMachine(greet)
+    const form = yield* useMachine(nameForm)
     const name = form.select((state) => state.value)
     const reply = yield* resource(name, greeter.greet)
     yield* Effect.forkScoped(Effect.logInfo("Greeting mounted"))
@@ -50,14 +43,16 @@ const Greeting = component(() =>
       h.p(() => AsyncResult.getOrElse(reply(), () => "loading…")),
       h.input({
         onInput: (event) =>
-          form.send(NameEvent.Rename({ name: event.currentTarget.value })),
+          form.send(
+            nameForm.events.Rename({ name: event.currentTarget.value }),
+          ),
       }),
-      h.button({ onClick: () => saving.send(greet.run(name())) }, () => {
-        const state = saving.state()
+      h.button({ onClick: () => form.send(nameForm.run) }, () => {
+        const state = form.state()
         return state._tag === "Running"
           ? "saving…"
           : state._tag === "Done"
-            ? state.value
+            ? state.result
             : "save"
       }),
     )
@@ -86,7 +81,7 @@ it.live(
       input.value = "linus"
       input.dispatchEvent(new globalThis.Event("input"))
       yield* Effect.sleep(20)
-      expect(container.textContent).toBe("hello linushello ada!")
+      expect(container.textContent).toBe("hello linussave") // an edit after Done goes back to Idle
     }).pipe(Effect.scoped, Effect.provide(Greeter.layer)),
 )
 
@@ -155,11 +150,10 @@ it.live("recover renders a fallback for a typed failure", () =>
   }).pipe(Effect.scoped),
 )
 
-const CounterEvent = Event({ Increment: {} })
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  event: CounterEvent,
+  events: { Increment: {} },
   update: (count) => count + 1,
 })
 
@@ -170,7 +164,7 @@ const Clicks = component(() =>
       {
         onClick: Effect.sleep(10).pipe(
           Effect.andThen(
-            Effect.sync(() => clicks.send(CounterEvent.Increment)),
+            Effect.sync(() => clicks.send(counter.events.Increment)),
           ),
         ),
       },

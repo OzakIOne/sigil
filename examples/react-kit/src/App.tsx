@@ -3,10 +3,9 @@ import { Dialog, Tabs } from "@sigil/kit"
 import { normalizeProps, useMachine } from "@sigil/react"
 import { css } from "@sigil/design"
 import { Schema } from "effect"
-import { Event } from "effect-machine"
 import { valueMachine } from "sigil/machine"
 import { useEffect, useState } from "react"
-import { ClicksEvent, clicksMachine } from "./clicks.ts"
+import { clicksMachine } from "./clicks.ts"
 
 const sections = ["profile", "danger"] as const
 
@@ -34,14 +33,14 @@ const Counter = () => {
       <button
         type="button"
         className={button}
-        onClick={() => counter.send(ClicksEvent.Click)}
+        onClick={() => counter.send(clicksMachine.events.Click)}
       >
         Clicked {count} times ({count % 2 === 0 ? "even" : "odd"})
       </button>{" "}
       <button
         type="button"
         className={button}
-        onClick={() => counter.send(ClicksEvent.Reset)}
+        onClick={() => counter.send(clicksMachine.events.Clear)}
       >
         Reset
       </button>
@@ -49,13 +48,11 @@ const Counter = () => {
   )
 }
 
-const AccountEvent = Event({ Delete: {} })
-
 /** Whether the account is deleted. */
 const accountDeleted = valueMachine({
   value: Schema.Boolean,
   initial: false,
-  event: AccountEvent,
+  events: { Delete: {} },
   update: () => true,
 })
 
@@ -101,7 +98,7 @@ const DeleteDialog = () => {
             type="button"
             className={button}
             onClick={() => {
-              account.send(AccountEvent.Delete)
+              account.send(accountDeleted.events.Delete)
               dialog.setOpen(false)
             }}
           >

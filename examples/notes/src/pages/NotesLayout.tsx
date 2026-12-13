@@ -1,24 +1,25 @@
 import { Effect, Schema } from "effect"
 import { For } from "sigil/dom"
-import { taskMachine, useMachine } from "sigil/machine"
+import { valueMachine, useMachine } from "sigil/machine"
 import { Link, Outlet, type Route } from "sigil/router"
 import { Notes } from "../Notes.ts"
 import { noteRoute, notesRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
-/**
- * Adding a note is a task: a second click while the note is saved is
- * ignored. Notes.create invalidates the "notes" key: the list reloads in
- * place.
- */
-const addNote = taskMachine({
-  input: Schema.String,
-  run: (title) => Notes.use((notes) => notes.create(title)),
-})
-
 export default Effect.fnUntraced(function* (
   notes: Route.MatchHandle<typeof notesRoute>,
 ) {
+  /**
+   * Adding a note is work with no value: a second click while the note is
+   * saved is ignored. It is titled after the list it is added to, and
+   * Notes.create invalidates the "notes" key: the list reloads in place.
+   */
+  const addNote = valueMachine({
+    value: Schema.Void,
+    initial: undefined,
+    run: () =>
+      Notes.use((all) => all.create(`Note ${notes.data().length + 1}`)),
+  })
   const add = yield* useMachine(addNote)
   const adding = add.select((s) => s._tag === "Running")
   return (
@@ -42,9 +43,7 @@ export default Effect.fnUntraced(function* (
         <button
           class={styles.button}
           disabled={adding}
-          onClick={() =>
-            add.send(addNote.run(`Note ${notes.data().length + 1}`))
-          }
+          onClick={() => add.send(addNote.run)}
         >
           {() => (adding() ? "Adding…" : "Add note")}
         </button>

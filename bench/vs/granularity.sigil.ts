@@ -11,7 +11,7 @@ import {
   type MachineHandle,
   useMachine,
   valueMachine,
-  type ValueState,
+  type ValueIdle,
 } from "sigil/machine"
 
 export const runs: Record<string, number> = {}
@@ -21,14 +21,13 @@ const tick = (name: string) => {
 
 const items = Array.from({ length: 1000 }, (_, i) => `item ${i}`)
 
-const CounterEvent = Event({ Increment: {} })
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  event: CounterEvent,
+  events: { Increment: {} },
   update: (count) => count + 1,
 })
-type Counter = MachineHandle<ValueState<number>, typeof CounterEvent.Type>
+type Counter = MachineHandle<ValueIdle<number>, typeof counter.events.Type>
 
 /** A list of labels; `Rename` changes one. */
 const LabelsState = State({ Shown: { labels: Schema.Array(Schema.String) } })
@@ -57,7 +56,7 @@ const CounterView = (handle: Counter) => {
   return h.div(
     h.span({ id: "count" }, () => (tick("count text"), String(count()))),
     h.button(
-      { id: "inc", onClick: () => handle.send(CounterEvent.Increment) },
+      { id: "inc", onClick: () => handle.send(counter.events.Increment) },
       "+",
     ),
   )

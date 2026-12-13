@@ -115,13 +115,11 @@ const QuoteRow = (quote: Projected<Quote>) =>
     ),
   )
 
-const CountEvent = Event({ Add: { n: Schema.Number } })
-
 /** A number that only goes up, for the page's own measurements. */
 const counter = valueMachine({
   value: Schema.Number,
   initial: 0,
-  event: CountEvent,
+  events: { Add: { n: Schema.Number } },
   update: (n, event) => n + event.n,
 })
 
@@ -193,7 +191,7 @@ const Feed = component(() =>
           class: styles.table,
           ref: (table) => {
             const observer = new MutationObserver((records) =>
-              writes.send(CountEvent.Add({ n: records.length })),
+              writes.send(counter.events.Add({ n: records.length })),
             )
             observer.observe(table, {
               subtree: true,

@@ -280,6 +280,16 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "value-machine-reserved-event.ts",
+    line: 8,
+    errors: [
+      {
+        code: "TS2769",
+        text: "Type '{ title: Schema.String; }' is not assignable to type 'undefined'.",
+      },
+    ],
+  },
+  {
     file: "schema-not-the-loader-data.ts",
     line: 8,
     errors: [

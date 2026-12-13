@@ -152,11 +152,11 @@ nothing would check their services.
 
 ## 3. Machines: zag's split, effect-machine's lifetimes
 
-Machines are [`effect-machine`](https://github.com/cevr/effect-machine) machines. Most components need one of
-two short forms, `valueMachine` and `taskMachine`
-([machine/constructors.ts](../packages/sigil/src/machine/constructors.ts)), which build ordinary machines: the
-same actor, event log entries and `select` / `project`, not a second way to hold state. Components with real
-states get a hand-written statechart; the kit and the dashboard show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
+Machines are [`effect-machine`](https://github.com/cevr/effect-machine) machines. There are two ways to write
+one. One value, with or without the work that submits it, is a `valueMachine`
+([machine/constructors.ts](../packages/sigil/src/machine/constructors.ts)), which builds an ordinary machine:
+the same actor, event log entries and `select` / `project`, not a second way to hold state. States that carry
+different data (a dialog, a wizard, a connection that retries) get a statechart written with `Machine.make`; the kit and the dashboard show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
 [dashboard/connection.ts](../examples/dashboard/src/connection.ts)), and the
 [guide](guide/05-machines.md) shows the API. What effect-machine gives sigil:
 
@@ -170,13 +170,13 @@ states get a hand-written statechart; the kit and the dashboard show them in use
 
 What sigil adds ([sigil/machine](../packages/sigil/src/machine)):
 
-| Piece                                                      | Why                                                                                                                                                                          |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                 |
-| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component  |
-| `Handle` / `MachineHandle`                                 | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one. sigil's adds `select` and `project`                                      |
-| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                             |
-| `valueMachine`, `taskMachine`                              | the two short forms most components need: a value and the events that change it (pure `update`), and one piece of work the user starts (`Idle`, `Running`, `Done`, `Failed`) |
+| Piece                                                      | Why                                                                                                                                                                         |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                |
+| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; returns a `MachineHandle`; stops it with the component |
+| `Handle` / `MachineHandle`                                 | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one. sigil's adds `select` and `project`                                     |
+| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                            |
+| `valueMachine`                                             | the short form for one value: the events that change it (pure `update`) and optionally the work that uses it (`run`: `Idle`, `Running`, `Done`, `Failed`)                   |
 
 The kit's components export their `State` and `Event` schemas, an **options service** with per-instance
 configuration (`modal`, `autoCloseMs`, …) read by the machine, and `setup(input)` returning what any
@@ -312,7 +312,7 @@ Layer's Scope closes.
 ## 6. Verification
 
 - `pnpm test`: vitest + happy-dom: the signal engine (laziness, diamonds, cleanup), DOM (in-place text, keyed
-  moves, nested region removal, hydration repair), machines (`select`, `project`, `valueMachine`, `taskMachine`,
+  moves, nested region removal, hydration repair), machines (`select`, `project`, `valueMachine`,
   work interrupted on exit, `TestClock`), router (nested layouts, kept layout data, redirect, context, search
   defaults, preload once, superseded navigations, pending UI timing, not found, reactivity keys), queries,
   server rendering, the live channel, cross-tab, outbox, event log and devtools, typed failures, and the kit

@@ -1,18 +1,15 @@
 import { Dialog, Tabs } from "@sigil/kit"
-import { Event } from "effect-machine"
 import { useMachine, valueMachine } from "sigil/machine"
 import { Effect, Schema } from "effect"
 import { styles } from "../styles.ts"
 
 const sections = ["profile", "danger"] as const
 
-const AccountEvent = Event({ Delete: {} })
-
 /** Whether the account is deleted. */
 const accountDeleted = valueMachine({
   value: Schema.Boolean,
   initial: false,
-  event: AccountEvent,
+  events: { Delete: {} },
   update: () => true,
 })
 
@@ -58,7 +55,7 @@ export default Effect.fnUntraced(function* () {
             <button
               class={styles.button}
               onClick={() => {
-                account.send(AccountEvent.Delete)
+                account.send(accountDeleted.events.Delete)
                 dialog.setOpen(false)
               }}
             >

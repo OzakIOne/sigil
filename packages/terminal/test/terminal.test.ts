@@ -1,6 +1,5 @@
 import { Effect, Schema, Stream } from "effect"
 import { it } from "@effect/vitest"
-import { Event } from "effect-machine"
 import { describe, expect } from "vitest"
 import { Tabs } from "@sigil/kit"
 import {
@@ -85,11 +84,10 @@ describe("paint", () => {
   })
 })
 
-const CountEvent = Event({ Set: { n: Schema.Number } })
 const counter = valueMachine({
   value: Schema.Number,
   initial: (n: number) => n,
-  event: CountEvent,
+  events: { Set: { n: Schema.Number } },
   update: (_, event) => event.n,
 })
 
@@ -99,7 +97,7 @@ const counted = (initial: number, view: (n: () => number) => View<"box">) => {
   const Counter = component(() =>
     Effect.gen(function* () {
       const count = yield* useMachine(counter, { input: initial })
-      send = (n) => count.send(CountEvent.Set({ n }))
+      send = (n) => count.send(counter.events.Set({ n }))
       return view(count.select((s) => s.value))
     }),
   )

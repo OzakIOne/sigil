@@ -51,7 +51,6 @@ export type WorkEvent<A, E> =
 
 /** What a value machine adds to the machine: the constructors of its events. */
 export interface ValueMachine<
-  V,
   D extends ValueEvents,
   I,
   S,
@@ -78,7 +77,7 @@ export interface WorkingValueMachine<
   A,
   E,
   R,
-> extends ValueMachine<V, D, I, ValueState<V, A, E>, WorkEvent<A, E>, R> {
+> extends ValueMachine<D, I, ValueState<V, A, E>, WorkEvent<A, E>, R> {
   /** Starts the work on the current value; ignored while it runs. */
   readonly run: WorkEvent<A, E>
   /** Goes back to `Idle` from `Done` or `Failed`, keeping the value. */
@@ -144,7 +143,7 @@ export function valueMachine<
 ): WorkingValueMachine<V, D, I, A, E, R>
 export function valueMachine<V, const D extends ValueEvents = {}, I = void>(
   options: Common<V, D, I>,
-): ValueMachine<V, D, I, ValueIdle<V>>
+): ValueMachine<D, I, ValueIdle<V>>
 export function valueMachine(options: {
   readonly value: Schema.Top
   readonly initial: unknown
