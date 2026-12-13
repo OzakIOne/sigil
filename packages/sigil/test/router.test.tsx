@@ -15,7 +15,7 @@ import { Reactivity } from "effect/reactivity"
 import { TestClock } from "effect/testing"
 import { it } from "@effect/vitest"
 import { afterEach, describe, expect } from "vitest"
-import { component, h, provideService, render } from "sigil/dom"
+import { component, For, h, provideService, render } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 import { label, role, Scene, text } from "sigil/test"
@@ -303,6 +303,48 @@ describe("router", () => {
           .toHaveText("back to /secret/4?x=1")
         yield* scene.navigate("/nowhere")
         yield* scene.expect(text(/^no page/)).toHaveText("no page at /nowhere")
+      }).pipe(Effect.scoped),
+  )
+
+  it.effect(
+    "match.project updates a renamed row in place in a keyed list",
+    () =>
+      Effect.gen(function* () {
+        const key = Route.keys<{ rows: void }>()
+        let names = ["ann", "bob"]
+        const root = Route.root()
+        const list = Route.make(root, {
+          path: "list",
+          loader: () =>
+            Effect.sync(() => names.map((name, id) => ({ id, name }))),
+          reactivityKeys: () => [key("rows")],
+        })
+        const scene = yield* Scene.make(RouterView(), {
+          url: "/list",
+          layers: [
+            Router.layer({
+              root,
+              pages: [
+                Route.page(list, (match) => {
+                  const rows = match.project()
+                  return (
+                    <ul>
+                      <For each={rows} key={(row) => row.id}>
+                        {(row) => <li>{() => row.name}</li>}
+                      </For>
+                    </ul>
+                  )
+                }),
+              ],
+            }),
+          ],
+        })
+        yield* scene.expect(role("listitem")).toHaveTexts(["ann", "bob"])
+        const first = scene.root.querySelector("li")
+        names = ["ada", "bob"]
+        yield* scene.run(Reactivity.invalidate([key("rows")]))
+        yield* scene.expect(role("listitem")).toHaveTexts(["ada", "bob"])
+        expect(scene.root.querySelector("li")).toBe(first)
       }).pipe(Effect.scoped),
   )
 

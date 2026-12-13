@@ -126,7 +126,8 @@ export const noteRoute = Route.make(rootRoute, {
 })
 
 // NotePage.tsx: the page receives its route's match (data, params, search, context,
-// setSearch({ field }): the fields to change, the rest kept)
+// setSearch({ field }): the fields to change, the rest kept; project(f?): the data as a read-only
+// projection, rows matched by id, for a keyed For over loader rows)
 export default (note: Route.MatchHandle<typeof noteRoute>) =>
   Effect.gen(function* () {
     const setup = Dialog.setup({ modal: true })

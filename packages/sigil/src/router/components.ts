@@ -1,6 +1,7 @@
 import { Cause, Context, Option, type Scope } from "effect"
 import { SigilError, SIGIL_NO_ROUTER } from "../diagnostics/codes.ts"
 import { type Accessor, computed, untrack, watch } from "../signal/core.ts"
+import { project } from "../machine/project.ts"
 import { HostEffects } from "../render/platform.ts"
 import { ErrorBoundary } from "../render/scoped.ts"
 import {
@@ -204,6 +205,18 @@ const handleOf = (
   current: Accessor<Match>,
 ): MatchHandle<AnyTypedRoute> => ({
   data: () => current().data(),
+  project: (f, options) => {
+    const pick = (f ?? ((data: unknown) => data)) as (data: unknown) => unknown
+    const projection = project(
+      untrack(() => pick(current().data())),
+      options?.key,
+    )
+    watch(() => {
+      const picked = pick(current().data())
+      untrack(() => projection.show(picked))
+    })
+    return projection.value as never
+  },
   params: untrack(current).params,
   search: () => current().search(),
   context: () => current().context(),

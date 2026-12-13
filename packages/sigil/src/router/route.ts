@@ -1,5 +1,6 @@
 import { type Cause, Data, Effect, Option, Schema, type Scope } from "effect"
 import type { ErrorProps } from "../render/errors.ts"
+import type { KeyOf, Projected } from "../machine/project.ts"
 import type { Accessor } from "../signal/core.ts"
 import { type HrefOptions, printHref } from "./url.ts"
 import type {
@@ -260,6 +261,17 @@ export interface MatchHandle<T extends AnyTypedRoute> {
   readonly params: ParamsOf<T>
   readonly search: Accessor<SearchOf<T>>
   readonly context: Accessor<ContextOf<T>>
+  /**
+   * The loader data as a read-only projection, like a machine handle's
+   * `project`: a property read subscribes to that property alone, and arrays
+   * are matched by `id`, so a keyed `For` over loader rows updates a renamed
+   * row in place. `f` picks part of the data (all of it by default); call it
+   * in the page body. `match.project((data) => data.rows)`.
+   */
+  readonly project: <A = DataOf<T>>(
+    f?: (data: DataOf<T>) => A,
+    options?: { readonly key?: KeyOf },
+  ) => Accessor<Projected<A>>
   /** True while the loader reloads in the background; `data` stays the previous value. */
   readonly refreshing: Accessor<boolean>
   /** Why the last background reload failed, until one succeeds; `data` is the previous value. */
