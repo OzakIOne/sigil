@@ -14,12 +14,13 @@ const input = (el: Element | null, value: string) => {
 }
 
 const open = valueMachine({
-  value: Schema.Boolean,
+  schema: Schema.Boolean,
   initial: false,
-  on: (fields) => ({
+  events: { Toggle: {}, Set: { to: Schema.Boolean } },
+  on: {
     Toggle: (open) => !open,
-    Set: fields({ to: Schema.Boolean }, (_, { to }) => to),
-  }),
+    Set: (_, { to }) => to,
+  },
 })
 
 it.effect("a value machine: one sender per event, and the value", () =>
@@ -52,11 +53,10 @@ it.effect("a value machine: one sender per event, and the value", () =>
 )
 
 const counter = valueMachine({
-  value: Schema.Number,
+  schema: Schema.Number,
   initial: (start: number) => start,
-  on: (fields) => ({
-    Add: fields({ by: Schema.Number }, (n, { by }) => n + by),
-  }),
+  events: { Add: { by: Schema.Number } },
+  on: { Add: (n, { by }) => n + by },
 })
 
 it.effect("the initial value can come from the input", () =>
@@ -80,14 +80,15 @@ it.effect("the initial value can come from the input", () =>
 it.effect("a value machine may name its events Run, Reset or Failed", () =>
   Effect.gen(function* () {
     const names = valueMachine({
-      value: Schema.String,
+      schema: Schema.String,
       initial: "",
-      on: () => ({
+      events: { Run: {}, Reset: {}, Failed: {} },
+      on: {
         Run: (s) => s + "r",
         Reset: () => "",
         Failed: (s) => s + "f",
-      }),
-      run: (s) => Effect.succeed(s.length),
+      },
+      task: { run: ({ value }) => Effect.succeed(value.length) },
     })
     let text = () => ""
     const View = component(() =>
@@ -117,22 +118,23 @@ const setup = () => {
   }> = []
   let interrupted = 0
   const form = valueMachine({
-    value: Schema.String,
+    schema: Schema.String,
     initial: "",
-    on: (fields) => ({
-      Typed: fields({ title: Schema.String }, (_, { title }) => title),
-    }),
-    arg: Schema.String,
-    success: Schema.Number,
-    failure: Schema.Any as Schema.Codec<Rejected, unknown>,
-    run: Effect.fnUntraced(
-      function* (title: string, folder: string) {
-        const done = yield* Deferred.make<number, Rejected>()
-        runs.push({ title, folder, done })
-        return yield* Deferred.await(done)
-      },
-      Effect.onInterrupt(() => Effect.sync(() => void interrupted++)),
-    ),
+    events: { Typed: { title: Schema.String } },
+    on: { Typed: (_, { title }) => title },
+    task: {
+      input: Schema.Struct({ folder: Schema.String }),
+      success: Schema.Number,
+      error: Schema.Any as Schema.Codec<Rejected, unknown>,
+      run: Effect.fnUntraced(
+        function* ({ value, input }) {
+          const done = yield* Deferred.make<number, Rejected>()
+          runs.push({ title: value, folder: input.folder, done })
+          return yield* Deferred.await(done)
+        },
+        Effect.onInterrupt(() => Effect.sync(() => void interrupted++)),
+      ),
+    },
   })
   let folder = "inbox"
   const Form = component(() =>
@@ -147,7 +149,7 @@ const setup = () => {
             }),
         }),
         h.button(
-          { disabled: saving.running, onClick: () => saving.run(folder) },
+          { disabled: saving.running, onClick: () => saving.run({ folder }) },
           "save",
         ),
         h.button({ id: "reset", onClick: () => saving.reset() }, "x"),
@@ -171,7 +173,7 @@ const setup = () => {
 }
 
 it.live(
-  "with run: the work runs on the value and the argument once per click and shows its outcome",
+  "with a task: it runs on the value and the input once per click and shows its outcome",
   () =>
     Effect.gen(function* () {
       const { runs, Form, moveTo } = setup()
@@ -191,7 +193,7 @@ it.live(
       yield* Deferred.succeed(runs[0]!.done, 4)
       yield* Effect.sleep(1)
       expect(status.textContent).toBe("saved note as 4")
-      // The argument is read at the click.
+      // The input is read at the click.
       moveTo("archive")
       click(container.querySelector("button"))
       yield* Effect.sleep(1)
@@ -204,7 +206,7 @@ it.live(
     }).pipe(Effect.scoped),
 )
 
-it("with run: events and run are ignored while Running; an event after Done goes back to Idle", () => {
+it("with a task: events and run are ignored while Running; an event after Done goes back to Idle", () => {
   const { form } = setup()
   const states = (events: ReadonlyArray<object>) =>
     Effect.runSync(
@@ -217,15 +219,15 @@ it("with run: events and run are ignored while Running; an event after Done goes
   expect(
     states([
       { _tag: "Typed", title: "a" },
-      { _tag: "$run", arg: "x" },
+      { _tag: "$run", input: { folder: "x" } },
       { _tag: "Typed", title: "b" },
-      { _tag: "$run", arg: "x" },
+      { _tag: "$run", input: { folder: "x" } },
     ]),
   ).toEqual(["Idle ", "Idle a", "Running a"])
   expect(
     states([
       { _tag: "Typed", title: "a" },
-      { _tag: "$run", arg: "x" },
+      { _tag: "$run", input: { folder: "x" } },
       { _tag: "$succeeded", result: 1 },
       { _tag: "Typed", title: "b" },
     ]),
@@ -276,13 +278,24 @@ it.effect("a hand-written machine's handle has the same senders", () =>
   }).pipe(Effect.scoped),
 )
 
+it("an event without a handler is refused when the machine is made", () => {
+  expect(() =>
+    valueMachine({
+      schema: Schema.String,
+      initial: "",
+      events: { Typed: { name: Schema.String } },
+      on: {},
+    } as never),
+  ).toThrow(/"Typed" has no handler/)
+})
+
 /** Type checks only: never called. */
 export const types = Effect.gen(function* () {
   const signOut = yield* useMachine(
     valueMachine({
-      value: Schema.Void,
+      schema: Schema.Void,
       initial: undefined,
-      run: () => Effect.succeed("bye"),
+      task: { run: () => Effect.succeed("bye") },
     }),
   )
   signOut.run()
@@ -293,6 +306,8 @@ export const types = Effect.gen(function* () {
   form.send.Typed({ title: 1 })
   // @ts-expect-error: run takes the folder
   form.run()
+  // @ts-expect-error: the input is a struct, not a bare string
+  form.run("inbox")
   // @ts-expect-error: the machine's own events are not sent from outside
   void form.send.$run
   const flag = yield* useMachine(open)
@@ -301,4 +316,27 @@ export const types = Effect.gen(function* () {
   const doorHandle = yield* useMachine(door)
   // @ts-expect-error: Open needs who opens
   doorHandle.send.Open()
+  valueMachine({
+    schema: Schema.String,
+    initial: "",
+    events: { Typed: { name: Schema.String } },
+    // @ts-expect-error: Typed has no handler
+    on: {},
+  })
+  valueMachine({
+    schema: Schema.String,
+    initial: "",
+    events: { A: {} },
+    // @ts-expect-error: Nope is not a declared event
+    on: { A: (s) => s, Nope: (s: string) => s },
+  })
+  valueMachine({
+    schema: Schema.String,
+    initial: "",
+    task: {
+      input: Schema.Struct({ folder: Schema.String }),
+      // @ts-expect-error: the input is not the value
+      run: ({ input: title }) => Effect.succeed(title.length),
+    },
+  })
 })

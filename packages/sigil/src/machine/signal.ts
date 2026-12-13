@@ -71,23 +71,23 @@ export interface ValueHandle<
   readonly value: Accessor<V>
 }
 
-/** The handle of a value machine with `run`: its value, and its work. */
+/** The handle of a value machine with `task`: its value, and its task. */
 export interface WorkingValueHandle<
   S extends Tagged,
   E extends Tagged,
   V,
-  Arg,
+  In,
   A,
   Err,
 > extends ValueHandle<S, E, V> {
-  /** Whether the work runs (the state is `Running`). */
+  /** Whether the task runs (the state is `Running`). */
   readonly running: Accessor<boolean>
   /** What the last run returned, while `Done`. */
   readonly result: Accessor<A | undefined>
   /** What the last run failed with, while `Failed`. */
   readonly error: Accessor<Err | undefined>
-  /** Starts the work on the current value; ignored while it runs. */
-  readonly run: [Arg] extends [void] ? () => void : (arg: Arg) => void
+  /** Starts the task on the current value and `input`; ignored while it runs. */
+  readonly run: [In] extends [void] ? () => void : (input: In) => void
   /** Goes back to `Idle` after `Done` or `Failed`, keeping the value. */
   readonly reset: () => void
 }
@@ -98,11 +98,11 @@ export type ValueHandleOf<S extends Tagged, E extends Tagged, V, W> = [
 ] extends [never]
   ? ValueHandle<S, E, V>
   : W extends {
-        readonly arg: infer Arg
+        readonly input: infer In
         readonly result: infer A
         readonly error: infer Err
       }
-    ? WorkingValueHandle<S, E, V, Arg, A, Err>
+    ? WorkingValueHandle<S, E, V, In, A, Err>
     : never
 
 export interface UseMachineOptions<I, P = never> {
@@ -255,7 +255,7 @@ export function useMachine<
             running: select((s) => s._tag === "Running"),
             result: select((s) => (s as Valued).result),
             error: select((s) => (s as Valued).error),
-            run: (arg?: unknown) => raw({ _tag: "$run", arg }),
+            run: (input?: unknown) => raw({ _tag: "$run", input }),
             reset: () => raw({ _tag: "$reset" }),
           }
         : {}),

@@ -18,14 +18,15 @@ export {
 } from "./signal.ts"
 export type { KeyOf, Projected } from "./project.ts"
 export {
-  type On,
-  type OnEvent,
-  type DeclareFields,
-  type Payload,
+  type TaskContext,
+  type TaskEvent,
+  type ValueEvent,
+  type ValueEvents,
+  type ValueHandlers,
   type ValueIdle,
   type ValueMachine,
   valueMachine,
-  type ValueOn,
+  type ValueOptions,
   type ValueState,
-  type WorkEvent,
+  type ValueTask,
 } from "./constructors.ts"

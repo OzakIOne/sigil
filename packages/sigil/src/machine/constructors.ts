@@ -5,85 +5,79 @@ import { Event, Machine, type MachineType, State } from "effect-machine"
 
 /**
  * The short form of the machine most components need: one value, the events
- * that change it, and optionally the work that uses it. It returns an
+ * that change it, and optionally one task that uses it. It returns an
  * ordinary effect-machine machine for `useMachine`, so `select`, `project`,
  * `simulate` and the event log treat it like a hand-written one. When a
  * component has states that carry different data (a dialog, a wizard, a
  * connection that retries), write the statechart with `Machine.make`.
  */
 
-export const PayloadTypeId = "~sigil/machine/Payload" as const
+/** The fields of each event, by name: `{ Typed: { name: Schema.String }, Clear: {} }`. */
+export type ValueEvents = Record<string, Schema.Struct.Fields>
 
-/** An event with fields, and how it changes the value. */
-export interface Payload<V, F extends Schema.Struct.Fields> {
-  readonly [PayloadTypeId]: true
-  readonly fields: F
-  readonly update: (value: V, fields: Schema.Struct.Type<F>) => V
+/** The decoded fields of one event (no index signature for an event without fields). */
+type FieldsType<F> = F extends Schema.Struct.Fields
+  ? Schema.Struct.Type<F>
+  : never
+
+/** How each declared event changes the value: `(value, fields) => next`, pure. */
+export type ValueHandlers<V, Ev> = {
+  readonly [K in keyof Ev]: (value: V, fields: FieldsType<Ev[K]>) => V
 }
 
-/**
- * What `on` receives: declares an event that carries fields, such as
- * `Typed: fields({ name: Schema.String }, (value, { name }) => name)`, sent
- * as `handle.send.Typed({ name })`.
- */
-export type DeclareFields<V> = <F extends Schema.Struct.Fields>(
-  fields: F,
-  update: (value: V, fields: Schema.Struct.Type<F>) => V,
-) => Payload<V, F>
+/** The declared events, as tagged values. */
+export type ValueEvent<Ev> = {
+  [K in keyof Ev & string]: { readonly _tag: K } & FieldsType<Ev[K]>
+}[keyof Ev & string]
 
-const fieldsOf =
-  <V>(): DeclareFields<V> =>
-  (fields, update) => ({
-    [PayloadTypeId]: true,
-    fields,
-    update,
-  })
+/** What a task's `run` receives: the current value, and what `handle.run` was given. */
+export interface TaskContext<V, In> {
+  readonly value: V
+  readonly input: In
+}
 
-/** How one event without fields changes the value. */
-export type On<V> = (value: V) => V
+/** The one piece of work a value machine runs on its value. */
+export interface ValueTask<V, In, A, E, R> {
+  /** The Schema of what `handle.run(input)` takes; none by default (`handle.run()`). */
+  readonly input?: Schema.Codec<In, unknown>
+  /** The Schema of what `run` returns (`handle.result()`); `Unknown` by default. */
+  readonly success?: Schema.Codec<A, unknown>
+  /** The Schema of what `run` fails with (`handle.error()`); `Unknown` by default. */
+  readonly error?: Schema.Codec<E, unknown>
+  /** The work, on the current value and the input; it runs while the state is `Running`. */
+  readonly run: (context: TaskContext<V, In>) => Effect.Effect<A, E, R>
+}
 
-/** The events of a value machine, by name. */
-export type ValueOn<V> = Record<string, On<V> | Payload<V, any>>
-
-/** The events `on` declares, as tagged values. */
-export type OnEvent<O> = string extends keyof O
-  ? never // without `on`, no event
-  : {
-      [K in keyof O & string]: O[K] extends Payload<any, infer F>
-        ? { readonly _tag: K } & Schema.Struct.Type<F>
-        : { readonly _tag: K }
-    }[keyof O & string]
-
-/** The state of a value machine without `run`: it is always `Idle`. */
+/** The state of a value machine without `task`: it is always `Idle`. */
 export interface ValueIdle<V> {
   readonly _tag: "Idle"
   readonly value: V
 }
 
 /**
- * The states of a value machine with `run`. Every state holds the value;
- * `Running` adds the argument `run` was given, `Done` what the work
- * returned, `Failed` what it failed with.
+ * The states of a value machine with `task`. Every state holds the value;
+ * `Running` adds the input `run` was given, `Done` what the task returned,
+ * `Failed` what it failed with.
  */
-export type ValueState<V, Arg, A, E> =
+export type ValueState<V, In, A, E> =
   | ValueIdle<V>
-  | { readonly _tag: "Running"; readonly value: V; readonly arg: Arg }
+  | { readonly _tag: "Running"; readonly value: V; readonly input: In }
   | { readonly _tag: "Done"; readonly value: V; readonly result: A }
   | { readonly _tag: "Failed"; readonly value: V; readonly error: E }
 
 /** The machine's own events: the handle sends them through `run` and `reset`. */
-export type WorkEvent<Arg, A, E> =
-  | { readonly _tag: "$run"; readonly arg: Arg }
+export type TaskEvent<In, A, E> =
+  | { readonly _tag: "$run"; readonly input: In }
   | { readonly _tag: "$succeeded"; readonly result: A }
   | { readonly _tag: "$failed"; readonly error: E }
   | { readonly _tag: "$reset" }
 
 export const ValueTypeId = "~sigil/machine/Value" as const
 
-/** What the handle of a value machine adds: read by `useMachine`. */
+/** What `useMachine` reads to add `value` (and, with a task, `run`, …) to the handle. */
 export interface ValueInfo<V, Work> {
   readonly value: V
-  /** `never` without `run`; else what `run` takes, returns and fails with. */
+  /** `never` without `task`; else what the task takes, returns and fails with. */
   readonly work: Work
 }
 
@@ -100,18 +94,23 @@ export interface ValueMachine<S, Ev, I, R, V, Work> extends MachineType<
   readonly [ValueTypeId]: ValueInfo<V, Work>
 }
 
-interface Common<V, O, I> {
+/**
+ * The options every value machine has. `on` is required when `events`
+ * declares any, and names exactly those events.
+ */
+export type ValueOptions<V, Ev, I> = {
   /** The value's Schema: it makes the state dehydratable for server rendering. */
-  readonly value: Schema.Codec<V, unknown>
+  readonly schema: Schema.Codec<V, unknown>
   /** The value before any event, or a function of the `useMachine` input. */
   readonly initial: V | ((input: I) => V)
-  /**
-   * The events that change the value, each with how it does (pure): an event
-   * without fields is a function of the value, one with fields is
-   * `fields(schema, (value, fields) => next)`.
-   */
-  readonly on?: (fields: DeclareFields<V>) => O
-}
+  /** The events that change the value, each with its fields' Schemas. */
+  readonly events?: Ev
+} & ([keyof Ev] extends [never]
+  ? { readonly on?: Record<string, never> }
+  : {
+      /** How each event changes the value (pure). */
+      readonly on: ValueHandlers<V, NoInfer<Ev>>
+    })
 
 /**
  * A value and the events that change it: a flag, a counter, the text of a
@@ -119,34 +118,35 @@ interface Common<V, O, I> {
  *
  * ```ts
  * const open = valueMachine({
- *   value: Schema.Boolean,
+ *   schema: Schema.Boolean,
  *   initial: false,
- *   on: () => ({ Toggle: (open) => !open }),
+ *   events: { Toggle: {} },
+ *   on: { Toggle: (open) => !open },
  * })
  * const flag = yield* useMachine(open)
  * flag.send.Toggle(); flag.value()
  * ```
  *
- * With `run`, it also holds the work that uses the value, such as submitting
- * a form: `handle.run(arg)` goes from `Idle` to `Running`, the work runs on
- * the value and `arg` (whose Schema is `arg`; none by default), then `Done`
- * or `Failed`. While `Running`, events and `run` are ignored: the field is
- * locked and a double click submits once. After `Done` or `Failed`, an event
- * goes back to `Idle`, and so does `handle.reset()`. Removing the component
- * interrupts the work. `success` and `failure` are the Schemas of what it
- * returns and fails with (`Unknown` when left out).
+ * With `task`, it also runs one piece of work on the value, such as signing
+ * in with the name typed: `handle.run(input)` goes from `Idle` to `Running`,
+ * `task.run({ value, input })` runs, then `Done` or `Failed`. While
+ * `Running`, events and `run` are ignored: the field is locked and a double
+ * click signs in once. After `Done` or `Failed`, an event goes back to
+ * `Idle`, and so does `handle.reset()`. Removing the component interrupts
+ * the task.
  *
  * ```ts
  * const login = valueMachine({
- *   value: Schema.String,
+ *   schema: Schema.String,
  *   initial: "",
- *   on: (fields) => ({
- *     Typed: fields({ name: Schema.String }, (_, { name }) => name),
- *   }),
- *   arg: Schema.String,
- *   run: (name, redirect) => signIn(name, redirect),
+ *   events: { Typed: { name: Schema.String } },
+ *   on: { Typed: (_, { name }) => name },
+ *   task: {
+ *     input: Schema.Struct({ redirectUri: Schema.String }),
+ *     run: ({ value, input }) => signIn(value, input.redirectUri),
+ *   },
  * })
- * form.send.Typed({ name }); form.run(redirect); form.running()
+ * form.send.Typed({ name }); form.run({ redirectUri }); form.running()
  * ```
  */
 export function valueMachine<
@@ -154,69 +154,59 @@ export function valueMachine<
   A,
   E,
   R,
-  O extends ValueOn<V>,
+  In = void,
+  Ev extends ValueEvents = {},
   I = void,
-  Arg = void,
 >(
-  options: Common<V, O, I> & {
-    readonly arg?: Schema.Codec<Arg, unknown>
-    readonly run: (value: V, arg: Arg) => Effect.Effect<A, E, R>
-    readonly success?: Schema.Codec<A, unknown>
-    readonly failure?: Schema.Codec<E, unknown>
+  options: ValueOptions<V, Ev, I> & {
+    readonly task: ValueTask<V, In, A, E, R>
   },
 ): ValueMachine<
-  ValueState<V, Arg, A, E>,
-  OnEvent<O> | WorkEvent<Arg, A, E>,
+  ValueState<V, In, A, E>,
+  ValueEvent<Ev> | TaskEvent<In, A, E>,
   I,
   R,
   V,
-  { readonly arg: Arg; readonly result: A; readonly error: E }
+  { readonly input: In; readonly result: A; readonly error: E }
 >
-export function valueMachine<V, O extends ValueOn<V>, I = void>(
-  options: Common<V, O, I>,
-): ValueMachine<ValueIdle<V>, OnEvent<O>, I, never, V, never>
+export function valueMachine<V, Ev extends ValueEvents = {}, I = void>(
+  options: ValueOptions<V, Ev, I>,
+): ValueMachine<ValueIdle<V>, ValueEvent<Ev>, I, never, V, never>
 export function valueMachine(options: {
-  readonly value: Schema.Top
+  readonly schema: Schema.Top
   readonly initial: unknown
-  readonly on?: (
-    fields: DeclareFields<unknown>,
-  ) => Record<string, On<unknown> | Payload<unknown, any>>
-  readonly arg?: Schema.Top
-  readonly run?: (
-    value: unknown,
-    arg: unknown,
-  ) => Effect.Effect<unknown, unknown, unknown>
-  readonly success?: Schema.Top
-  readonly failure?: Schema.Top
+  readonly events?: ValueEvents
+  readonly on?: Record<string, (value: unknown, fields: any) => unknown>
+  readonly task?: ValueTask<unknown, unknown, unknown, unknown, unknown>
 }): unknown {
-  const value = options.value
-  const on = options.on?.(fieldsOf()) ?? {}
-  const work = options.run
-  const result = options.success ?? Schema.Unknown
-  const error = options.failure ?? Schema.Unknown
-  const arg = options.arg ?? Schema.Void
+  const value = options.schema
+  const declared = options.events ?? {}
+  const on = options.on ?? {}
+  for (const name of Object.keys(declared))
+    if (typeof on[name] !== "function")
+      throw new TypeError(
+        `valueMachine: the event "${name}" has no handler in \`on\``,
+      )
+  const task = options.task
+  const input = task?.input ?? Schema.Void
+  const result = task?.success ?? Schema.Unknown
+  const error = task?.error ?? Schema.Unknown
   const S = State(
-    work === undefined
+    task === undefined
       ? { Idle: { value } }
       : {
           Idle: { value },
-          Running: { value, arg },
+          Running: { value, input },
           Done: { value, result },
           Failed: { value, error },
         },
   ) as any
-  const declared = Object.fromEntries(
-    Object.entries(on).map(([name, handler]) => [
-      name,
-      PayloadTypeId in handler ? handler.fields : {},
-    ]),
-  )
   const Ev = Event(
-    work === undefined
+    task === undefined
       ? declared
       : {
           ...declared,
-          $run: { arg },
+          $run: { input },
           $succeeded: { result },
           $failed: { error },
           $reset: {},
@@ -228,30 +218,30 @@ export function valueMachine(options: {
     event: Ev,
     initial:
       typeof initial === "function"
-        ? (input: unknown) =>
-            S.Idle({ value: (initial as (i: unknown) => unknown)(input) })
+        ? (from: unknown) =>
+            S.Idle({ value: (initial as (i: unknown) => unknown)(from) })
         : S.Idle({ value: initial }),
   } as any)
   // An event is taken in every state but Running; after Done or Failed it goes back to Idle.
-  const editable = work === undefined ? [S.Idle] : [S.Idle, S.Done, S.Failed]
-  for (const [name, handler] of Object.entries(on))
+  const editable = task === undefined ? [S.Idle] : [S.Idle, S.Done, S.Failed]
+  for (const name of Object.keys(declared))
     machine = machine.on(editable, Ev[name], ({ state, event }: any) =>
-      S.Idle({
-        value:
-          PayloadTypeId in handler
-            ? handler.update(state.value, event)
-            : handler(state.value),
-      }),
+      S.Idle({ value: on[name]!(state.value, event) }),
     )
-  if (work !== undefined)
+  if (task !== undefined)
     machine = machine
       .on([S.Idle, S.Done, S.Failed], Ev.$run, ({ state, event }: any) =>
-        S.Running({ value: state.value, arg: event.arg }),
+        S.Running({ value: state.value, input: event.input }),
       )
-      .task(S.Running, ({ state }: any) => work(state.value, state.arg), {
-        onSuccess: (done: unknown) => Ev.$succeeded({ result: done }),
-        onFailure: (failed: unknown) => Ev.$failed({ error: failed }),
-      })
+      .task(
+        S.Running,
+        ({ state }: any) =>
+          task.run({ value: state.value, input: state.input }),
+        {
+          onSuccess: (done: unknown) => Ev.$succeeded({ result: done }),
+          onFailure: (failed: unknown) => Ev.$failed({ error: failed }),
+        },
+      )
       .on(S.Running, Ev.$succeeded, ({ state, event }: any) =>
         S.Done({ value: state.value, result: event.result }),
       )
@@ -262,11 +252,11 @@ export function valueMachine(options: {
         S.Idle({ value: state.value }),
       )
   return Object.assign(machine, {
-    [ValueTypeId]: { working: work !== undefined },
+    [ValueTypeId]: { working: task !== undefined },
   })
 }
 
-/** Whether a machine was made by `valueMachine`, and whether it has `run`. */
+/** Whether a machine was made by `valueMachine`, and whether it has a task. */
 export const valueInfo = (
   machine: object,
 ): { readonly working: boolean } | undefined =>
