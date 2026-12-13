@@ -1,6 +1,7 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
 import { expect } from "vitest"
+import { Port } from "sigil/port"
 import { Router, RouterView } from "sigil/router"
 import { role, Scene } from "sigil/test"
 import {
@@ -9,6 +10,7 @@ import {
   type ToolResult,
   WebMcp,
 } from "sigil/webmcp"
+import { chat } from "../src/Chat.ts"
 import { Notes } from "../src/Notes.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
@@ -24,6 +26,7 @@ const modelContext: ModelContext = {
     return Promise.resolve(undefined)
   },
 }
+const agentTools = Layer.succeed(WebMcp, WebMcp.make(modelContext))
 const roundTrip = (value: unknown) =>
   Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(
     JSON.stringify(value),
@@ -43,9 +46,10 @@ it.effect(
     Effect.gen(function* () {
       const scene = yield* Scene.make(RouterView(), {
         layers: [
-          Layer.succeed(WebMcp, WebMcp.make(modelContext)),
+          agentTools,
           Notes.layer,
           Session.layer,
+          Port.app(chat).layer,
           Router.layer({ root: rootRoute, pages }),
         ],
       })

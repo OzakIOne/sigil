@@ -21,7 +21,7 @@ const postsRoute = Route.make(rootRoute, {
 
 const postRoute = Route.make(postsRoute, {
   path: ":id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   beforeLoad: ({ context }) =>
     context.user === undefined
       ? Effect.fail(Route.redirect(loginRoute.href()))

@@ -42,7 +42,7 @@ export const postsIndexRoute = Route.make(postsRoute, { path: "/" })
 
 const postRoute = Route.make(postsRoute, {
   path: ":id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: Effect.fnUntraced(function* ({ params }) {
     count(`post ${params.id}`)
     yield* Effect.sleep(params.id === 99 ? 200 : 5).pipe(
@@ -260,6 +260,15 @@ describe("router", () => {
       const scene = yield* app("/nope")
       expect(scene.root.textContent).toBe("shellnothing here")
     }).pipe(Effect.scoped),
+  )
+
+  it.effect(
+    "a param that doesn't decode renders notFound, not a page with NaN",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* app("/posts/abc")
+        expect(scene.root.textContent).toBe("shellnothing here")
+      }).pipe(Effect.scoped),
   )
 
   it("a Link to a route with params requires them", () => {

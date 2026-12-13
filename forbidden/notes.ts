@@ -13,7 +13,7 @@ export const homeRoute = Route.make(rootRoute, { path: "/" })
 
 export const noteRoute = Route.make(rootRoute, {
   path: "notes/:id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   search: {
     tab: Schema.String.pipe(
       Schema.withDecodingDefaultKey(Effect.succeed("info")),

@@ -13,7 +13,7 @@ const db = new Map<number, string>()
 const rootRoute = Route.root()
 const noteRoute = Route.make(rootRoute, {
   path: "notes/:id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: ({ params }) => Effect.sync(() => db.get(params.id) ?? "?"),
   reactivityKeys: ({ params }) => [key("note", params.id)],
   staleTime: 60_000,

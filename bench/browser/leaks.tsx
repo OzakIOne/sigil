@@ -87,7 +87,7 @@ const rootRoute = Route.root({})
 const homeRoute = Route.make(rootRoute, { path: "/" })
 const itemRoute = Route.make(rootRoute, {
   path: "items/:id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: ({ params }) => Effect.succeed({ title: `Item ${params.id}` }),
 })
 const pages = [

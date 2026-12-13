@@ -51,7 +51,7 @@ export const notesIndexRoute = Route.make(notesRoute, {
 
 export const noteRoute = Route.make(notesRoute, {
   path: ":id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: ({ params }) =>
     Notes.use((notes) => notes.get(params.id)).pipe(
       Effect.catchTag("NoteNotFound", () =>

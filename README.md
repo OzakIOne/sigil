@@ -55,7 +55,7 @@ const Title = component(() =>
 // A page only receives its own route's typed match.
 const noteRoute = Route.make(rootRoute, {
   path: "notes/:id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: ({ params }) => Notes.use((notes) => notes.get(params.id)),
 })
 const pages = [Route.page(noteRoute, (match) => h.h1(() => match.data().title))]

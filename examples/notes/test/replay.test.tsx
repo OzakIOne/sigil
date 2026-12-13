@@ -2,8 +2,10 @@ import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { expect } from "vitest"
 import { Replay, Session as Recorded } from "sigil/replay"
+import { Port } from "sigil/port"
 import { Router, RouterView } from "sigil/router"
 import { role, Scene } from "sigil/test"
+import { chat } from "../src/Chat.ts"
 import { Notes } from "../src/Notes.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
@@ -16,6 +18,7 @@ const notesApp = (url: string) =>
       Replay.layer,
       Notes.layer,
       Session.layer,
+      Port.app(chat).layer,
       Router.layer({ root: rootRoute, pages }),
     ],
   })

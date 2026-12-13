@@ -137,6 +137,7 @@
     "bench",
     "docs/guide/snippets",
     "examples/*/src",
+    "examples/*/test",
     "examples/*/vite.config.ts",
     "vitest.config.ts"
   ]

@@ -104,7 +104,7 @@ const listRoute = Route.make(rootRoute, {
 })
 const noteRoute = Route.make(listRoute, {
   path: ":id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: ({ params }) =>
     Notes.use((notes) => notes.get(params.id)).pipe(
       Effect.mapError(() => Route.notFound()),

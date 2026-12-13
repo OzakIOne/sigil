@@ -171,7 +171,7 @@ it.live(
 const rootRoute = Route.root()
 const noteRoute = Route.make(rootRoute, {
   path: "notes/:id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: ({ params }) => noteQuery.get(params.id),
   reactivityKeys: ({ params }) => noteQuery.keys(params.id),
   staleTime: 60_000,

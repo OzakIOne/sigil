@@ -33,13 +33,14 @@ it.live(
         stdin,
         width: 40,
       })
-      const press = (...names: ReadonlyArray<string>) =>
-        Effect.gen(function* () {
-          for (const name of names) {
-            type(keys[name] ?? name)
-            yield* Effect.sleep("2 millis")
-          }
-        })
+      const press = Effect.fnUntraced(function* (
+        ...names: ReadonlyArray<string>
+      ) {
+        for (const name of names) {
+          type(keys[name] ?? name)
+          yield* Effect.sleep("2 millis")
+        }
+      })
       const todos = () =>
         terminal
           .frame()

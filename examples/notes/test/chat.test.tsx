@@ -52,11 +52,10 @@ const mountApp = Effect.gen(function* () {
   return { container, router }
 })
 
-const until = (f: () => boolean) =>
-  Effect.gen(function* () {
-    for (let i = 0; i < 200 && !f(); i++) yield* Effect.sleep(10)
-    expect(f()).toBe(true)
-  })
+const until = Effect.fnUntraced(function* (f: () => boolean) {
+  for (let i = 0; i < 200 && !f(); i++) yield* Effect.sleep(10)
+  expect(f()).toBe(true)
+})
 
 const lines = (container: HTMLElement) =>
   [...container.querySelectorAll('main [aria-label="Messages"] li')].map(

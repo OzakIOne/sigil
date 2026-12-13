@@ -8,6 +8,6 @@ export const indexRoute = Route.make(rootRoute, { path: "/" })
 
 export const noteRoute = Route.make(rootRoute, {
   path: "notes/:id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: ({ params }) => getNote(params.id),
 })

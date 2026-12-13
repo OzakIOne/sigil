@@ -212,7 +212,7 @@ Two costs:
 ```ts
 export const noteRoute = Route.make(notesRoute, {
   path: ":id",                                    // HttpRouter path syntax
-  params: { id: Schema.NumberFromString },        // merged with the parent's params
+  params: { id: Schema.FiniteFromString },        // merged with the parent's params
   loader: ({ params }) =>                         // an Effect: typed E, services in R
     Notes.use((notes) => notes.get(params.id)).pipe(
       Effect.catchTag("NoteNotFound", () => Effect.fail(Route.notFound())),

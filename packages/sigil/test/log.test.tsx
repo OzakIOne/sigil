@@ -47,7 +47,7 @@ const rootRoute = Route.root({})
 const noteRoute = Route.make(rootRoute, {
   id: "note",
   path: "notes/:id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   // Slower than `slowBeforeLoadMs` below: reports SIGIL_LOADER_WATERFALL.
   beforeLoad: () => Effect.as(Effect.sleep(5), undefined),
   loader: ({ params }) => Effect.sync(() => titles.get(params.id) ?? "?"),

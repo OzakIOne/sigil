@@ -24,7 +24,7 @@ const rootRoute = Route.root()
 const indexRoute = Route.make(rootRoute, { path: "/" })
 const noteRoute = Route.make(rootRoute, {
   path: "notes/:id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: ({ params }) => Effect.succeed({ title: `Note ${params.id}` }),
 })
 

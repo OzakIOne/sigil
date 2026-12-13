@@ -1,8 +1,10 @@
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { expect } from "vitest"
+import { Port } from "sigil/port"
 import { Router, RouterView } from "sigil/router"
 import { role, Scene, text } from "sigil/test"
+import { chat } from "../src/Chat.ts"
 import { Notes } from "../src/Notes.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
@@ -14,6 +16,7 @@ const notesApp = (url: string) =>
     layers: [
       Notes.layer,
       Session.layer,
+      Port.app(chat).layer,
       Router.layer({ root: rootRoute, pages }),
     ],
   })

@@ -114,7 +114,7 @@ export const rootRoute = Route.root({
 })
 export const noteRoute = Route.make(rootRoute, {
   path: "notes/:id",
-  params: { id: Schema.NumberFromString },
+  params: { id: Schema.FiniteFromString },
   loader: ({ params }) => Notes.use((notes) => notes.get(params.id)),
 })
 
