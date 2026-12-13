@@ -21,7 +21,8 @@
     "./replay": "./src/replay/index.ts",
     "./webmcp": "./src/webmcp/index.ts",
     "./test": "./src/test/index.ts",
-    "./port": "./src/port/index.ts"
+    "./port": "./src/port/index.ts",
+    "./fn": "./src/fn/index.ts"
   },
   "peerDependencies": {
     "effect": "4.2.0"

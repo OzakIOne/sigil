@@ -1,3 +1,4 @@
+export { serverFns } from "./fns.ts"
 export { CapturedKeys, Live, LiveOrigin } from "./live.ts"
 export {
   type Rendered,
