@@ -1,24 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Event, Machine, State } from "sigil/machine"
-import { KeyValueStore } from "effect/persistence"
-
-export class Todo extends Schema.Class<Todo>("Todo")({
-  id: Schema.Number,
-  title: Schema.String,
-  done: Schema.Boolean,
-}) {}
-
-const Todos = Schema.Array(Todo)
-const store = KeyValueStore.KeyValueStore.use((kv) =>
-  Effect.succeed(KeyValueStore.toSchemaStore(kv, Todos)),
-)
-
-/** The saved list; a missing or corrupt entry is an empty list. The route's loader. */
-export const load = store.pipe(
-  Effect.flatMap((todos) => todos.get("todos")),
-  Effect.map((saved) => (saved._tag === "Some" ? saved.value : [])),
-  Effect.orElseSucceed((): ReadonlyArray<Todo> => []),
-)
+import { saveTodos, Todo, Todos } from "./api.ts"
 
 export const TodosState = State({
   Shown: { todos: Todos, editing: Schema.NullOr(Schema.Number) },
@@ -49,7 +31,8 @@ const without = (state: TodosState, keep: (todo: Todo) => boolean) =>
 
 /**
  * The todo list: the machine is its only writer. A change re-enters `Shown`,
- * which restarts its spawned save, so the latest list is the one written.
+ * which restarts its spawned save (a server function), so the latest list is
+ * the one written.
  * Editing a title is state too (`editing`), so it is not saved.
  */
 export const todosMachine = Machine.make({
@@ -103,8 +86,5 @@ export const todosMachine = Machine.make({
     without(state, (todo) => !todo.done),
   )
   .spawn(TodosState.Shown, ({ state }) =>
-    store.pipe(
-      Effect.flatMap((todos) => todos.set("todos", state.todos)),
-      Effect.ignore,
-    ),
+    Effect.ignore(saveTodos({ todos: state.todos })),
   )

@@ -1,16 +1,19 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Layer } from "effect"
-import { KeyValueStore } from "effect/persistence"
-import { Reactivity } from "effect/reactivity"
+import { HttpRouter } from "effect/http"
 import { expect } from "vitest"
 import { render } from "sigil/dom"
-import { History, Route, Router, RouterView } from "sigil/router"
-import { rootRoute, todosRoute } from "../src/routes.ts"
-import { TodoPage } from "../src/TodoPage.ts"
+import { History, Router, RouterView } from "sigil/router"
+import { backend } from "../src/backend.ts"
+import { pages, rootRoute } from "../src/pages.ts"
 
+/** The server's functions, run in place: the list is kept by the backend. */
+const server = backend.pipe(Layer.provide(HttpRouter.layer))
+
+/** Types into the new-todo field and presses Enter: its form is submitted. */
 const type = (input: HTMLInputElement, value: string) => {
   input.value = value
-  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+  input.form!.dispatchEvent(new Event("submit", { cancelable: true }))
 }
 
 /** Renders the app in a new container, as a page load does. */
@@ -19,10 +22,7 @@ const mountApp = Effect.gen(function* () {
   document.body.append(container)
   yield* Effect.addFinalizer(() => Effect.sync(() => container.remove()))
   const router = yield* Layer.build(
-    Router.layer({
-      root: rootRoute,
-      pages: [Route.page(todosRoute, TodoPage)],
-    }),
+    Router.layer({ root: rootRoute, pages }),
   ).pipe(Effect.map(Context.get(Router)))
   yield* render(RouterView(), container).pipe(
     Effect.provideService(Router, router),
@@ -55,11 +55,7 @@ it.live("adds, completes and filters todos through the URL", () =>
     expect(labels(container)).toEqual(["write docs"])
   }).pipe(
     Effect.scoped,
-    Effect.provide([
-      KeyValueStore.layerMemory,
-      History.layerMemory("/"),
-      Reactivity.layer,
-    ]),
+    Effect.provide(Layer.merge(server, History.layerMemory("/"))),
   ),
 )
 
@@ -96,10 +92,6 @@ it.live(
       ).toBe(true)
     }).pipe(
       Effect.scoped,
-      Effect.provide([
-        KeyValueStore.layerMemory,
-        History.layerMemory("/"),
-        Reactivity.layer,
-      ]),
+      Effect.provide(Layer.merge(server, History.layerMemory("/"))),
     ),
 )

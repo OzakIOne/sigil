@@ -5,7 +5,8 @@ import { type Projected, type Senders, useMachine } from "sigil/machine"
 import { Link, type Route } from "sigil/router"
 import { type Accessor, computed, selector } from "sigil/signal"
 import { type Filter, todosRoute } from "./routes.ts"
-import { type Todo, type TodosEvent, todosMachine } from "./Todos.ts"
+import { addTodo, type Todo } from "./api.ts"
+import { type TodosEvent, todosMachine } from "./Todos.ts"
 
 /**
  * TodoMVC with the builder: no JSX, no compiler. Lists only take `li` (the
@@ -193,20 +194,30 @@ export const TodoPage = Effect.fnUntraced(function* (
     todos().filter((todo) => visible(match.search().filter, todo)),
   )
   const left = list.select((s) => s.todos.filter((todo) => !todo.done).length)
+  let field: HTMLInputElement | undefined
   return h.section(
     { class: styles.app },
     h.header(
       h.h1({ class: styles.title }, "todos"),
-      h.input({
-        class: styles.newTodo,
-        placeholder: "What needs to be done?",
-        autofocus: true,
-        onKeyDown: (event) => {
-          if (event.key !== "Enter") return
-          send.Add({ title: event.currentTarget.value })
-          event.currentTarget.value = ""
+      // Without JavaScript Enter posts the form to `addTodo`; with it, the machine gets `Add`.
+      h.form(
+        {
+          ...addTodo.form((input) => {
+            send.Add(input)
+            if (field !== undefined) field.value = ""
+          }),
         },
-      }),
+        h.input({
+          class: styles.newTodo,
+          name: "title",
+          "aria-label": "New todo",
+          placeholder: "What needs to be done?",
+          autofocus: true,
+          ref: (input) => {
+            field = input
+          },
+        }),
+      ),
     ),
     Show({
       when: list.select((s) => s.todos.length > 0),
