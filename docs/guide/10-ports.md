@@ -184,8 +184,8 @@ so nothing is sent again.
 
 Elm's flags are the typed data a page gives an app when it starts. In sigil they are a Schema decoded once,
 where the app starts, then given to what needs them: a component's props, a machine's `input`
-(`useMachine(machine, { input })`), or a service's Layer. A server render's loader data is
-`Router.readState()`, decoded with `RouterState`.
+(`useMachine(machine, { input })`), or a service's Layer. A server render's loader data needs
+no flags: the router reads it from the page (see [Server](11-server.md)).
 
 ```ts snippets/ports.test.ts
 const Flags = Schema.Struct({

@@ -16,3 +16,4 @@ follow the [glossary](../glossary.md).
 9. [Testing](09-testing.md): scenes, the app driven as a user drives it, at unit speed
 10. [Ports](10-ports.md): the typed door to the outside world: a port's messages in and out, JS land and
     WebSockets, recording and time travel, flags
+11. [Server](11-server.md): server rendering, server functions and forms that work without JavaScript, `start`

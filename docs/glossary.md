@@ -137,6 +137,16 @@ runs them (`Actor.make`, `useMachine`).
 | **deferred data**              | A field of a loader's data the navigation does not wait for; the page reads it as an `AsyncResult` accessor, the server renders it resolved.                                                                                       | `Route.defer(effect)`                                                         |
 | **Outlet / Link / RouterView** | Where a layout draws its child; a typed preloading link; the root of a routed app.                                                                                                                                                 |                                                                               |
 
+## Server — `sigil/server`, `sigil/fn`, `@sigil/vite`
+
+| Term                | Meaning                                                                                                                                                                                           | Code                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **server entry**    | The app's server module: its `export default` is a Layer of `HttpRouter` routes, which `@sigil/vite` serves in dev and preview and builds into a Node server.                                     | `sigil({ server: "./src/server.ts" })`, `virtual:sigil/template`                 |
+| **server render**   | The app rendered at a request's URL on the server, in its template, with the router state the browser starts from.                                                                                | `renderDocument(href, { root, pages, template })`, `renderPage`                  |
+| **start**           | The browser's side of a server render: once the router settled on the page's state, `RouterView()` is hydrated; without one, rendered.                                                            | `start(container)`                                                               |
+| **server function** | A call defined once by its Schemas: its handler runs on the server, in the browser it is an Effect RPC whose answer carries the invalidated loaders' new data; its form posts without JavaScript. | `ServerFn.make(name, { payload, success, error })`, `serverFns`, `fn.form(send)` |
+| **raw HTML**        | An element's content given as an HTML string: set by the browser, printed as is by the server, adopted by hydration without comparing.                                                            | `innerHTML`                                                                      |
+
 ## Event log — `sigil/log`, `sigil/devtools`, `sigil/replay`
 
 | Term            | Meaning                                                                                                                                                                      | Code                                                                     |

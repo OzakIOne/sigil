@@ -342,6 +342,18 @@ One Layer is the only wiring. Loaders, guards, component bodies, queries and mac
 with it, and the compiler checks that it provides everything they yield. The router is disposed when the
 Layer's Scope closes.
 
+## Server rendering and server functions
+
+The server runs the same router and pages: `renderDocument` settles the request's navigation (no pending UI:
+nobody sees the page until it is done), renders `RouterView()` to HTML and embeds the loader results of the
+routes with a `schema`, keyed by match id (a route's id is its place in the tree, so both sides agree).
+`start` in the browser lets the router take that state before hydrating, so the view it builds is the one the
+server drew. A server function ([fn/fn.ts](../packages/sigil/src/fn/fn.ts)) is an Effect RPC: its Schemas
+are the contract, `serverFns` serves it and runs it in place during a server render, and its answer is a
+single-flight write. Its form is a plain `POST` of the same payload, so a page works before its script runs.
+`@sigil/vite`'s `server` option serves the server entry through Effect's `NodeHttpServer` in dev and preview,
+and builds it with the client.
+
 ## 6. Verification
 
 - `pnpm test`: vitest + happy-dom: the signal engine (laziness, diamonds, cleanup), DOM (in-place text, keyed

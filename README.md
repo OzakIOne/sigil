@@ -15,7 +15,8 @@ An Effect frontend framework:
 - **Effect for everything async**: loaders, guards and machine work are Effects with typed errors,
   services from one Layer, and cancellation by fiber interruption. A missing service or an unhandled typed
   failure is a compile error.
-- **Server and live data**: server rendering with hydration (`sigil/server`), queries shared by loaders and
+- **Server and live data**: server rendering with hydration (`sigil/server`, `start`, `sigil({ server })`),
+  server functions on Effect RPC whose forms work without JavaScript (`sigil/fn`), queries shared by loaders and
   components, live reloads over server-sent events and across tabs, an outbox for offline writes, and one event
   log that agents read over MCP (`sigil/devtools`).
 
@@ -142,7 +143,8 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 | `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)                                                                                              |
 | `packages/sigil/src/machine` | machines (`Machine.make`, `State`, `Event`, `valueMachine`), their actor, `Actor.make`, `useMachine`: senders, `select`, `project`, `can`, `Elements`; `simulate` |
 | `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                                                                                                      |
-| `packages/sigil/src/server`  | `renderPage`, `singleFlight`, the live channel                                                                                                                    |
+| `packages/sigil/src/server`  | `renderDocument`, `renderPage`, `serverFns`, `singleFlight`, the live channel                                                                                     |
+| `packages/sigil/src/fn`      | server functions: `ServerFn.make`, `layerClient`, `fn.form`                                                                                                       |
 | `packages/sigil/AGENTS.md`   | the whole public API on one page, with the error codes                                                                                                            |
 | `forbidden/`                 | mistakes that must not compile, checked by `scripts/proofs.ts`                                                                                                    |
 | `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`; their WAI-ARIA tables in `docs/kit/`                                                                                       |
