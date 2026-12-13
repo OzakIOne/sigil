@@ -11,7 +11,8 @@ import {
   HttpServerResponse,
 } from "effect/http"
 import { expect } from "vitest"
-import { component, For, render } from "sigil/dom"
+import { render } from "sigil/dom"
+import { component, For } from "sigil/render"
 import { EventLog } from "sigil/log"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Port } from "sigil/port"

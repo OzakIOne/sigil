@@ -2,17 +2,16 @@ import { it } from "@effect/vitest"
 import { Cause, Context, Data, Effect, Exit, Layer, Scope } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
+import { h, render } from "sigil/dom"
 import {
   component,
   ErrorBoundary,
   type ErrorsOf,
   type ServicesOf,
-  h,
   recover,
-  render,
   Show,
   type View,
-} from "sigil/dom"
+} from "sigil/render"
 import { History, Route, Router, RouterView } from "sigil/router"
 // test driver: these tests exercise the renderer, fed by a plain signal
 import { signal } from "../src/signal/core.ts"

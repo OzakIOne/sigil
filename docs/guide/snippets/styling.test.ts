@@ -5,7 +5,8 @@ import { css, preset } from "@sigil/design"
 import { box, text } from "@sigil/design/terminal"
 import { canvasStyle } from "@sigil/style/canvas"
 import { nativeStyle } from "@sigil/style/native"
-import { component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 
 const FeedState = State({ Paused: {}, Live: {} })

@@ -5,6 +5,7 @@ import * as styleNative from "@sigil/style/native"
 import * as styleTerminal from "@sigil/style/terminal"
 import * as diagnostics from "sigil/diagnostics"
 import * as dom from "sigil/dom"
+import * as host from "sigil/host"
 import * as fn from "sigil/fn"
 import * as machine from "sigil/machine"
 import * as render from "sigil/render"
@@ -43,6 +44,7 @@ describe("AGENTS.md", () => {
     signal,
     render,
     dom,
+    host,
     fn,
     tree,
     router,

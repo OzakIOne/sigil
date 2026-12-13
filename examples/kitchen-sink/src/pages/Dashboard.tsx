@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { For } from "sigil/dom"
+import { For } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 import { Link, Outlet, type Route, Router } from "sigil/router"
 import { Api, Invoice } from "../Api.ts"

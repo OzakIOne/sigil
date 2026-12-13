@@ -7,8 +7,6 @@ export {
   Elements,
   type EventFields,
   type Handle,
-  makeElements,
-  makeSenders,
   type Senders,
   type Tagged,
 } from "./machine.ts"

@@ -2,7 +2,8 @@ import { assert, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { expect } from "vitest"
-import { type Binding, component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { type Binding, component } from "sigil/render"
 import {
   Actor,
   anatomy,

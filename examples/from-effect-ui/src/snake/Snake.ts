@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Event, Machine, State } from "sigil/machine"
-import { HostEffects } from "sigil/dom"
+import { HostEffects } from "sigil/render"
 import {
   applePosition,
   create,

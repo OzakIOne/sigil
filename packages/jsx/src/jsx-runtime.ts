@@ -3,11 +3,10 @@ import {
   type Child,
   type ClassList,
   component,
-  element,
-  type Props,
   type ServiceFreeChild,
 } from "sigil/render"
-import type { EventProp, Handler } from "sigil/dom"
+import { element, type Props } from "sigil/host"
+import type { EventProp, Handler } from "sigil/host"
 
 /**
  * The optional JSX adapter: `jsxImportSource: "@sigil/jsx"`. It produces the

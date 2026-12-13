@@ -2,14 +2,8 @@ import { it } from "@effect/vitest"
 import { Cause, Context, Data, Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
-import {
-  ErrorBoundary,
-  component,
-  h,
-  provideService,
-  recover,
-  render,
-} from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { ErrorBoundary, component, provideService, recover } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 import { Query, QueryClient } from "sigil/query"
 

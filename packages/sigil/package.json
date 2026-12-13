@@ -8,6 +8,7 @@
     "./machine": "./src/machine/index.ts",
     "./render": "./src/render/index.ts",
     "./dom": "./src/dom/index.ts",
+    "./host": "./src/host/index.ts",
     "./tree": "./src/tree/index.ts",
     "./router": "./src/router/index.ts",
     "./diagnostics": "./src/diagnostics/index.ts",

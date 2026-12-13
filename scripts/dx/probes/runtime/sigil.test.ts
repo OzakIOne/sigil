@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { expect, test } from "vitest"
-import { component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 import { observe, record } from "./record.ts"
 

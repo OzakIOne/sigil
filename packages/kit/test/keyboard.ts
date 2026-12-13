@@ -1,5 +1,6 @@
 import { Effect, Exit, Scope } from "effect"
-import { render, type ServiceFreeChild } from "sigil/dom"
+import { render } from "sigil/dom"
+import { type ServiceFreeChild } from "sigil/render"
 
 const disposers: Array<() => void> = []
 

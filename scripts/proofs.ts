@@ -89,7 +89,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "port-not-connected.ts",
-    line: 29,
+    line: 30,
     errors: missing('Connected<"chat">').map((expected) =>
       expected.code === "TS2379"
         ? {
@@ -126,17 +126,17 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "render-missing-service.ts",
-    line: 11,
+    line: 12,
     errors: missing("Notes"),
   },
   {
     file: "hydrate-missing-service.ts",
-    line: 11,
+    line: 12,
     errors: missing("Notes"),
   },
   {
     file: "task-needs-a-service.ts",
-    line: 31,
+    line: 32,
     errors: missing("Notes"),
   },
   {
@@ -161,7 +161,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "render-unsafe-needs-service.ts",
-    line: 10,
+    line: 11,
     errors: [
       {
         code: "TS2345",
@@ -171,7 +171,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "render-tree-unsafe-needs-service.ts",
-    line: 11,
+    line: 12,
     errors: [
       {
         code: "TS2345",
@@ -479,7 +479,7 @@ const proofs: ReadonlyArray<Proof> = [
   },
   {
     file: "render-unhandled-typed-error.ts",
-    line: 12,
+    line: 13,
     errors: [
       {
         code: "TS2345",

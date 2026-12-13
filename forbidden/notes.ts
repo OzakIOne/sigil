@@ -23,7 +23,8 @@ export const noteRoute = Route.make(rootRoute, {
 export const key = Route.keys<{ notes: void; note: number }>()
 
 // A compound component: an `Avatar` fits only inside an `AvatarGroup`.
-import { component, h, type Members, members } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component, type Members, members } from "sigil/render"
 
 export const Avatar = component(
   { tag: "Avatar", inside: "AvatarGroup" },

@@ -1,4 +1,4 @@
-import type { TreeElement, TreeNode } from "sigil/tree"
+import type { TreeElement, TreeNode } from "sigil/host"
 import type { Border, Color } from "./elements.ts"
 
 /**

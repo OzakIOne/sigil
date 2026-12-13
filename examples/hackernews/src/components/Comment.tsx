@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { component } from "sigil/dom"
+import { component } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 import { Link } from "sigil/router"
 import type { Comment } from "../Hn.ts"

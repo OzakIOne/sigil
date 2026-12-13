@@ -1,7 +1,8 @@
 import { it } from "@effect/vitest"
 import { Effect, ErrorReporter, Redacted, Schema } from "effect"
 import { expect } from "vitest"
-import { component, h } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component } from "sigil/render"
 import { EventLog } from "sigil/log"
 import {
   Actor,

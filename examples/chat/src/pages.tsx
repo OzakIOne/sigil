@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { For, Show } from "sigil/dom"
+import { For, Show } from "sigil/render"
 import { type Projected, useMachine } from "sigil/machine"
 import { Link, Outlet, Route } from "sigil/router"
 import {

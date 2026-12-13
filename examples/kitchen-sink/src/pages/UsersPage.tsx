@@ -1,4 +1,4 @@
-import { For } from "sigil/dom"
+import { For } from "sigil/render"
 import { Link, Outlet, type Route } from "sigil/router"
 import { computed } from "sigil/signal"
 import { SortBy } from "../Api.ts"

@@ -1,7 +1,8 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Exit, Schema, Scope } from "effect"
 import { expect } from "vitest"
-import { component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component } from "sigil/render"
 import { Elements, Event, Machine, State, useMachine } from "sigil/machine"
 
 class Greeting extends Context.Service<Greeting, { readonly text: string }>()(

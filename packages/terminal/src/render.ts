@@ -2,13 +2,12 @@ import { Effect, Queue, type Scope, Stream } from "effect"
 import {
   type Child,
   HostEffects,
-  type HostNode,
   type KeyPress,
-  mount,
   type ServiceFreeChild,
   type ServicesOf,
 } from "sigil/render"
-import { makeRoot, type TreeFragment } from "sigil/tree"
+import { type HostNode, mount } from "sigil/host"
+import { makeRoot, type TreeFragment } from "sigil/host"
 import { terminalHost } from "./host.ts"
 import { paint } from "./paint.ts"
 

@@ -1,7 +1,8 @@
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { expect } from "vitest"
-import { component, h } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { watch } from "sigil/signal"
 // test driver: a source the test writes from outside any component

@@ -1,6 +1,7 @@
 // A machine listens to a port that nothing connects: its `Connected<"chat">` service is missing (SIGIL_MISSING_SERVICE).
 import { Effect, Schema } from "effect"
-import { component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { chat } from "./notes.ts"
 

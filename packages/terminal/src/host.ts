@@ -1,12 +1,7 @@
 import { Effect } from "effect"
-import type {
-  Binding,
-  Host,
-  HostEffectsShape,
-  KeyPress,
-  Props,
-} from "sigil/render"
-import { treeHost, type TreeElement, type TreeNode } from "sigil/tree"
+import type { Binding, HostEffectsShape, KeyPress } from "sigil/render"
+import type { Host, Props } from "sigil/host"
+import { treeHost, type TreeElement, type TreeNode } from "sigil/host"
 
 /**
  * The terminal's side of bindings: a tree host whose `normalize` keeps

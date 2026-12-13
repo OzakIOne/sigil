@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { Event, Machine, State } from "sigil/machine"
-import { HostEffects } from "sigil/dom"
+import { HostEffects } from "sigil/render"
 import { Elements } from "sigil/machine"
 import { Router } from "sigil/router"
 import { dashboardRoute } from "../routes.ts"

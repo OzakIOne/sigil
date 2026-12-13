@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { For, h, renderUnsafe } from "sigil/dom"
+import { h, renderUnsafe } from "sigil/dom"
+import { For } from "sigil/render"
 import { project } from "../src/machine/project.ts"
 // test driver: the signal engine, to observe what a projection notifies.
 import { computed, owner, watch } from "../src/signal/core.ts"

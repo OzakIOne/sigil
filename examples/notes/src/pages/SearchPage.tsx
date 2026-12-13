@@ -1,4 +1,4 @@
-import { For } from "sigil/dom"
+import { For } from "sigil/render"
 import { Link, type Route } from "sigil/router"
 import { noteRoute, searchRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"

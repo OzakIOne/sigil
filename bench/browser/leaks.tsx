@@ -9,7 +9,8 @@
 import { Dialog } from "@sigil/kit"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { Reactivity } from "effect/reactivity"
-import { component, For, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component, For } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 

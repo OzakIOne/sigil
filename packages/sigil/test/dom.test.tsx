@@ -1,14 +1,7 @@
 import { Effect, Exit, Scope } from "effect"
 import { describe, expect, it } from "vitest"
-import {
-  component,
-  For,
-  h,
-  render,
-  renderUnsafe,
-  Show,
-  type ServiceFreeChild,
-} from "sigil/dom"
+import { h, render, renderUnsafe } from "sigil/dom"
+import { component, For, Show, type ServiceFreeChild } from "sigil/render"
 // test driver: these tests exercise the renderer, fed by a plain signal
 import { signal } from "../src/signal/core.ts"
 

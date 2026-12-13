@@ -1,7 +1,7 @@
 import { it } from "@effect/vitest"
 import { Clock, Effect, Schema } from "effect"
 import { describe, expect } from "vitest"
-import { component, For } from "sigil/dom"
+import { component, For } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Query, QueryClient } from "sigil/query"
 import { HostEffects } from "sigil/render"

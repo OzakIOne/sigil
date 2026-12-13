@@ -1,4 +1,4 @@
-import { For } from "sigil/dom"
+import { For } from "sigil/render"
 import { Link, type Route } from "sigil/router"
 import { StoryItem } from "../components/StoryItem.tsx"
 import { feedRoute } from "../routes.tsx"

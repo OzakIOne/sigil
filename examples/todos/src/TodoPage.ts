@@ -1,5 +1,6 @@
 import { css } from "@sigil/design"
-import { component, For, h, Show } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component, For, Show } from "sigil/render"
 import { Effect } from "effect"
 import { type Projected, type Senders, useMachine } from "sigil/machine"
 import { Link, type Route } from "sigil/router"

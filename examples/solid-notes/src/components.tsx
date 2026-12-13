@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { marked } from "marked"
-import { component, For, Show } from "sigil/dom"
+import { component, For, Show } from "sigil/render"
 import { type Projected, useMachine, valueMachine } from "sigil/machine"
 import { Link, type Route, type RouterShape } from "sigil/router"
 import { type Accessor, onCleanup, watch } from "sigil/signal"

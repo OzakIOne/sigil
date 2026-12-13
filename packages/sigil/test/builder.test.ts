@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
-import { component, For, h, renderUnsafe, type View } from "sigil/dom"
+import { h, renderUnsafe } from "sigil/dom"
+import { component, For, type View } from "sigil/render"
 // test driver: these tests exercise the renderer, fed by a plain signal
 import { signal } from "../src/signal/core.ts"
 import { findAll, renderToString, renderTreeUnsafe, textOf } from "sigil/tree"

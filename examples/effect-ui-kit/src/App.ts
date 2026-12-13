@@ -4,7 +4,8 @@ import { Dialog, Tabs } from "@sigil/kit"
 import { Island, Machine } from "@sigil/effect-ui"
 import { Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { component, For, h as sigil } from "sigil/dom"
+import { h as sigil } from "sigil/dom"
+import { component, For } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 
 const sections = ["Profile", "Billing", "Danger"]

@@ -8,7 +8,7 @@ import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { afterEach, describe, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
-import { component } from "sigil/dom"
+import { component } from "sigil/render"
 import { cleanup, focusedId, isShown, mount, press } from "./keyboard.ts"
 
 afterEach(cleanup)

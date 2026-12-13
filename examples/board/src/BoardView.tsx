@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { component, For, Show } from "sigil/dom"
+import { component, For, Show } from "sigil/render"
 import { type Projected, useMachine } from "sigil/machine"
 import { boardMachine, shown } from "./board.ts"
 import { dragMachine, makeDrag, type Over } from "./drag.ts"

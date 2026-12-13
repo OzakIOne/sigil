@@ -1,5 +1,5 @@
 import { Effect, FiberSet } from "effect"
-import { component } from "sigil/dom"
+import { component } from "sigil/render"
 import type { ReplayShape } from "sigil/replay"
 import { styles } from "./styles.ts"
 

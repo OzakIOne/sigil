@@ -1,6 +1,7 @@
 // A view that needs a service is given to `renderTreeUnsafe`, which cannot provide it (SIGIL_NEEDS_RENDER).
 import { Effect } from "effect"
-import { component, h } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component } from "sigil/render"
 import { renderTreeUnsafe } from "sigil/tree"
 import { Notes } from "./notes.ts"
 

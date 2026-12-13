@@ -1,6 +1,7 @@
 import { css } from "@sigil/design"
 import { Effect, Schema } from "effect"
-import { component, For, h, Show } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component, For, Show } from "sigil/render"
 import {
   Event,
   Machine,

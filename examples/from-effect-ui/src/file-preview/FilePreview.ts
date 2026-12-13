@@ -1,6 +1,7 @@
 import { Effect, Schema, Stream } from "effect"
 import { Event, Machine, State } from "sigil/machine"
-import { component, h } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component } from "sigil/render"
 import { useMachine } from "sigil/machine"
 import { css } from "@sigil/design"
 import { styles } from "../styles.ts"

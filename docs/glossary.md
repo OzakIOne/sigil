@@ -185,10 +185,11 @@ runs them (`Actor.make`, `useMachine`).
 
 ## Adapters
 
-| Term        | Meaning                                                                                                              | Code                                                  |
-| ----------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| **adapter** | A package that renders sigil views on another host, or lets another framework run sigil machines and read accessors. | `@sigil/terminal`, `@sigil/react`, `@sigil/effect-ui` |
-| **island**  | A sigil view mounted inside another framework's component.                                                           | `Island.make` (effect/ui)                             |
+| Term         | Meaning                                                                                                                                                             | Code                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **adapter**  | A package that renders sigil views on another host, or lets another framework run sigil machines and read accessors.                                                | `@sigil/terminal`, `@sigil/react`, `@sigil/effect-ui` |
+| **island**   | A sigil view mounted inside another framework's component.                                                                                                          | `Island.make` (effect/ui)                             |
+| **host API** | What a host or an adapter builds on and an app never imports: building and mounting views, the owner tree, a handle's senders and elements, the DOM and tree hosts. | `sigil/host`                                          |
 
 ## Styling — `@sigil/style`
 

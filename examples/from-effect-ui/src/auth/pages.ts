@@ -1,5 +1,6 @@
 import { Effect, Redacted } from "effect"
-import { component, h, Show } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component, Show } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 import { Link, Outlet, type Route, Router } from "sigil/router"
 import {

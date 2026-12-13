@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
-import { component, h } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 import { useTitle } from "../head.ts"
 import { styles } from "../styles.ts"

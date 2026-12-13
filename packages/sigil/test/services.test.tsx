@@ -1,13 +1,8 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, type Scope } from "effect"
 import { expect } from "vitest"
-import {
-  component,
-  h,
-  provideService,
-  renderUnsafe,
-  type ServicesOf,
-} from "sigil/dom"
+import { h, renderUnsafe } from "sigil/dom"
+import { component, provideService, type ServicesOf } from "sigil/render"
 import { renderTree, textOf } from "sigil/tree"
 
 type Equals<A, B> =

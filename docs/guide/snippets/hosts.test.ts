@@ -1,7 +1,8 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { expect } from "vitest"
-import { component, h, hydrate } from "sigil/dom"
+import { h, hydrate } from "sigil/dom"
+import { component } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 import { renderToString, renderTree, textOf } from "sigil/tree"
 

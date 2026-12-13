@@ -5,7 +5,8 @@
  * and every bound accessor bumps `runs[name]`.
  */
 import { Effect, Schema, Scope } from "effect"
-import { component, For, h, render, type View } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component, For, type View } from "sigil/render"
 import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine"
 
 export const runs: Record<string, number> = {}

@@ -1,16 +1,11 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { expect } from "vitest"
-import { component, For, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component, For } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
-import {
-  computed,
-  onCleanup,
-  owner,
-  selector,
-  untrack,
-  watch,
-} from "sigil/signal"
+import { computed, onCleanup, selector, untrack, watch } from "sigil/signal"
+import { owner } from "sigil/host"
 
 const counter = valueMachine({
   name: "counter",

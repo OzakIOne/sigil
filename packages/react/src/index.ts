@@ -14,14 +14,14 @@ import {
   Actor,
   type Handle,
   type Machine,
-  makeElements,
-  makeSenders,
   type Tagged,
   type UseMachineOptions,
 } from "sigil/machine"
+import { makeElements, makeSenders } from "sigil/host"
 import { domEffects, keyPress } from "sigil/dom"
 import { type Binding, HostEffects } from "sigil/render"
-import { type Accessor, owner, untrack, watch } from "sigil/signal"
+import { type Accessor, untrack, watch } from "sigil/signal"
+import { owner } from "sigil/host"
 
 /**
  * React adapter for sigil: sigil accessors and machines become external

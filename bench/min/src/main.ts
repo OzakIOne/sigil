@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
-import { component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 
 const CounterState = State({ Counting: { count: Schema.Number } })

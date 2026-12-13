@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { component, For } from "sigil/dom"
+import { component, For } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Port } from "sigil/port"
 

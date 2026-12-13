@@ -1,7 +1,8 @@
 import { it } from "@effect/vitest"
 import { Data, Effect, Schema } from "effect"
 import { expect } from "vitest"
-import { component, h, render, renderUnsafe } from "sigil/dom"
+import { h, render, renderUnsafe } from "sigil/dom"
+import { component } from "sigil/render"
 import type { JSX } from "@sigil/jsx/jsx-runtime"
 import {
   Event as MachineEvent,

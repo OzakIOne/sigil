@@ -2,7 +2,8 @@ import { it } from "@effect/vitest"
 import { Context, Effect, Layer, Logger } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
-import { h, provideService, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { provideService } from "sigil/render"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 
 /** Collects the codes of the warnings logged while `effect` runs. */

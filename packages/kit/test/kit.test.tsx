@@ -3,14 +3,14 @@ import { Context, Effect, Exit, Layer, Schema, Scope } from "effect"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { Reactivity } from "effect/reactivity"
+import { render } from "sigil/dom"
+import { inertEffects } from "sigil/host"
 import {
   component,
   HostEffects,
-  inertEffects,
   provideService,
-  render,
   type ServiceFreeChild,
-} from "sigil/dom"
+} from "sigil/render"
 import { History, Route, Router, RouterView } from "sigil/router"
 import { simulate, useMachine, valueMachine } from "sigil/machine"
 import { watch } from "sigil/signal"

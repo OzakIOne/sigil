@@ -8,6 +8,9 @@ sigil splits a UI into three parts that do not depend on each other:
 | **State**: machines (the only writers); the signal engine, owners, Effect fibers | `sigil/machine`, `sigil/signal`                   | nothing about rendering                          |
 | **Views**: host-independent `View`s                                              | `sigil/render` (+ the `h` builder in `sigil/dom`) | a `Host`, given at build time                    |
 
+What a host or an adapter builds on (`view`, `element`, `mount`, `makeRuntime`, the owner tree, `makeSenders`,
+`makeElements`, `domHost`, `treeHost`) is in `sigil/host`; apps do not import it.
+
 A renderer is either a **Host** for sigil's views, or an **adapter** that lets another framework run sigil
 machines and read sigil accessors. Either way it brings two things for the kit: a `normalize` that turns a
 part's **binding** (renderer-neutral: `role`, `expanded`, `selected`, `controls`, `hidden`, `tabStop`,

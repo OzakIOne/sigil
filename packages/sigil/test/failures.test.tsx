@@ -2,7 +2,8 @@ import { it } from "@effect/vitest"
 import { Context, Effect, Exit, Layer, Logger, Scope } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
-import { component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component } from "sigil/render"
 import { History, Route, Router, RouterView } from "sigil/router"
 import { renderTree, textOf } from "sigil/tree"
 
@@ -35,7 +36,7 @@ it.effect(
         logs.some(
           (line) =>
             line.includes("[SIGIL_COMPONENT_FAILED]") &&
-            line.includes("component Slow (failures.test.tsx:22)"),
+            line.includes("component Slow (failures.test.tsx:23)"),
         ),
       ).toBe(true)
     }),
@@ -55,8 +56,8 @@ it.effect(
         line.includes("[SIGIL_COMPONENT_FAILED]"),
       )
       expect(failed).toHaveLength(2)
-      expect(failed[0]).toContain("in: component failures.test.tsx:49")
-      expect(failed[1]).toContain("in: component Card (failures.test.tsx:50)")
+      expect(failed[0]).toContain("in: component failures.test.tsx:50")
+      expect(failed[1]).toContain("in: component Card (failures.test.tsx:51)")
       expect(logs.join("\n")).not.toContain("anonymous")
     }),
 )

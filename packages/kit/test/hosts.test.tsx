@@ -10,7 +10,7 @@ import { Effect, type Scope } from "effect"
 import { afterEach, describe, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { renderTerminal, t } from "@sigil/terminal"
-import { component } from "sigil/dom"
+import { component } from "sigil/render"
 import type { Binding } from "sigil/render"
 import { cleanup, focusedId, isShown, mount, press } from "./keyboard.ts"
 

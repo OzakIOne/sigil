@@ -2,7 +2,8 @@ import { it } from "@effect/vitest"
 import { Clock, Deferred, Effect, FiberSet, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect } from "vitest"
-import { component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component } from "sigil/render"
 import {
   Event as MachineEvent,
   Machine,

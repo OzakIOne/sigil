@@ -1,6 +1,7 @@
 import { css } from "@sigil/design"
 import { Effect } from "effect"
-import { component, For, h } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component, For } from "sigil/render"
 import { useMachine } from "sigil/machine"
 import { useTitle } from "../head.ts"
 import { styles } from "../styles.ts"

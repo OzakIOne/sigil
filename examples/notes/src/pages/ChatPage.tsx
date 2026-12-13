@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { For } from "sigil/dom"
+import { For } from "sigil/render"
 import { useMachine } from "sigil/machine"
 import { room } from "../Chat.ts"
 import { styles } from "../styles.ts"

@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { component, Show } from "sigil/dom"
+import { component, Show } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 
 /**

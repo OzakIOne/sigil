@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
-import { component, For, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component, For } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 
 const Todo = Schema.Struct({

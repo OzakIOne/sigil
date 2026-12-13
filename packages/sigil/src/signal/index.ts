@@ -6,11 +6,7 @@
 export {
   type Accessor,
   computed,
-  getOwner,
   onCleanup,
-  owner,
-  type Owner,
-  runWithOwner,
   selector,
   untrack,
   watch,

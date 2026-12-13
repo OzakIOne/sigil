@@ -1,6 +1,7 @@
 // A machine's `.task` reads a service that nothing provides to `render` (SIGIL_MISSING_SERVICE).
 import { Effect, Schema } from "effect"
-import { component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Notes } from "./notes.ts"
 

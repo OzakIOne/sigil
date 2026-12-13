@@ -1,5 +1,5 @@
 import { Clock, Effect } from "effect"
-import { Show } from "sigil/dom"
+import { Show } from "sigil/render"
 import { useMachine } from "sigil/machine"
 import { Link, Outlet, Route, Router } from "sigil/router"
 import { EditButton, Markdown, NoteList, SearchField } from "./components.tsx"

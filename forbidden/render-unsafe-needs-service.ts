@@ -1,6 +1,7 @@
 // A view that needs a service is given to `renderUnsafe`, which cannot provide it (SIGIL_NEEDS_RENDER).
 import { Effect } from "effect"
-import { component, h, renderUnsafe } from "sigil/dom"
+import { h, renderUnsafe } from "sigil/dom"
+import { component } from "sigil/render"
 import { Notes } from "./notes.ts"
 
 const Title = component(() =>

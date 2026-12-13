@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { For } from "sigil/dom"
+import { For } from "sigil/render"
 import { type MachineHandle, useMachine } from "sigil/machine"
 import { Link, type Route, Router } from "sigil/router"
 import { untrack, watch } from "sigil/signal"

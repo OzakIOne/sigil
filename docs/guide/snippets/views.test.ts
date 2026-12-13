@@ -1,18 +1,16 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Schema } from "effect"
 import { expect } from "vitest"
+import { h, render, renderUnsafe } from "sigil/dom"
 import {
   component,
   For,
-  h,
   Match,
   type Members,
   members,
-  render,
-  renderUnsafe,
   Show,
   type View,
-} from "sigil/dom"
+} from "sigil/render"
 import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine"
 
 const counter = valueMachine({

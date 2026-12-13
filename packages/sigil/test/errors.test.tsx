@@ -7,7 +7,8 @@ import {
 } from "sigil/diagnostics"
 import { Reactivity } from "effect/reactivity"
 import { describe, expect, it } from "vitest"
-import { component, h, render, renderUnsafe } from "sigil/dom"
+import { h, render, renderUnsafe } from "sigil/dom"
+import { component } from "sigil/render"
 import { History, Link, Route, Router, RouterView } from "sigil/router"
 
 /** True when `A` and `B` are the same type. */

@@ -1,18 +1,17 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Schema, Scope } from "effect"
 import { expect } from "vitest"
+import { h, render } from "sigil/dom"
 import {
   component,
   For,
-  h,
   type Inside,
   type Members,
   members,
   provideService,
-  render,
   Show,
   type View,
-} from "sigil/dom"
+} from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 import type { Accessor } from "sigil/signal"
 // test driver: a plain signal stands for a parent's changing prop

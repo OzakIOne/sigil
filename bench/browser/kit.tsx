@@ -5,7 +5,8 @@
  */
 import { Dialog, Tabs } from "@sigil/kit"
 import { Effect, Scope } from "effect"
-import { component, render } from "sigil/dom"
+import { render } from "sigil/dom"
+import { component } from "sigil/render"
 
 const sections = ["account", "billing", "danger"] as const
 const views = ["list", "grid"] as const

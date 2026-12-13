@@ -1,6 +1,7 @@
 import { Context, Effect, PubSub, Schema, Stream } from "effect"
 import { Event, Machine, State } from "sigil/machine"
-import { component, For, h, provideService, Show } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component, For, provideService, Show } from "sigil/render"
 import { useMachine, valueMachine } from "sigil/machine"
 import { useTitle } from "../head.ts"
 import { styles } from "../styles.ts"

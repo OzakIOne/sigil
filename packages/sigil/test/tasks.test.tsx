@@ -1,7 +1,8 @@
 import { it } from "@effect/vitest"
 import { Deferred, Effect, Schema } from "effect"
 import { expect } from "vitest"
-import { component, For, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component, For } from "sigil/render"
 import {
   Event as MachineEvent,
   Machine,

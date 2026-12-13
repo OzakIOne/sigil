@@ -2,15 +2,11 @@ import { Context, Effect, Layer, Queue, Schema, Stream } from "effect"
 import { Command, Subscription } from "effect/ui"
 import type { View } from "effect/ui"
 import { domEffects, normalize } from "sigil/dom"
-import {
-  Actor,
-  type Handle,
-  type Machine,
-  makeElements,
-  makeSenders,
-} from "sigil/machine"
+import { Actor, type Handle, type Machine } from "sigil/machine"
+import { makeElements, makeSenders } from "sigil/host"
 import { type Binding, HostEffects } from "sigil/render"
-import { owner, watch } from "sigil/signal"
+import { watch } from "sigil/signal"
+import { owner } from "sigil/host"
 
 /** What kit's `setup(input)` returns, and what the per-instance Layer runs the actor with. */
 export interface Setup<I, P> {

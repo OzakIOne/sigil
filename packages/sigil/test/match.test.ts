@@ -1,7 +1,8 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { expect } from "vitest"
-import { component, h, Match, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component, Match } from "sigil/render"
 import {
   Event,
   Machine,

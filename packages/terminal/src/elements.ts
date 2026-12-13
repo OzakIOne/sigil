@@ -1,13 +1,6 @@
 import type { Accessor } from "sigil/signal"
-import {
-  type Binding,
-  type Child,
-  type Content,
-  element,
-  isView,
-  type Props,
-  type View,
-} from "sigil/render"
+import { type Binding, type Child, type View } from "sigil/render"
+import { type Content, element, isView, type Props } from "sigil/host"
 
 /**
  * The terminal vocabulary: three tags with their own content model, typed in

@@ -1,19 +1,18 @@
 import { it } from "@effect/vitest"
 import { Context, Data, Effect, Scope } from "effect"
 import { expect } from "vitest"
+import { h, render } from "sigil/dom"
 import {
   component,
   For,
-  h,
   type Inside,
   type Members,
   members,
   provideService,
   recover,
-  render,
   Show,
   type View,
-} from "sigil/dom"
+} from "sigil/render"
 // test driver: these tests exercise the renderer, fed by a plain signal
 import { signal } from "../src/signal/core.ts"
 

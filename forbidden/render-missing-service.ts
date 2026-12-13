@@ -1,6 +1,7 @@
 // A component reads a service that nothing provides to `render` (SIGIL_MISSING_SERVICE).
 import { Effect } from "effect"
-import { component, h, render } from "sigil/dom"
+import { h, render } from "sigil/dom"
+import { component } from "sigil/render"
 import { Notes } from "./notes.ts"
 
 const Title = component(() =>

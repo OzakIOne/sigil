@@ -2,16 +2,8 @@ import { it } from "@effect/vitest"
 import { report, SIGIL_HYDRATION_MISMATCH } from "sigil/diagnostics"
 import { Context, Effect, Exit, Logger, Scope } from "effect"
 import { expect } from "vitest"
-import {
-  type Child,
-  component,
-  For,
-  h,
-  hydrate,
-  render,
-  type ServicesOf,
-  Show,
-} from "sigil/dom"
+import { h, hydrate, render } from "sigil/dom"
+import { type Child, component, For, type ServicesOf, Show } from "sigil/render"
 // test driver: these tests exercise the renderer, fed by a plain signal
 import { signal } from "../src/signal/core.ts"
 import { renderToString } from "sigil/tree"

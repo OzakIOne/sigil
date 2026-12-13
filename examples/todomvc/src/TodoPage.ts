@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { component, For, h, Show } from "sigil/dom"
+import { h } from "sigil/dom"
+import { component, For, Show } from "sigil/render"
 import { type Projected, type Senders, useMachine } from "sigil/machine"
 import { Link, type Route } from "sigil/router"
 import { type Accessor, computed, untrack } from "sigil/signal"

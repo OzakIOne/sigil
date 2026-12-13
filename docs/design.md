@@ -97,7 +97,8 @@ family). A write marks dependents `DIRTY`/`CHECK`; a read refreshes only what is
 when the outermost write ends. Every computation is an owner: rerunning or disposing it disposes its children
 and runs `onCleanup`s. Its writers are the framework's own: `useMachine` (for `select` and `project`), the
 router's matches, `fromStream`, queries. Apps get the read side from `sigil/signal`:
-`computed`, `watch`, `untrack`, `selector`, `owner`, `onCleanup`, `getOwner`, `runWithOwner`.
+`computed`, `watch`, `untrack`, `selector`, `onCleanup`; hosts and adapters get the owner tree (`owner`,
+`getOwner`, `runWithOwner`) from `sigil/host`.
 
 Effect does not track reads, so it is not the signal graph (see
 [effect-primitives.md §4](research/effect-primitives.md)). It does everything around it:

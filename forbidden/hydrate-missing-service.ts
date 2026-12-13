@@ -1,6 +1,7 @@
 // `hydrate` adopts a view whose service nothing provides (SIGIL_MISSING_SERVICE).
 import { Effect } from "effect"
-import { component, h, hydrate } from "sigil/dom"
+import { h, hydrate } from "sigil/dom"
+import { component } from "sigil/render"
 import { Notes } from "./notes.ts"
 
 const Title = component(() =>
