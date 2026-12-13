@@ -10,7 +10,7 @@
     "dev:todomvc": "pnpm -F @sigil/example-todomvc dev",
     "dev:solid-notes": "pnpm -F @sigil/example-solid-notes dev",
     "build": "pnpm -r --filter './examples/*' --if-present build",
-    "check": "pnpm build && tsc --noEmit && oxlint && prettier --check . && node scripts/check-docs.mjs && node scripts/proofs.ts",
+    "check": "pnpm build && tsc --noEmit && oxlint && prettier --check . && node scripts/check-docs.mjs && node scripts/proofs.ts && node scripts/build-anywhere.ts",
     "test": "vitest run",
     "bench": "node packages/sigil/bench/signals.ts",
     "prepare": "effect-tsgo patch --typescript --no-oxlint",

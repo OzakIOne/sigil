@@ -119,28 +119,33 @@ export const serverPlugin = (entry: string): Plugin => {
   // `index.html` in dev, the client build's after it.
   let templateFile = ""
   let built = false
+  // The app's `build.outDir` (`dist` by default) holds `client/` and `server/`.
+  let outDir = "dist"
   return {
     name: "sigil:server",
     sharedDuringBuild: true,
-    config: (_, { isPreview }) => ({
-      // In dev, page requests that Vite does not answer reach the entry.
-      appType: isPreview ? "mpa" : "custom",
-      builder: {},
-      environments: {
-        client: { build: { outDir: "dist/client" } },
-        ssr: {
-          build: {
-            outDir: "dist/server",
-            copyPublicDir: false,
-            rolldownOptions: {
-              input: { index: mainId, handler: handlerId },
-              // Next to the entries: the handler finds `../client` from its own URL.
-              output: { chunkFileNames: "[name]-[hash].js" },
+    config: (config, { isPreview }) => {
+      outDir = config.build?.outDir ?? "dist"
+      return {
+        // In dev, page requests that Vite does not answer reach the entry.
+        appType: isPreview ? "mpa" : "custom",
+        builder: {},
+        environments: {
+          client: { build: { outDir: path.join(outDir, "client") } },
+          ssr: {
+            build: {
+              outDir: path.join(outDir, "server"),
+              copyPublicDir: false,
+              rolldownOptions: {
+                input: { index: mainId, handler: handlerId },
+                // Next to the entries: the handler finds `../client` from its own URL.
+                output: { chunkFileNames: "[name]-[hash].js" },
+              },
             },
           },
         },
-      },
-    }),
+      }
+    },
     configResolved: (config) => {
       root = config.root
       templateFile = path.join(root, "index.html")
@@ -185,7 +190,7 @@ export const serverPlugin = (entry: string): Plugin => {
       }
     },
     configurePreviewServer(server: PreviewServer) {
-      const file = path.join(root, "dist/server/handler.js")
+      const file = path.resolve(root, outDir, "server/handler.js")
       const module = import(
         url.pathToFileURL(file).href
       ) as Promise<HandlerModule>

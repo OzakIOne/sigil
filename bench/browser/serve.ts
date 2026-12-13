@@ -7,7 +7,7 @@
 // Drives Playwright, whose API is Promises.
 // @effect-diagnostics asyncFunction:skip-file
 import { chromium, type Browser } from "playwright-core"
-import { build, preview } from "vite"
+import { createBuilder, preview } from "vite"
 
 const flag = (name: string) =>
   process.argv
@@ -29,12 +29,14 @@ export const serve = async (
   root?: string,
   args: ReadonlyArray<string> = [],
 ): Promise<Served> => {
-  await build({
+  // As `vite build`: every environment, so an app with a server entry gets its server too.
+  const builder = await createBuilder({
     configFile,
     ...(root === undefined ? {} : { root }),
     logLevel: "warn",
     build: { outDir, emptyOutDir: true },
   })
+  await builder.buildApp()
   const server = await preview({
     configFile,
     ...(root === undefined ? {} : { root }),
