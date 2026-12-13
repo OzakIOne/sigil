@@ -251,9 +251,12 @@ export interface MatchHandle<T extends AnyTypedRoute> {
   readonly refreshing: Accessor<boolean>
   /** Why the last background reload failed, until one succeeds; `data` is the previous value. */
   readonly refreshError: Accessor<Cause.Cause<unknown> | undefined>
-  /** Navigates to the same route with new search params, keeping the rest. */
+  /**
+   * Navigates to the same route with `fields` changed and the rest of the
+   * search kept: `match.setSearch({ q, page: 1 }, { replace: true })`.
+   */
   readonly setSearch: (
-    update: (search: SearchOf<T>) => Partial<SearchOf<T>>,
+    fields: Partial<SearchOf<T>>,
     options?: { readonly replace?: boolean },
   ) => void
 }

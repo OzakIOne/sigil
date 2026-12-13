@@ -24,7 +24,8 @@ const postsRoute = Route.make(rootRoute, {
 
 `Route.page(route, (match) => view)` pairs a route with its page. The page receives the **match handle** of its
 own route: `match.data()`, `match.params`, `match.search()`, `match.context()` and `match.setSearch`, all typed
-by that route. A page cannot read another route's data: there is nothing to read it with. To give the data to
+by that route. `match.setSearch({ q, page: 1 }, { replace: true })` navigates to the same route with those
+fields changed and the rest of the search kept. A page cannot read another route's data: there is nothing to read it with. To give the data to
 a child component, pass it as a prop.
 
 ```ts snippets/router.test.ts

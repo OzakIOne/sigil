@@ -188,8 +188,8 @@ const handleOf = (
   context: () => match.context(),
   refreshing: () => match.refreshes() > 0,
   refreshError: () => match.refreshError(),
-  setSearch: (update, options) => {
-    const search = { ...match.search.peek(), ...update(match.search.peek()) }
+  setSearch: (fields, options) => {
+    const search = { ...match.search.peek(), ...fields }
     internalsOf(router).go(
       printHref(match.route, { params: match.params, search }),
       options?.replace === true,

@@ -15,7 +15,7 @@ export default function SearchPage(
         placeholder="Filter titles"
         onInput={(event) =>
           match.setSearch(
-            () => ({ q: (event.target as HTMLInputElement).value, page: 1 }),
+            { q: (event.target as HTMLInputElement).value, page: 1 },
             { replace: true },
           )
         }
@@ -40,7 +40,7 @@ export default function SearchPage(
       </ul>
       <button
         class={styles.button}
-        onClick={() => match.setSearch((search) => ({ page: search.page + 1 }))}
+        onClick={() => match.setSearch({ page: match.search().page + 1 })}
       >
         Next page
       </button>

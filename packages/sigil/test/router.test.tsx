@@ -111,7 +111,14 @@ const pages = [
   Route.page(postsIndexRoute, () => <p>pick one</p>),
   Route.page(postRoute, (post) => <h1>{() => post.data().title}</h1>),
   Route.page(searchRoute, (match) => (
-    <p>{() => `q=${match.search().q ?? ""} page=${match.search().page}`}</p>
+    <div>
+      <p>{() => `q=${match.search().q ?? ""} page=${match.search().page}`}</p>
+      <button
+        onClick={() => match.setSearch({ page: match.search().page + 1 })}
+      >
+        next
+      </button>
+    </div>
   )),
   Route.page(adminRoute, () => <p>admin</p>),
   Route.page(loginRoute, () => <p>login</p>),
@@ -191,6 +198,15 @@ describe("router", () => {
       const scene = yield* app("/find")
       yield* scene.expectUrl("/search?q=moved&page=2")
       yield* scene.expect(text(/^q=/)).toHaveText("q=moved page=2")
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect("setSearch changes the fields it is given and keeps the rest", () =>
+    Effect.gen(function* () {
+      const scene = yield* app("/search?q=cats&page=3")
+      yield* scene.click(role("button", { name: "next" }))
+      yield* scene.expectUrl("/search?q=cats&page=4")
+      yield* scene.expect(text(/^q=/)).toHaveText("q=cats page=4")
     }).pipe(Effect.scoped),
   )
 

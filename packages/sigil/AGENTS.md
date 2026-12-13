@@ -124,7 +124,8 @@ export const noteRoute = Route.make(rootRoute, {
   loader: ({ params }) => Notes.use((notes) => notes.get(params.id)),
 })
 
-// NotePage.tsx: the page receives its route's match (data, params, search, context, setSearch)
+// NotePage.tsx: the page receives its route's match (data, params, search, context,
+// setSearch({ field }): the fields to change, the rest kept)
 export default (note: Route.MatchHandle<typeof noteRoute>) =>
   Effect.gen(function* () {
     const setup = Dialog.setup({ modal: true })
