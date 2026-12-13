@@ -63,11 +63,7 @@ const List = component(() =>
 
 const DialogDemo = component(() =>
   Effect.gen(function* () {
-    const setup = Dialog.setup({ modal: true })
-    const dialog = Dialog.connect(
-      yield* useMachine(Dialog.machine, setup),
-      setup,
-    )
+    const dialog = yield* Dialog.use({ modal: true })
     return (
       <div>
         <button bind={dialog.trigger}>Open</button>

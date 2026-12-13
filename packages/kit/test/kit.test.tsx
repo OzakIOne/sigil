@@ -38,9 +38,7 @@ const DialogDemo = component(
     readonly onOpenChange?: (open: boolean) => void
   }) =>
     Effect.gen(function* () {
-      const dialog = Dialog.setup(props.input)
-      const handle = yield* useMachine(Dialog.machine, dialog)
-      const api = Dialog.connect(handle, dialog)
+      const api = yield* Dialog.use(props.input)
       const open = props.open
       if (open !== undefined) watch(() => api.setOpen(open()))
       // The parent hears of a change by watching `api.open`, not its first value.
@@ -146,8 +144,7 @@ it.effect("tabs select with arrow keys and keep one tab in the tab order", () =>
     const values = ["one", "two", "three"] as const
     const TabsDemo = component(() =>
       Effect.gen(function* () {
-        const setup = Tabs.setup({ values })
-        const api = Tabs.connect(yield* useMachine(Tabs.machine, setup), setup)
+        const api = yield* Tabs.use({ values })
         return (
           <div bind={api.root}>
             <div bind={api.list}>
@@ -192,8 +189,7 @@ it.live("a renderer hears a new tab selection by watching api.value", () =>
     const values = ["one", "two"] as const
     const TabsDemo = component(() =>
       Effect.gen(function* () {
-        const setup = Tabs.setup({ values })
-        const api = Tabs.connect(yield* useMachine(Tabs.machine, setup), setup)
+        const api = yield* Tabs.use({ values })
         let seen = api.value()
         watch(() => {
           const now = api.value()
@@ -232,8 +228,7 @@ it.effect(
         // As the DOM's: waits a frame for the content to show, so Open's work is suspended when Close comes.
         shown: () => Effect.sleep(16),
       }
-      const dialog = Dialog.setup({})
-      const handle = yield* useMachine(Dialog.machine, dialog).pipe(
+      const { handle } = yield* Dialog.use({}).pipe(
         Effect.provideService(HostEffects, host),
       )
       handle.send.Open()

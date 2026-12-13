@@ -11,7 +11,6 @@ import { afterEach, describe, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { renderTerminal, t } from "@sigil/terminal"
 import { component } from "sigil/dom"
-import { useMachine } from "sigil/machine"
 import type { Binding } from "sigil/render"
 import { cleanup, focusedId, isShown, mount, press } from "./keyboard.ts"
 
@@ -32,16 +31,8 @@ const confirm = (onPress: () => void) => (): Binding => ({
 })
 
 const useParts = Effect.gen(function* () {
-  const dialogSetup = Dialog.setup({})
-  const dialog = Dialog.connect(
-    yield* useMachine(Dialog.machine, { ...dialogSetup, id: "d" }),
-    dialogSetup,
-  )
-  const tabsSetup = Tabs.setup({ values })
-  const tabs = Tabs.connect(
-    yield* useMachine(Tabs.machine, { ...tabsSetup, id: "t" }),
-    tabsSetup,
-  )
+  const dialog = yield* Dialog.use({}, { id: "d" })
+  const tabs = yield* Tabs.use({ values }, { id: "t" })
   return { dialog, tabs }
 })
 

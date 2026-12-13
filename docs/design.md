@@ -13,8 +13,8 @@ flowchart TB
     services["Notes, Session: Context.Service + Layer"]
   end
   subgraph kit["@sigil/kit"]
-    dialog["Dialog.machine + connect"]
-    tabs["Tabs.machine + connect"]
+    dialog["Dialog: machine + connect, use"]
+    tabs["Tabs: machine + connect, use"]
   end
   subgraph sigil["sigil"]
     signal["sigil/signal: computed, watch, owner tree (read-only)<br/>fromStream (Effect ↔ owner)"]

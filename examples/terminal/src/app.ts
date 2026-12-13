@@ -98,7 +98,7 @@ const todoKeys: Record<
 }
 
 /**
- * The same `Tabs.machine` and `Tabs.connect` the DOM kit uses. Each tab label
+ * The same `Tabs.use` the DOM kit uses. Each tab label
  * is bound to `api.trigger` and the label row to `api.list`: the terminal
  * host focuses the selected tab, and its arrow keys reach the list's `onKey`.
  * `api.content` is bound to each panel box, so its `hidden` decides what is
@@ -107,9 +107,7 @@ const todoKeys: Record<
 export const App = component(
   (props: { readonly keys: Stream.Stream<KeyPress> }) =>
     Effect.gen(function* () {
-      const setup = Tabs.setup({ values: panels })
-      const tabs = yield* useMachine(Tabs.machine, setup)
-      const api = Tabs.connect(tabs, setup)
+      const api = yield* Tabs.use({ values: panels })
       const uptime = yield* fromStream(
         Stream.fromSchedule(Schedule.spaced("1 second")),
         0,

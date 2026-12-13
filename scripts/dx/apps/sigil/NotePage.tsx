@@ -15,11 +15,7 @@ const clicks = valueMachine({
 export const NotePage = (note: Route.MatchHandle<typeof noteRoute>) =>
   Effect.gen(function* () {
     const counter = yield* useMachine(clicks)
-    const setup = Dialog.setup({ modal: true })
-    const dialog = Dialog.connect(
-      yield* useMachine(Dialog.machine, setup),
-      setup,
-    )
+    const dialog = yield* Dialog.use({ modal: true })
     return (
       <section>
         <h1 id="title">{() => note.data().title}</h1>

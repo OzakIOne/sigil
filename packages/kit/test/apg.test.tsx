@@ -9,17 +9,15 @@ import { Effect } from "effect"
 import { afterEach, describe, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { component } from "sigil/dom"
-import { useMachine } from "sigil/machine"
 import { cleanup, focusedId, isShown, mount, press } from "./keyboard.ts"
 
 afterEach(cleanup)
 
 const DialogPage = component((props: { readonly modal?: boolean }) =>
   Effect.gen(function* () {
-    const setup = Dialog.setup({ modal: props.modal ?? true })
-    const dialog = Dialog.connect(
-      yield* useMachine(Dialog.machine, { ...setup, id: "d" }),
-      setup,
+    const dialog = yield* Dialog.use(
+      { modal: props.modal ?? true },
+      { id: "d" },
     )
     return (
       <div>
@@ -200,16 +198,15 @@ const values = ["one", "two", "three"] as const
 const TabsPage = component(
   (props: { readonly orientation?: "horizontal" | "vertical" }) =>
     Effect.gen(function* () {
-      const setup = Tabs.setup({
-        values,
-        label: "Settings",
-        ...(props.orientation === undefined
-          ? {}
-          : { orientation: props.orientation }),
-      })
-      const tabs = Tabs.connect(
-        yield* useMachine(Tabs.machine, { ...setup, id: "t" }),
-        setup,
+      const tabs = yield* Tabs.use(
+        {
+          values,
+          label: "Settings",
+          ...(props.orientation === undefined
+            ? {}
+            : { orientation: props.orientation }),
+        },
+        { id: "t" },
       )
       return (
         <div>

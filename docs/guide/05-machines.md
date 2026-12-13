@@ -98,13 +98,15 @@ return h.div({ bind: api.root }, h.button({ bind: api.toggle }, "toggle"))
 
 ## Kit components
 
-`@sigil/kit` ships `Dialog` and `Tabs` built this way. Each exports its `State` and `Event` schemas, an
-options service, and `setup(input)`, which every renderer's `useMachine` takes:
+`@sigil/kit` ships `Dialog` and `Tabs` built this way. A component body runs one with one call: `use` starts
+its actor with the component and returns the API, one binding per part, with the actor's `handle`:
 
 ```ts
-const dialog = Dialog.setup({ autoCloseMs: 10_000 })
-const api = Dialog.connect(yield* useMachine(Dialog.machine, dialog), dialog)
+const dialog = yield* Dialog.use({ autoCloseMs: 10_000 })
 ```
+
+Each also exports its `State` and `Event` schemas, an options service, `machine`, `setup(input)` and
+`connect(handle, setup)`: what an adapter with its own `useMachine` (React, effect/ui) puts together.
 
 A controlled prop is an event: call `dialog.setOpen(open)` when your `open` prop changes. The same machine and
 `connect` work in React, effect/ui and the terminal ([adapters](07-adapters.md)); each component's keyboard

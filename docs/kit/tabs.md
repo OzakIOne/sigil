@@ -6,8 +6,7 @@ receives focus. The selected value is the machine's state; moving focus with the
 host's **host effects** (`focused`, `focus`), so the rows below hold on every host.
 
 ```ts
-const setup = Tabs.setup({ values: ["profile", "danger"], label: "Settings" })
-const tabs = Tabs.connect(yield* useMachine(Tabs.machine, setup), setup)
+const tabs = yield* Tabs.use({ values: ["profile", "danger"], label: "Settings" })
 // parts: root, list, trigger(value), content(value)
 ```
 

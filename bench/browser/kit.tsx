@@ -6,40 +6,22 @@
 import { Dialog, Tabs } from "@sigil/kit"
 import { Effect, Scope } from "effect"
 import { component, render } from "sigil/dom"
-import { useMachine } from "sigil/machine"
 
 const sections = ["account", "billing", "danger"] as const
 const views = ["list", "grid"] as const
 
 const Page = component(() =>
   Effect.gen(function* () {
-    const tabsSetup = Tabs.setup({
-      values: sections,
-      label: "Settings sections",
-    })
-    const tabs = Tabs.connect(
-      yield* useMachine(Tabs.machine, { ...tabsSetup, id: "tabs" }),
-      tabsSetup,
+    const tabs = yield* Tabs.use(
+      { values: sections, label: "Settings sections" },
+      { id: "tabs" },
     )
-    const verticalSetup = Tabs.setup({
-      values: views,
-      label: "Views",
-      orientation: "vertical",
-    })
-    const vertical = Tabs.connect(
-      yield* useMachine(Tabs.machine, { ...verticalSetup, id: "views" }),
-      verticalSetup,
+    const vertical = yield* Tabs.use(
+      { values: views, label: "Views", orientation: "vertical" },
+      { id: "views" },
     )
-    const setup = Dialog.setup({ modal: true })
-    const dialog = Dialog.connect(
-      yield* useMachine(Dialog.machine, { ...setup, id: "modal" }),
-      setup,
-    )
-    const noteSetup = Dialog.setup({ modal: false })
-    const note = Dialog.connect(
-      yield* useMachine(Dialog.machine, { ...noteSetup, id: "note" }),
-      noteSetup,
-    )
+    const dialog = yield* Dialog.use({ modal: true }, { id: "modal" })
+    const note = yield* Dialog.use({ modal: false }, { id: "note" })
     return (
       <div>
         <h1 id="heading">Settings</h1>

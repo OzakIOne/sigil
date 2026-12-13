@@ -155,8 +155,7 @@ describe("kit machines in the terminal", () => {
   const panels = ["One", "Two", "Three"]
   const App = component(() =>
     Effect.gen(function* () {
-      const setup = Tabs.setup({ values: panels })
-      const api = Tabs.connect(yield* useMachine(Tabs.machine, setup), setup)
+      const api = yield* Tabs.use({ values: panels })
       return t.box(
         t.box(
           { direction: "row", bind: api.list },

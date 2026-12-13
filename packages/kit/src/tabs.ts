@@ -6,6 +6,8 @@ import {
   type Handle,
   Machine,
   State,
+  type UseMachineOptions,
+  useMachine,
 } from "sigil/machine"
 import { type Binding, HostEffects, type KeyPress } from "sigil/render"
 
@@ -176,3 +178,21 @@ export const connect = (
     }),
   }
 }
+
+/**
+ * Runs a tabs in a component body: starts its actor with the component
+ * (stopped when it is removed) and returns its API with the actor's
+ * `handle`. `machine`, `setup` and `connect` are what adapters (React,
+ * effect/ui) use with their own `useMachine`.
+ */
+export const use = Effect.fnUntraced(function* (
+  input: TabsInput | (() => TabsInput),
+  options?: Omit<
+    UseMachineOptions<never, never, TabsEvent["_tag"]>,
+    "input" | "provide"
+  >,
+) {
+  const configured = setup(input)
+  const handle = yield* useMachine(machine, { ...options, ...configured })
+  return { ...connect(handle, configured), handle }
+})

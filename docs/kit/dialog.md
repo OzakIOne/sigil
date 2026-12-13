@@ -6,8 +6,7 @@ platform work (focus, keys, a press outside, scrolling) is the host's **host eff
 DOM, in React and React Native, and in the terminal (rows marked _web_ need a pointer or a scrolling page).
 
 ```ts
-const setup = Dialog.setup({ modal: true }) // modal by default
-const dialog = Dialog.connect(yield* useMachine(Dialog.machine, setup), setup)
+const dialog = yield* Dialog.use({ modal: true }) // modal by default
 // parts: trigger, backdrop, content, title, description, closeTrigger
 ```
 
