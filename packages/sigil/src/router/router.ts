@@ -611,6 +611,9 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       yield* refreshMatch(
         match,
         Effect.map(Cache.refresh(cache, key), (entry) => entry.data),
+      ).pipe(
+        // Stopped because the match left: its cached result is out of date.
+        Effect.onInterrupt(() => Cache.invalidate(cache, key)),
       )
     })
 
@@ -729,6 +732,12 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         })
         notFoundSignal.set(notFound)
         location.set(loc)
+        // A match that leaves stops its background reload, and the load it made.
+        for (const match of matches.peek())
+          if (!next.some((kept) => kept.id === match.id))
+            Option.map(FiberMap.getUnsafe(reloads, match.id), (fiber) =>
+              fiber.interruptUnsafe(),
+            )
         matches.set(next)
       })
 
@@ -844,7 +853,10 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         const outcome = outcomes[i]!
         if (outcome._tag !== "Loaded" || outcome.revalidate === undefined)
           continue
-        yield* Effect.forkIn(refreshMatch(next[i]!, outcome.revalidate), scope)
+        const match = next[i]!
+        yield* Effect.sync(() =>
+          runReload(match.id, refreshMatch(match, outcome.revalidate!)),
+        )
       }
       return undefined
     })

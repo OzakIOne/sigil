@@ -19,9 +19,11 @@
     "coverage": "vitest run --coverage",
     "bench:leaks": "node bench/leaks.ts",
     "bench:memory": "node bench/memory.ts",
-    "browser:kit": "node bench/kit-a11y.ts"
+    "browser:kit": "node bench/kit-a11y.ts",
+    "browser:cancel": "node bench/cancel.ts"
   },
   "devDependencies": {
+    "@effect/platform-node": "4.2.0",
     "@effect/tsgo": "0.70.0",
     "@effect/vitest": "4.2.0",
     "@sigil/design": "workspace:*",

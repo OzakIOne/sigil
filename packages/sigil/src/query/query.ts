@@ -32,6 +32,11 @@ import {
  * Concurrent reads of the same argument share one lookup. Shown results
  * look up again when the tab comes back (if stale) and when the network
  * comes back (always: invalidations may have been missed).
+ *
+ * A lookup belongs to its readers: the components that `use` the argument
+ * and the loaders that wait on `get`. When the last one leaves while it is
+ * on its way, it is interrupted (and with it the request it made); a
+ * settled result stays cached until `gcTime`.
  */
 
 export interface QueryOptions<Arg, A, E, R> {
@@ -87,6 +92,8 @@ interface Entry {
   /** Invalidated while a lookup was on its way: that lookup's answer is dropped and it runs again. */
   outdated: boolean
   users: number
+  /** Loaders (`get`) waiting on the lookup in flight. */
+  waiting: number
   load: Effect.Effect<unknown, unknown> | undefined
   inflight: Fiber.Fiber<unknown, unknown> | undefined
   gc: Fiber.Fiber<void> | undefined
@@ -160,6 +167,22 @@ export class QueryClient extends Context.Service<
         )
       }
 
+      /**
+       * Interrupts the lookup in flight once nobody reads `entry`: no
+       * component shows it and no loader waits on it. It is detached first, so
+       * a reader that comes back while it stops starts a new one.
+       */
+      const abandon = (entry: Entry) => {
+        const fiber = entry.inflight
+        if (fiber === undefined || entry.users > 0 || entry.waiting > 0) return
+        entry.inflight = undefined
+        entry.outdated = false
+        entry.stale = true
+        entry.result.set(entry.settled)
+        abandoned.add(fiber)
+        fiber.interruptUnsafe()
+      }
+
       /** Marks `entry` stale; a shown one looks up again, a lookup on its way is dropped. */
       const invalidate = (entry: Entry) => {
         entry.stale = true
@@ -205,6 +228,7 @@ export class QueryClient extends Context.Service<
           stale: true,
           outdated: false,
           users: 0,
+          waiting: 0,
           load: undefined,
           inflight: undefined,
           gc: undefined,
@@ -241,6 +265,8 @@ export class QueryClient extends Context.Service<
 
       /** Lookups whose answer was dropped because their entry was invalidated meanwhile. */
       const dropped = new WeakSet<Fiber.Fiber<unknown, unknown>>()
+      /** Lookups interrupted because nobody read their entry any more. */
+      const abandoned = new WeakSet<Fiber.Fiber<unknown, unknown>>()
 
       /**
        * Looks `entry` up, or returns the lookup in flight. A lookup invalidated
@@ -257,6 +283,7 @@ export class QueryClient extends Context.Service<
         const fiber = run(load)
         entry.inflight = fiber
         fiber.addObserver((exit) => {
+          if (abandoned.has(fiber)) return
           if (entry.inflight === fiber) entry.inflight = undefined
           if (entry.outdated) {
             dropped.add(fiber)
@@ -291,11 +318,25 @@ export class QueryClient extends Context.Service<
             if (fresh(entry, query) && AsyncResult.isSuccess(current))
               return current.value as A
             // An invalidated lookup is dropped: wait for the one that replaces it.
-            while (true) {
-              const fiber = start(entry)
-              const exit = yield* Fiber.await(fiber)
-              if (!dropped.has(fiber)) return (yield* exit) as A
-            }
+            // While waiting this loader is a reader: if it is the last to leave, the lookup stops.
+            return yield* Effect.acquireUseRelease(
+              Effect.sync(() => {
+                entry.waiting++
+              }),
+              () =>
+                Effect.gen(function* () {
+                  while (true) {
+                    const fiber = start(entry)
+                    const exit = yield* Fiber.await(fiber)
+                    if (!dropped.has(fiber)) return (yield* exit) as A
+                  }
+                }),
+              () =>
+                Effect.sync(() => {
+                  entry.waiting--
+                  abandon(entry)
+                }),
+            )
           }) as Effect.Effect<A, E, R>,
         subscribeUnsafe: (query, arg, services) => {
           const entry = entryOf(query, arg)
@@ -310,6 +351,7 @@ export class QueryClient extends Context.Service<
               if (released) return
               released = true
               entry.users--
+              abandon(entry)
               if (entry.users === 0)
                 collectLater(
                   cacheKey(query, arg),
@@ -338,18 +380,23 @@ export const make = <Arg, A, E, R>(
       const client = yield* QueryClient
       const services = yield* Effect.context<R>()
       const current = signal<Subscription | undefined>(undefined)
+      // The new argument is read before the old one is released, so an argument
+      // that encodes the same keeps its lookup instead of stopping it.
       watch(() => {
         const value = arg()
         untrack(() => {
-          const subscription = client.subscribeUnsafe(
-            query,
-            value,
-            services as Context.Context<never>,
+          const previous = current.peek()
+          current.set(
+            client.subscribeUnsafe(
+              query,
+              value,
+              services as Context.Context<never>,
+            ),
           )
-          onCleanup(subscription.release)
-          current.set(subscription)
+          previous?.release()
         })
       })
+      onCleanup(() => current.peek()?.release())
       return computed(
         () =>
           (current()?.result() ??

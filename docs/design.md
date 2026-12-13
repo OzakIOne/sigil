@@ -290,6 +290,23 @@ reason: tree-shaken by Vite, a client-side HttpRouter app is 32.8 kB gzip, less 
 FindMyWay alone is 4.2 kB and ~1 µs per match; `beforeLoad` keeps HttpRouter's middleware shape
 (serial, can short-circuit, extends what the next step sees).
 
+## Cancellation
+
+Work has one owner and stops with it: a component's Scope (`resource`, `Effect.forkScoped`, `useMachine`), a
+machine state (`.task`), a navigation (loaders), or a shown match (its background reload, interrupted when a
+navigation leaves the match; the reload's cached result is dropped, so the next visit loads again). A `query`
+lookup is shared, so it is owned by its readers: the components that `use` its argument and the loaders that
+wait on `get`. It is interrupted when the last one leaves while it is on its way, and keeps running while
+another reader is there; a settled result stays in the cache until `gcTime`. `use` reads its new argument
+before it releases the old one, so an argument that encodes the same keeps its lookup.
+
+Down the wire, Effect does the rest: an interrupted `HttpClient` request aborts its `fetch`, the socket
+closes, and Effect's HTTP server interrupts the handler's fiber (`HttpRouter` routes are interruptible by
+default). `renderPage`, `singleFlight` and the live channel run in that fiber, so they stop with it.
+[cancellation.test.ts](../packages/sigil/test/cancellation.test.ts) checks each case against a real
+`NodeHttpServer` whose handlers record their interruption, and `pnpm browser:cancel` checks the browser cases
+in headless Chrome.
+
 ## 5. App wiring
 
 ```tsx
@@ -314,6 +331,7 @@ Layer's Scope closes.
   moves, nested region removal, hydration repair), machines (`select`, `project`, `valueMachine`,
   work interrupted on exit, `TestClock`), router (nested layouts, kept layout data, redirect, context, search
   defaults, preload once, superseded navigations, pending UI timing, not found, reactivity keys), queries,
+  cancellation down to a real HTTP server,
   server rendering, the live channel, cross-tab, outbox, event log and devtools, typed failures, and the kit
   (dialog ARIA, focus, Escape, outside pointer, controlled; tabs keyboard). `pnpm coverage` holds line, branch,
   function and statement thresholds.
@@ -322,7 +340,8 @@ Layer's Scope closes.
   mistakes in `forbidden/` must not compile, with their exact errors).
 - Browser gates in headless Chrome: `pnpm bench:leaks` (mount and unmount a list, an open dialog and a routed
   app 50 times; DOM nodes, listeners and heap must not grow), `pnpm bench:memory` (heap after 10,000 rows
-  against Solid's) and `pnpm browser:kit` (kit keyboard, focus and axe-core).
+  against Solid's), `pnpm browser:kit` (kit keyboard, focus and axe-core) and `pnpm browser:cancel` (removed
+  components and left routes interrupt their handlers on a real server).
 - The example was driven in headless Chrome: preload-then-click renders in ~50 ms, note 3 keeps the old page
   then shows "Loading…", a superseded click wins, `Add note` shows pending then invalidates, typed search
   round-trips, `/admin` redirects and comes back after sign-in, tabs and dialog work by keyboard,

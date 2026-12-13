@@ -357,7 +357,7 @@ it.live(
 )
 
 it.live(
-  "a reload still running when the user navigates away lands in the cache",
+  "a reload still running when the user navigates away stops; the next visit loads again",
   () =>
     Effect.gen(function* () {
       const { container, router, history } = yield* mounted
@@ -372,19 +372,20 @@ it.live(
       yield* router.settled
       expect(container.querySelector("h1")!.textContent).toBe("two")
       yield* Effect.sleep(80)
-      // The finished reload did not touch the page shown now.
+      // The stopped reload did not touch the page shown now.
       expect(container.querySelector("h1")!.textContent).toBe("two")
       expect(status(container)).toBe("fresh")
       loads.length = 0
       history.push("/notes/1")
       yield* router.settled
       expect(container.querySelector("h1")!.textContent).toBe("uno")
-      expect(loads).toEqual([])
+      // Its cached data was from before the invalidation: loaded again.
+      expect(loads).toEqual(["note 1"])
     }).pipe(Effect.scoped, provide("/notes/1")),
 )
 
 it.live(
-  "navigating back to a page whose reload is still running joins it",
+  "navigating back to a page whose reload was stopped by leaving it loads it again",
   () =>
     Effect.gen(function* () {
       const { container, router, history } = yield* mounted
@@ -399,11 +400,9 @@ it.live(
       yield* router.settled
       history.push("/notes/2")
       yield* router.settled
-      expect(status(container)).toBe("refreshing")
-      yield* Effect.sleep(80)
       expect(container.querySelector("h1")!.textContent).toBe("deux")
       expect(status(container)).toBe("fresh")
-      expect(loads).toEqual(["note 2"])
+      expect(loads).toEqual(["note 2", "note 2"])
     }).pipe(Effect.scoped, provide("/notes/1")),
 )
 

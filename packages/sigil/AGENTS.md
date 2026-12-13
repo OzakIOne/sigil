@@ -188,6 +188,22 @@ that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gi
   `SIGIL_DEAD_LETTER`): `notes.retry(id)` or `notes.discard(id)`; `notes.pending` lists the unconfirmed ones.
   One tab sends per name (`navigator.locks`).
 
+## Cancellation
+
+Async work stops when what started it goes away, down to the server:
+
+- A component's `resource`, `Effect.forkScoped` and `useMachine` (with its state's `.task`) are interrupted when
+  the component is removed; a `.task` also when its state is left.
+- A `query` lookup belongs to its readers: components that `use` the argument and loaders waiting on `get`.
+  When the last one leaves while it is on its way, it is interrupted; a reader still there keeps it running,
+  and a settled result stays cached until `gcTime`.
+- A navigation away interrupts the loaders of the matches it leaves, and their background reloads (a reload
+  stopped this way drops its cached result).
+- An interrupted `HttpClient` request aborts its `fetch`; an Effect HTTP server interrupts the handler's fiber
+  when the client disconnects. `HttpRouter` routes are interruptible (unless added with
+  `uninterruptible: true`); an effect served without `HttpRouter` needs `Effect.interruptible`. `renderPage`,
+  `singleFlight` and `Live.route` run in the handler's fiber, so they stop with it.
+
 ## Event log and devtools
 
 - **Event log**: provide `EventLog.layer({ capacity })` (1000) and sigil records, in order, each navigation

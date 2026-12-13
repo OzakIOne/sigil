@@ -81,7 +81,7 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 | Preloading on hover                                              |    ✅     |       ✅       |         ✅         |  ✅   |
 | Typed errors                                                     |    ✅     |       ❌       |         ❌         |  ✅   |
 | Missing dependencies caught at compile time                      |    ✅     |       ❌       |         ❌         |  ✅   |
-| End-to-end cancellation (leaving a page stops the server work)   |    🟡¹    |      🟡²       |         ❌         |  ❌   |
+| End-to-end cancellation (leaving a page stops the server work)   |    🟡¹    |      🟡²       |         ❌         |  ✅   |
 | Typed composition (which children a component accepts)           |    ❌     |       ❌       |         ❌         |  ✅   |
 | Replayable sessions (time travel)                                |    ✅     |       ❌       |         ❌         |  ❌   |
 | Statecharts for component state                                  |    ❌     |       ❌       |         ❌         |  ✅   |
