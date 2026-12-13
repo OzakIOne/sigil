@@ -189,9 +189,15 @@ const handleOf = (
   refreshing: () => match.refreshes() > 0,
   refreshError: () => match.refreshError(),
   setSearch: (fields, options) => {
-    const search = { ...match.search.peek(), ...fields }
+    // A layout changes the search of the URL shown: printed from the deepest match, so the path stays.
+    const leaf = untrack(router.matches).at(-1) ?? match
+    const search = { ...leaf.search.peek(), ...fields }
     internalsOf(router).go(
-      printHref(match.route, { params: match.params, search }),
+      printHref(leaf.route, {
+        params: leaf.params,
+        search,
+        hash: untrack(router.location).hash.slice(1) || undefined,
+      }),
       options?.replace === true,
     )
   },

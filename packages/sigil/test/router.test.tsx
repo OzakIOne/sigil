@@ -210,6 +210,45 @@ describe("router", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.effect(
+    "a layout's setSearch keeps the path and search of the page below it",
+    () =>
+      Effect.gen(function* () {
+        const root = Route.root({
+          search: { filter: Route.withDefault(Schema.String, "") },
+        })
+        const item = Route.make(root, {
+          path: "items/:id",
+          params: { id: Schema.FiniteFromString },
+          search: { tab: Route.withDefault(Schema.String, "info") },
+        })
+        const scene = yield* Scene.make(RouterView(), {
+          url: "/items/1?tab=more",
+          layers: [
+            Router.layer({
+              root,
+              pages: [
+                Route.page(root, (match) => (
+                  <main>
+                    <button onClick={() => match.setSearch({ filter: "cats" })}>
+                      filter
+                    </button>
+                    <Outlet />
+                  </main>
+                )),
+                Route.page(item, (match) => (
+                  <p>{() => `item ${match.params.id}`}</p>
+                )),
+              ],
+            }),
+          ],
+        })
+        yield* scene.click(role("button", { name: "filter" }))
+        yield* scene.expectUrl("/items/1?filter=cats&tab=more")
+        yield* scene.expect(text("item 1")).toBeVisible
+      }).pipe(Effect.scoped),
+  )
+
   it.live(
     "parse reads a URL from outside as a route with decoded params and search",
     () =>
