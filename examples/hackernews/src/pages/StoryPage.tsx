@@ -1,6 +1,5 @@
 import { Link, type Route } from "sigil/router"
 import { CommentItem } from "../components/Comment.tsx"
-import { fromHnHtml } from "../html.ts"
 import { storyRoute, userRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
@@ -46,7 +45,7 @@ export default function StoryPage(match: Route.MatchHandle<typeof storyRoute>) {
         {() => {
           const content = story().content
           return content === undefined || content === "" ? null : (
-            <div class={styles.storyText}>{fromHnHtml(content)}</div>
+            <div class={styles.storyText} innerHTML={content} />
           )
         }}
       </div>

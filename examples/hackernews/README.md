@@ -6,6 +6,7 @@ a SPA navigation whose data loads before the page renders (on hover, ahead of th
 
 ```sh
 pnpm dev:hn          # from the repo root, or `pnpm dev` here; server-rendered in dev
+pnpm build && pnpm start   # here: the production build, served by Node
 pnpm vitest run examples/hackernews
 ```
 
@@ -21,18 +22,21 @@ Ported from two Solid clones of the same app, taking what fits sigil from each:
 
 ## How it maps
 
-| Source                                        | Here                                                                                                   |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `lib/api.ts` / `server/hn.ts` (`fetch`)       | [`Hn.ts`](src/Hn.ts): the `HackerNews` service over Effect's `HttpClient`, Schemas, typed errors       |
-| `query(fn, "story")` + route `preload`        | a route `loader` ([`routes.tsx`](src/routes.tsx)); the router preloads it on hover and caches it       |
-| `createAsync` + `<Suspense>` / `<Loading>`    | loaders run before the page renders; `pendingComponent` after 1 s, a progress bar meanwhile            |
-| `/:type?` + `matchFilters`                    | `/:feed?`, `Route.withDefault(Feed, "top")`: one route and one page for the five feeds                 |
-| `+location.query.page \|\| 1`                 | `search: { page }`, `Route.withDefault` of a positive `Int`; `loaderDeps` reloads on it                |
-| `Toggle` (`createSignal`) / `<details>`       | the `replies` value machine in [`Comment.tsx`](src/components/Comment.tsx)                             |
-| `innerHTML={comment.content}`                 | [`html.ts`](src/html.ts): HN's small HTML subset turned into views (server and browser)                |
-| `entry-server.tsx` / the turnkey `ssr` plugin | [`server.ts`](src/server.ts) (`renderPage`) and a dev middleware in [`vite.config.ts`](vite.config.ts) |
-| `entry-client.tsx`                            | [`client.ts`](src/client.ts): `Router.readState()` and `hydrate`                                       |
-| `app.css`                                     | [`design.ts`](src/design.ts) (an HN preset for `@sigil/style`) and [`styles.ts`](src/styles.ts)        |
+| Source                                        | Here                                                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `lib/api.ts` / `server/hn.ts` (`fetch`)       | [`Hn.ts`](src/Hn.ts): the `HackerNews` service over Effect's `HttpClient`, Schemas, typed errors         |
+| `query(fn, "story")` + route `preload`        | a route `loader` ([`routes.tsx`](src/routes.tsx)); the router preloads it on hover and caches it         |
+| `createAsync` + `<Suspense>` / `<Loading>`    | loaders run before the page renders; `pendingComponent` after 1 s, a progress bar meanwhile              |
+| `/:type?` + `matchFilters`                    | `/:feed?`, `Route.withDefault(Feed, "top")`: one route and one page for the five feeds                   |
+| `+location.query.page \|\| 1`                 | `search: { page }`, `Route.withDefault` of a positive `Int`; `loaderDeps` reloads on it                  |
+| `Toggle` (`createSignal`) / `<details>`       | the `replies` value machine in [`Comment.tsx`](src/components/Comment.tsx)                               |
+| `innerHTML={comment.content}`                 | the same `innerHTML` prop: set by the browser, printed as is by the server, adopted by hydration         |
+| `entry-server.tsx` / the turnkey `ssr` plugin | [`server.ts`](src/server.ts) (`renderDocument`), served by `sigil({ server })` in dev, preview and build |
+| `entry-client.tsx`                            | [`main.tsx`](src/main.tsx): `start(el)` hydrates the page the server drew                                |
+| `app.css`                                     | [`design.ts`](src/design.ts) (an HN preset for `@sigil/style`) and [`styles.ts`](src/styles.ts)          |
+
+Raw HTML is HN's own, which the API sanitizes (both sources trust it the same way); nothing else reaches
+`innerHTML`.
 
 Friction: in the page, `match.params.feed` is typed `Feed | undefined` although the router always decodes the
 default (`params={match.params}` passes it on to a `Link` unchanged).
@@ -46,5 +50,6 @@ Not ported: the service worker and web manifest of the SolidStart fixture, and S
 `HttpClient` that answers the API's URLs with fixed JSON after a fixed latency, so the service, its Schemas, the
 loaders and the pages all run, without the network: feeds and pagination, the nav, a thread that collapses, an
 Ask HN post, a user, not found pages, a failing feed and its retry, preloading on hover (one request), and the
-pending UI of a slow thread. [`test/ssr.test.tsx`](test/ssr.test.tsx) renders on the server, then hydrates
-that HTML in the browser: same nodes, no request, no diagnostic, handlers attached, then a SPA navigation.
+pending UI of a slow thread. [`test/ssr.test.tsx`](test/ssr.test.tsx) renders on the server (`Scene.renderPage`), then starts the
+browser on that HTML: same nodes (the comments' HTML included), no request, no diagnostic, handlers attached,
+then a SPA navigation.

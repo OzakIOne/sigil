@@ -5,14 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "node dist/server/index.js"
   },
   "dependencies": {
-    "sigil": "workspace:*",
-    "effect": "4.2.0",
+    "@effect/platform-browser": "4.2.0",
+    "@effect/platform-node": "4.2.0",
     "@sigil/jsx": "workspace:*",
     "@sigil/style": "workspace:*",
-    "@effect/platform-browser": "4.2.0"
+    "effect": "4.2.0",
+    "sigil": "workspace:*"
   },
   "devDependencies": {
     "@sigil/vite": "workspace:*"

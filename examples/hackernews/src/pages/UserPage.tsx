@@ -1,6 +1,5 @@
 import { DateTime } from "effect"
 import type { Route } from "sigil/router"
-import { fromHnHtml } from "../html.ts"
 import { userRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
@@ -25,7 +24,7 @@ export default function UserPage(match: Route.MatchHandle<typeof userRoute>) {
           {() => {
             const about = user().about
             return about === undefined || about === "" ? null : (
-              <li class={styles.about}>{fromHnHtml(about)}</li>
+              <li class={styles.about} innerHTML={about} />
             )
           }}
         </ul>

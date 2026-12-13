@@ -3,7 +3,6 @@ import { component } from "sigil/dom"
 import { useMachine, valueMachine } from "sigil/machine"
 import { Link } from "sigil/router"
 import type { Comment } from "../Hn.ts"
-import { fromHnHtml } from "../html.ts"
 import { userRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
@@ -39,7 +38,7 @@ export function CommentItem(props: { readonly comment: Comment }) {
         )}{" "}
         {comment.time_ago}
       </div>
-      <div class={styles.text}>{fromHnHtml(comment.content)}</div>
+      <div class={styles.text} innerHTML={comment.content} />
       {comment.comments.length > 0 ? (
         <Replies by={comment.user ?? "[deleted]"} comments={comment.comments} />
       ) : null}
