@@ -49,6 +49,7 @@ const cell = (text) => text.replace(/\|/g, "\\|")
 const table = [
   "<!-- diagnostics: written by `node scripts/check-docs.mjs --write` from src/diagnostics/codes.ts -->",
   "",
+  "<!-- prettier-ignore -->",
   "| Code | You see | What happened | Fix |",
   "| ---- | ------- | ------------- | --- |",
   ...Object.values(diagnostics)
@@ -66,7 +67,7 @@ if (!block.test(agents)) {
 } else if (process.argv.includes("--write")) {
   fs.writeFileSync(agentsFile, agents.replace(block, table))
 } else if (
-  // Prettier pads the table: compare without spaces and dashes.
+  // Compared without spaces and dashes, so a hand-made layout of the same cells passes.
   agents.match(block)[0].replace(/[\s-]+/g, "") !== table.replace(/[\s-]+/g, "")
 ) {
   failures.push(
