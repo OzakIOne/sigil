@@ -59,16 +59,16 @@ twice, so it ends closed). Zag's `send` is batched to a microtask, so it has mem
 
 | Scenario | sigil memory |   Dunky |  XState |     Zag | sigil events/s |  Dunky | XState |
 | -------- | -----------: | ------: | ------: | ------: | -------------: | -----: | -----: |
-| thin     |      1.45 KB | 0.69 KB | 1.83 KB | 4.74 KB |         2.66 M | 8.51 M |  593 K |
-| fat      |      1.69 KB | 0.93 KB | 3.34 KB | 68.5 KB |         2.11 M | 7.42 M |   85 K |
-| toggle   |      1.42 KB | 0.68 KB | 1.83 KB | 3.71 KB |         2.73 M | 7.74 M |  596 K |
-| dialog   |      1.96 KB | 0.69 KB | 1.87 KB | 5.71 KB |          635 K | 2.05 M |  172 K |
+| thin     |      1.08 KB | 0.69 KB | 1.83 KB | 4.74 KB |         2.49 M | 8.19 M |  634 K |
+| fat      |      1.32 KB | 0.93 KB | 3.35 KB | 68.5 KB |         2.05 M | 6.89 M |   83 K |
+| toggle   |      1.05 KB | 0.68 KB | 1.83 KB | 3.71 KB |         2.79 M | 8.18 M |  648 K |
+| dialog   |      1.59 KB | 0.69 KB | 1.87 KB | 5.71 KB |          733 K | 2.06 M |  174 K |
 
 For plain machines sigil holds a machine in less memory than XState and sends 4.5–25× more events per
 second; Dunky, which mutates one context object in place and has no Schema state, event log, replay or Effect
-work, uses 1.8–2.1× less memory and sends 2.8–3.5× more. The dialog is the kit's machine, which starts its
+work, uses 1.4–1.6× less memory and sends 2.8–3.4× more. With no event log, replay or WebMCP provided, an actor pays nothing for them (one instrumentation seam, whose hooks are absent). The dialog is the kit's machine, which starts its
 focus, dismissal and focus-trap work through `HostEffects` (none here: the bench runs it without a host) on
-every open: it costs about as much memory as XState's dialog and sends 3.7× more events. The gate fails when a
+every open: it holds less memory than XState's dialog and sends 4.2× more events. The gate fails when a
 ratio to Dunky exceeds the one measured when it was set +20% (`allowed` in the script); every scenario passed.
 
 ## Why it is fast
