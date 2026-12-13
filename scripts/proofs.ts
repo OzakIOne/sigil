@@ -499,6 +499,16 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "class-list-holds-a-count.ts",
+    line: 6,
+    errors: [
+      {
+        code: "TS2769",
+        text: "'class' does not exist in type",
+      },
+    ],
+  },
+  {
     file: "handler-returns-an-effect.ts",
     line: 9,
     errors: [

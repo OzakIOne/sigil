@@ -2,6 +2,7 @@ import type { Binding } from "../render/platform.ts"
 import type { Accessor } from "../signal/core.ts"
 import {
   type Child,
+  type ClassList,
   element,
   type ErrorsOf,
   isView,
@@ -44,7 +45,8 @@ type EventProps<K extends keyof Tags> = {
 }
 
 interface CommonProps {
-  readonly class?: Reactive<string | undefined>
+  /** A class, an accessor of one, or a list of them (falsy entries dropped). */
+  readonly class?: Reactive<string | undefined> | ClassList
   readonly id?: Reactive<string | undefined>
   readonly style?: Reactive<Record<string, string | number | undefined>>
   readonly title?: Reactive<string | undefined>

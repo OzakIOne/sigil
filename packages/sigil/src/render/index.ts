@@ -1,6 +1,8 @@
 export {
   type AnyContent,
   type Child,
+  type ClassList,
+  type ClassName,
   component,
   type ComponentOptions,
   type DeclaredTag,

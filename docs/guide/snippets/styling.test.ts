@@ -54,6 +54,28 @@ it.effect("typed styles in the builder, picked by a reactive class", () =>
   }).pipe(Effect.scoped),
 )
 
+const cells = {
+  num: css.class({ fontFamily: "mono" }),
+  up: css.class({ color: "ok" }),
+}
+
+const Change = component((props: { readonly change: () => number }) =>
+  h.td(
+    { class: [cells.num, () => props.change() > 0 && cells.up] },
+    () => `${props.change()}`,
+  ),
+)
+
+it.effect("a class list: falsy entries dropped, each accessor its own", () =>
+  Effect.gen(function* () {
+    const container = document.createElement("div")
+    yield* render(Change({ change: () => 2 }), container)
+    expect(container.querySelector("td")!.className).toBe(
+      `${cells.num} ${cells.up}`,
+    )
+  }).pipe(Effect.scoped),
+)
+
 it("the preset rejects values outside the design system", () => {
   css.class({ color: "muted", padding: "lg" })
   // @ts-expect-error `color` takes a role (`text`, `muted`, `brand`…), not a hex

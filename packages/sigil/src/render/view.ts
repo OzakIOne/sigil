@@ -416,6 +416,65 @@ class BindBinding extends WatcherNode {
 
 export type Props = Readonly<Record<string, unknown>>
 
+/** One entry of a `class` list: a class name, or a falsy value that adds none. */
+export type ClassName = string | false | null | undefined
+
+/**
+ * A `class` given as a list (`[styles.num, () => up() && styles.up]`): falsy
+ * entries are dropped, and each accessor is its own binding, so a change
+ * reruns that entry alone before the class is written again.
+ */
+export type ClassList = ReadonlyArray<ClassName | Accessor<ClassName>>
+
+/** Writes a `class` list's joined names; each reactive entry fills its own slot. */
+class ClassBinding {
+  readonly host: Host
+  readonly el: HostNode
+  readonly key: string
+  readonly slots: Array<ClassName>
+  written: string | undefined = undefined
+  building = true
+  constructor(host: Host, el: HostNode, key: string, list: ClassList) {
+    this.host = host
+    this.el = el
+    this.key = key
+    this.slots = list.map((entry) =>
+      typeof entry === "function" ? undefined : entry,
+    )
+    list.forEach((entry, index) => {
+      if (typeof entry === "function")
+        new ClassEntry(this, index, entry).start()
+    })
+    this.building = false
+    this.write()
+  }
+  write(): void {
+    if (this.building) return
+    let joined = ""
+    for (const slot of this.slots)
+      if (slot) joined = joined === "" ? slot : `${joined} ${slot}`
+    if (joined === this.written) return
+    this.written = joined
+    this.host.setProp(this.el, this.key, joined)
+  }
+}
+
+class ClassEntry extends WatcherNode {
+  readonly owner: ClassBinding
+  readonly index: number
+  readonly get: Accessor<ClassName>
+  constructor(owner: ClassBinding, index: number, get: Accessor<ClassName>) {
+    super()
+    this.owner = owner
+    this.index = index
+    this.get = get
+  }
+  execute(): void {
+    this.owner.slots[this.index] = this.get()
+    this.owner.write()
+  }
+}
+
 /**
  * Builds one element. A function value for a non-event prop is reactive;
  * `bind` takes a part's reactive binding, which the host normalizes to its
@@ -433,7 +492,9 @@ export const element = <T extends string>(
     for (const key in props) {
       if (key === "children" || key === "ref" || key === "bind") continue
       const value = props[key]
-      if (typeof value === "function" && !key.startsWith("on")) {
+      if (Array.isArray(value) && (key === "class" || key === "className")) {
+        new ClassBinding(host, el, key, value as ClassList)
+      } else if (typeof value === "function" && !key.startsWith("on")) {
         new PropBinding(host, el, key, value as Accessor<unknown>).start()
       } else {
         host.setProp(el, key, value)

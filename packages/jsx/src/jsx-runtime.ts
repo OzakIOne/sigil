@@ -1,6 +1,7 @@
 import {
   type Binding,
   type Child,
+  type ClassList,
   component,
   element,
   type Props,
@@ -46,7 +47,8 @@ type EventHandlers = {
 /** Attributes accept a value or an accessor; an accessor binds the attribute fine-grained. */
 export interface HTMLAttributes extends EventHandlers {
   readonly children?: JsxChild
-  readonly class?: Accessible<string | undefined>
+  /** A class, an accessor of one, or a list of them (falsy entries dropped). */
+  readonly class?: Accessible<string | undefined> | ClassList
   readonly id?: Accessible<string | undefined>
   readonly style?: Accessible<Record<string, string | number | undefined>>
   /** A part's reactive binding from `connect`; the host normalizes it to props. */

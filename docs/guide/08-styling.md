@@ -71,6 +71,18 @@ A reactive `class` picks between classes that were compiled ahead of time. The b
 Build the class names once, outside the accessor, and choose in the accessor: a value computed at runtime
 (`css.class({ color: userInput })`) has no rule in the stylesheet.
 
+A base class and the ones a state adds go in a list. Falsy entries (`false`, `null`, `undefined`, `""`) are
+dropped, and each accessor is its own binding: when its source changes, that entry alone runs again before the
+attribute is written. It works the same in `h` and JSX, on the DOM and the tree host, and server HTML hydrates
+without a rewrite:
+
+```ts snippets/styling.test.ts
+  h.td(
+    { class: [cells.num, () => props.change() > 0 && cells.up] },
+    () => `${props.change()}`,
+  )
+```
+
 ## Only the design system type-checks
 
 ```ts snippets/styling.test.ts
