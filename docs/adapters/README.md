@@ -44,7 +44,7 @@ flowchart LR
 | Kit machines              | `bind={api.trigger}`                                                 | `bind`                        | n/a (no events)               | `bind`, keys mapped to events                  | `{...normalizeProps(api.trigger())}`  | Model mirrors the machine; handlers replayed into messages |
 | Effects / services        | owner tree, one Layer                                                | same                          | same                          | scoped Effect                                  | `SigilProvider`                       | component Layer                                            |
 | Example                   | [todos](../../examples/todos), [dashboard](../../examples/dashboard) | [notes](../../examples/notes) | `builder.test.ts`             | [terminal](../../examples/terminal)            | [react-kit](../../examples/react-kit) | [effect-ui-kit](../../examples/effect-ui-kit)              |
-| Write-up                  | [design.md](../design.md)                                            | [design.md](../design.md)     | [findings.md](../findings.md) | [terminal.md](terminal.md)                     | [react.md](react.md)                  | [effect-ui.md](effect-ui.md)                               |
+| Write-up                  | [design.md](../design.md)                                            | [design.md](../design.md)     | [hosts](../guide/04-hosts.md) | [terminal.md](terminal.md)                     | [react.md](react.md)                  | [effect-ui.md](effect-ui.md)                               |
 
 Bundle sizes (all JS chunks, gzip, from `pnpm build`, 2026-12-13): dashboard 74.8 kB, todos 77.8 kB, notes
 85.1 kB, effect-ui-kit 107.2 kB (effect/ui + sigil), react-kit 123.4 kB (React + sigil + kit). Every sigil app
@@ -91,19 +91,17 @@ reactive:
 
 ## What the adapters taught us
 
-- **Renderers commit at different times.** The dialog focused its content one tick after opening. That was
-  enough for sigil's DOM host (synchronous) and for happy-dom, but not for effect/ui in Chrome, which renders
-  on its next pass. The kit now waits for the content to be visible (`whenVisible`, at most 10 frames) before
-  focusing. A `commit()` hook on `Host` would make this explicit for sigil's own hosts.
+- **Renderers commit at different times.** sigil's DOM host and happy-dom commit synchronously; effect/ui in
+  Chrome renders on its next pass. So the kit waits for the dialog's content to be visible (`whenVisible`, at
+  most 10 frames) before focusing it. A `commit()` hook on `Host` would make this explicit for sigil's own hosts.
 - **Callback prop bags vs message-based frameworks.** zag-style bags carry callbacks; effect/ui wants handlers
   that return messages. The effect/ui binding replays the callback against a recording `send`. It works because
   the kit calls `preventDefault` exactly when it sends. Event descriptors next to callbacks would remove the trick.
 - **Prop naming is per framework.** DOM bags (`tabindex`, `class`) need `normalizeProps` for React (`tabIndex`,
   `className`), as in zag.
-- **Schema duplication** (fixed by moving to effect-machine). effect/ui needs Schemas for Model, messages and
-  command args, so machine state and event types used to be written twice. effect-machine states and events
-  are Schemas, and the kit exports them.
-- **Event types must be renderer-neutral.** `Tabs` `onKeyDown` now takes `{ key, preventDefault }`, which a DOM
+- **One Schema per state and event.** effect/ui needs Schemas for Model, messages and command args.
+  effect-machine states and events are Schemas, and the kit exports them, so they are written once.
+- **Event types must be renderer-neutral.** `Tabs` `onKeyDown` takes `{ key, preventDefault }`, which a DOM
   event, a React synthetic event and a terminal key all satisfy.
 - **StrictMode double mounts** start an actor twice in dev; the React binding stops it on cleanup and spawns
   again, and takes DOM ids from `useId()` so they survive the restart.
@@ -111,7 +109,7 @@ reactive:
 ## Suggested core changes (collected from the adapters, not made yet)
 
 1. `Host.commit?()` called once per flush of the signal engine (terminal batching, effect/ui-like hosts).
-2. Kit `connect` returns event descriptors next to callbacks (the kit now exports Schemas for states and
-   events, via effect-machine).
+2. Kit `connect` returns event descriptors next to callbacks (the kit exports Schemas for states and events,
+   via effect-machine).
 3. `Elements.get` abstracted, so focus/dismiss effects can target non-DOM hosts.
 4. Export the element-id format (`makeElements` is exported; the `${base}:${part}` shape is not documented as stable).

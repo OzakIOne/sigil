@@ -112,7 +112,7 @@ export const mountEffectUi = () =>
 // `/items/:id` with a number `id` and a string `tab` search param.
 export const routeProbes = () => {
   // A missing route param.
-  // @ts-expect-error sigil: `params` is required (fixed 2026-12-10; it used to compile)
+  // @ts-expect-error sigil: `params` is required
   Link({ to: itemRoute, children: "x" })
   // @ts-expect-error sigil: `route.href` does require `params`
   itemRoute.href()

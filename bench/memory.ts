@@ -13,8 +13,8 @@ import type { Browser } from "playwright-core"
 import { here, serve } from "./browser/serve.ts"
 
 const rows = 10_000
-// The goal is 1.5× Solid. Measured 2026-12-12: sigil was 2.12× (32.8 MB
-// against 15.5 MB), so the gate holds that number +20% until it improves.
+// The goal is 1.5× Solid. The gate is 2.55×: 2.12× (32.8 MB against 15.5 MB,
+// measured 2026-12-12) +20%.
 const allowed = 2.55
 const impls = ["sigil", "solid"] as const
 

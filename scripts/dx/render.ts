@@ -46,7 +46,6 @@ interface Results {
   >
   readonly typecheck: Record<Stack, { ms: number }>
   readonly errors: Record<Stack, ReadonlyArray<ErrorRow>>
-  readonly errorsBefore?: ReadonlyArray<ErrorRow>
   readonly facts: {
     scaffold: Record<Stack, { value: string; steps: number }>
     devtools: Record<Stack, { value: string }>

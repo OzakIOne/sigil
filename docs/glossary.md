@@ -1,13 +1,12 @@
 # Glossary
 
 One word per idea, the same in code and docs. `pnpm check` runs
-[`scripts/check-docs.mjs`](../scripts/check-docs.mjs), which fails on the retired words at the bottom of this
-page and on guide snippets that no longer match the code.
+[`scripts/check-docs.mjs`](../scripts/check-docs.mjs), which fails on guide snippets that differ from the code.
 
 ## Naming rules
 
 - **"Context" means only the router's context**: the record `beforeLoad` builds for child routes. Effect's
-  `Context` is called **services**. Values passed down the owner tree are **provided** and **injected**.
+  `Context` is called **services**. A value given to the components of one view is a **subtree service**.
 - **"Scope" means only an Effect `Scope`.** A state's lifetime is a Scope; a machine's DOM ids are its
   **elements**.
 - **"Service" means only an Effect service** (`Context.Service`). A running machine is an **actor**.
@@ -153,35 +152,3 @@ module. `sigil/machine` only adds the renderer side.
 | **atomic class**      | One class per (condition, property, value), shared by every element that uses it; written at build time.      | `design()` (Vite plugin), `yumcss:css` |
 | **design vocabulary** | yumcss's host-neutral style objects (`$frame`, `$layout`, `$text`), lowered to CSS or to terminal props.      | `box(...)`, `text(...)`                |
 | **style backend**     | What lowers the design vocabulary for one host: CSS on the web, `@sigil/terminal` props in a terminal.        | `@sigil/design/terminal`               |
-
-## Retired words
-
-`check-docs.mjs` rejects these outside `docs/research/` (research describes other products in their own words).
-
-| Retired                                                     | Use                                                                         |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `renderSync`                                                | `renderUnsafe`                                                              |
-| `startSync`, `startUnsafe`, `Machine.start` (sigil)         | `useMachine`, or effect-machine's `Machine.spawn`                           |
-| `mountScoped`                                               | `mount` (Effect)                                                            |
-| `root(` from `sigil/signal`                                 | `owner(`                                                                    |
-| `contextKey`, `ContextKey`, `provideContext`, `readContext` | `provideService(view, Tag, service)`                                        |
-| `MachineScope`, a machine's `scope`, `Machine.Elements`     | `Elements`, `elements`                                                      |
-| `Machine.Service`, `Machine.Actor`, a machine's `service`   | effect-machine `ActorRef`, `handle.actor`                                   |
-| `Machine.Handle`, `Machine.anatomy`                         | `Handle`, `anatomy` from `sigil/machine`                                    |
-| `sync:`, `reconcile:`, `setProps`                           | a controlled prop sends an event                                            |
-| `Machine.transition`                                        | `simulate`                                                                  |
-| `Ctx`, `TransitionCtx`, `StateArgs`, `TransitionArgs`       | effect-machine handler contexts                                             |
-| `RouteApi`                                                  | `MatchHandle`                                                               |
-| `data-scope`                                                | `data-component`                                                            |
-| `useService(Tag)`                                           | `yield* Tag` in a component body                                            |
-| `useMatch(route)`                                           | the match a page receives: `Route.page(route, (match) => …)`                |
-| `fork(effect)` (sigil)                                      | `yield* Effect.forkScoped(effect)` in a component body                      |
-| `services()`, `ServicesKey`                                 | the services in a view's type, `R` of `View<Tag, E, R>`                     |
-| `injectionKey`, `provide` / `inject` (sigil)                | `provideService(view, Tag, service)`, `yield* Tag`                          |
-| `useRouter()`, `usePending()`, `RouterProvider`             | `yield* Router`, `router.pending`, `provideService`                         |
-| `History.browser()`, `History.memory(url)`                  | `History.layerBrowser`, `History.layerMemory(url)`                          |
-| `RouterView({ router })`                                    | `RouterView()` with the `Router` service                                    |
-| `signal(`, `batch(`, `Signal` from `sigil/signal`           | a machine's state, read with `handle.select` / `handle.project`             |
-| `action(`, `ActionMode`                                     | a state's `.task` in a machine                                              |
-| `optimistic(`                                               | machine state dropped by the failure event's transition                     |
-| `taskMachine`, `TaskMachine`, `TaskState`, `TaskEvent`      | `valueMachine` with `run`, `WorkingValueMachine`, `ValueState`, `WorkEvent` |

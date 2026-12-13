@@ -86,7 +86,7 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 - **Body**: `render(component(() => …)(), node)` from `sigil/dom`, run in the mount's Scope. The view is
   built under a fresh sigil owner, with the component's Effect services, so `Effect.forkScoped` or `resource`
   inside the island can use them. It must run inside `component`: building the view outside it leaves
-  `onCleanup` without an owner. The first test caught this.
+  `onCleanup` without an owner.
 - **Props in**: the mount's `changes` Stream is read with `fromStream(changes, initial)`, an inbound value, not
   app state. effect/ui compares args with the Schema equivalence, so only a real change reaches sigil, and only
   the regions that read `args()` update. The `<button>` node stays the same (tested).
@@ -96,21 +96,21 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 
 ## 3. Mismatches between state machines + callbacks and TEA messages
 
-### Gone with effect-machine
+### Handled by effect-machine
 
-- **Schemas declared twice.** States and events are now kit's Schemas (`State(...)`/`Event(...)`). Messages,
+- **One Schema per state and event.** States and events are kit's Schemas (`State(...)`/`Event(...)`). Messages,
   the Model and the `Send` args use them directly; the example and the test declare none. Their types are
   `Schema.Codec<Variants & Brand, unknown>`: the brand works as a Model field, a message field and Command
-  args (tsc, tests and the example build agree). A hand-written `Schema.TaggedStruct("Ready", …)` is now
+  args (tsc, tests and the example build agree). A hand-written `Schema.TaggedStruct("Ready", …)` is
   rejected, because it lacks the brand: only values built by kit's constructors or decoded by kit's Schema
   fit. One limit: the Encoded side is typed `unknown`, so code that encodes a Model or a message (devtools,
   SSR) gets no typed encoded payload.
-- **Copied id format.** The view and the actor both call sigil's `makeElements(name, id)`.
-- **A stub actor in the view.** The `Handle` no longer carries props, a subscribe or tag queries. `handle.actor`
+- **One id format.** The view and the actor both call sigil's `makeElements(name, id)`.
+- **The real actor in the view.** The `Handle` carries no props, subscribe or tag queries. `handle.actor`
   is the real `ActorRef`, kept in a per-binding map from id to actor while the Layer lives.
-- **`event` option.** `make` takes the event Schema from `machine.eventSchema`.
+- **Event Schema.** `make` takes the event Schema from `machine.eventSchema`.
 
-### Still there
+### Open
 
 1. **Events are data in effect/ui and callbacks in kit.** effect/ui handlers return a message from a plain
    payload (`{ key, shift, … }`), never a DOM event. kit bags hold closures that call `send` and
@@ -135,7 +135,7 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
    **not verified in a browser** here.
 6. **Unmount does not wait for the stop.** The release calls `actor.client.stop()`, which forks the stop.
    Awaiting `actor.stop` hangs the `TestHost` teardown (observed: the tabs test never finishes): the stop
-   runs on a detached fiber, and the host's test Scheduler likely no longer drives it once the test is over.
+   runs on a detached fiber, and the host's test Scheduler likely does not drive it after the test ends.
    On `BrowserHost` both work.
 7. **Machine effects assume the real DOM.** On `TestHost` (Play) `elements.get` finds nothing. Tabs still
    pass there; the Dialog test needs `BrowserHost`.
@@ -158,7 +158,7 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 - kit `connect`: optionally emit **event descriptors** (`onClick: { _tag: "Toggle" }` and a key table
   `onKeyDown: { ArrowRight: Move(next) }`) next to the callbacks. Message-based renderers (effect/ui,
   terminals, native) could then map them without replaying closures, and the tab focus after a key would
-  no longer depend on reading the actor right after a send.
+  not depend on reading the actor right after a send.
 - kit `setup`: return the initial state next to `input`, which would also cover mismatch 2.
 
 ## 6. Lessons

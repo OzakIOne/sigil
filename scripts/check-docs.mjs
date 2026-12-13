@@ -1,7 +1,6 @@
 // Keeps the docs honest:
 // 1. every ```ts <file> block in docs/guide is copied from that file (whitespace and trailing commas ignored);
-// 2. retired words (docs/glossary.md, "Retired words") appear nowhere but the glossary and docs/research;
-// 3. the errors table of packages/sigil/AGENTS.md is the one made from packages/sigil/src/diagnostics/codes.ts
+// 2. the errors table of packages/sigil/AGENTS.md is the one made from packages/sigil/src/diagnostics/codes.ts
 //    (`node scripts/check-docs.mjs --write` writes it).
 import fs from "node:fs"
 import path from "node:path"
@@ -44,119 +43,6 @@ for (const file of walk(path.join(root, "docs/guide")).filter((f) =>
   }
 }
 
-const retired = [
-  [/\brenderSync\b/, "renderUnsafe"],
-  [
-    /\b(?:startSync|startUnsafe)\b|\bMachine\.(?:transition|Actor|Elements|Handle|anatomy)\b/,
-    "useMachine / Machine.spawn / simulate / Elements / Handle / anatomy",
-  ],
-  [
-    /\breconcile:|\b(?:actor|handle|service|machine)\.setProps\b/,
-    "a controlled prop that sends an event",
-  ],
-  [/\bmountScoped\b/, "mount"],
-  [
-    /import \{[^}]*\broot\b[^}]*\} from "(?:sigil\/signal|\.\.?\/(?:signal\/)?core\.ts)"/,
-    "owner from sigil/signal",
-  ],
-  [
-    /\b(?:contextKey|ContextKey|provideContext|readContext|injectionKey|InjectionKey)\b/,
-    "provideService(view, Tag, service)",
-  ],
-  [
-    /\b(?:useRouter|usePending)\(|<RouterProvider router=|\bRouterView\(\{ router/,
-    "yield* Router / router.pending / provideService / RouterView()",
-  ],
-  [
-    /\bHistory\.(?:browser|memory)\(/,
-    "History.layerBrowser / History.layerMemory(url)",
-  ],
-  [
-    /\bMachineScope\b|\bscope\.(?:id|element)\(/,
-    "Machine.Elements / elements.id / elements.get",
-  ],
-  [
-    /\bMachine\.Service\b|\b(?:handle|dialog|tabs|machine)\.service\b/,
-    "Machine.Actor / .actor",
-  ],
-  [/\bTransitionCtx\b|\bCtx</, "StateArgs / TransitionArgs"],
-  [/\bRouteApi\b/, "MatchHandle"],
-  [/data-scope/, "data-component"],
-  [/\buseService\b/, "`yield* Tag` in a component body"],
-  [
-    /\buseMatch\b/,
-    "the match a page receives: Route.page(route, (match) => …)",
-  ],
-  [
-    /(?<![.\w])fork\(|import \{[^}]*\bfork\b[^}]*\} from "sigil\/signal"/,
-    "`yield* Effect.forkScoped(effect)` in a component body",
-  ],
-  [/\bServicesKey\b/, "the services in a view's type, View<Tag, R>"],
-  [
-    /(?<![.\w$])action\(|\bActionMode\b/,
-    "a state's `.task` in a machine (docs/guide/02-effects.md)",
-  ],
-  [
-    /(?<![.\w$])optimistic\(/,
-    "machine state dropped by the failure event's transition",
-  ],
-  [
-    /\b(?:taskMachine|TaskMachine|TaskState|TaskEvent)\b/,
-    "valueMachine with run / WorkingValueMachine / ValueState / WorkEvent",
-  ],
-]
-// App state is written by machines only: these names left `sigil/signal`. Imports span lines, so they are
-// matched on the whole file.
-const retiredImports = new Set([
-  "signal",
-  "batch",
-  "Signal",
-  "action",
-  "ActionMode",
-  "optimistic",
-])
-const signalImport =
-  /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"sigil\/signal"/g
-const sources = [
-  "packages",
-  "examples",
-  "bench",
-  "docs",
-  "README.md",
-  "AGENTS.md",
-]
-  .map((p) => path.join(root, p))
-  .flatMap((p) => (fs.statSync(p).isDirectory() ? walk(p) : [p]))
-  .filter((f) => !f.endsWith(path.join("docs", "glossary.md")))
-for (const file of sources) {
-  const text = fs.readFileSync(file, "utf8")
-  for (const match of text.matchAll(signalImport)) {
-    const names = match[1]
-      .split(",")
-      .map(
-        (name) =>
-          name
-            .trim()
-            .replace(/^type\s+/, "")
-            .split(/\s+as\s+/)[0],
-      )
-      .filter((name) => retiredImports.has(name))
-    if (names.length > 0)
-      failures.push(
-        `${path.relative(root, file)}:${text.slice(0, match.index).split("\n").length}: retired import ${names.join(", ")} from sigil/signal, use a machine's state with handle.select / handle.project (docs/glossary.md)`,
-      )
-  }
-  const lines = text.split("\n")
-  lines.forEach((line, i) => {
-    for (const [pattern, replacement] of retired) {
-      if (pattern.test(line))
-        failures.push(
-          `${path.relative(root, file)}:${i + 1}: retired word, use ${replacement} (docs/glossary.md)`,
-        )
-    }
-  })
-}
-
 const agentsFile = path.join(root, "packages/sigil/AGENTS.md")
 const agents = fs.readFileSync(agentsFile, "utf8")
 const cell = (text) => text.replace(/\|/g, "\\|")
@@ -192,4 +78,6 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(failure)
   process.exit(1)
 }
-console.log("docs: snippets match their sources, no retired words")
+console.log(
+  "docs: snippets match their sources, the errors table matches its codes",
+)

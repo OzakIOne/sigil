@@ -1,7 +1,7 @@
 # Performance and bundle size
 
-Measured 2026-12-13 on one machine (AMD Ryzen 5 3600, headless Chrome 158, Node 26.13), after app state moved
-to machines. Gaps under 10% are noise. Reproduce:
+Measured 2026-12-13 on one machine (AMD Ryzen 5 3600, headless Chrome 158, Node 26.13). Gaps under 10% are
+noise. Reproduce:
 
 ```sh
 cd bench/dom && nix develop ../.. -c pnpm exec vite build && nix develop ../.. -c pnpm exec vite preview --port 4173 &
@@ -39,8 +39,8 @@ create 1k, select and update. sigil uses the most memory:
 7.0 MB for 1k rows, against Solid's 3.6 MB. `pnpm bench:memory` (10,000 rows) measures 38.1 MB against Solid's
 15.5 MB, 2.46×; the gate fails above 2.55×.
 
-The cost is the projection: each row is a `Proxy` with a signal per property read, on top of the owner and the
-bindings a row had before.
+The cost is the projection: each row is a `Proxy` with a signal per property read, on top of the row's owner and
+bindings.
 
 ## Why it is fast
 
@@ -71,9 +71,9 @@ The two-route app is smaller than the counter because its page is a lazy chunk a
 differently; both carry the same floor.
 
 That floor is the Effect runtime, Schema (states and events are Schemas) and effect-machine (actor, mailbox,
-transitions): any app with state pays it, since its state is a machine. The counter was 2.6 kB when it held its
-count in a signal, with no Effect; Solid's counter is 11.4 kB. [bundle.test.ts](../packages/sigil/test/bundle.test.ts)
-fails if the counter passes 63.5 kB (57.7 kB when the budget was set, +10%).
+transitions): any app with state pays it, since its state is a machine. Solid's counter is 11.4 kB.
+[bundle.test.ts](../packages/sigil/test/bundle.test.ts) fails if the counter passes 63.5 kB (its measured size,
+57.7 kB, +10%).
 
 effect-machine's package.json has no `"sideEffects": false`; `@sigil/vite` marks it side-effect free so unused
 modules such as its test harness are dropped. The flag belongs upstream.
@@ -123,7 +123,7 @@ builds it twice, as written and with every page imported eagerly, and loads both
 | split | hover, then click Settings | 2 chunks fetched on hover |         | click→render 54 ms |
 | eager | hover, then click Settings |          nothing to fetch |         | click→render 54 ms |
 
-Splitting saves little now: the shared floor (Effect, Schema, effect-machine) is most of every page. The home
+Splitting saves little: the shared floor (Effect, Schema, effect-machine) is most of every page. The home
 page downloads 2% less JS; opening the settings page directly costs 3.2 kB more over three more requests.
 Hovering a link fetches the page's chunks before the click, and the click renders as fast as in the eager build.
 

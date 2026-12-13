@@ -14,8 +14,7 @@
   `bind`.
 - A bug fix comes with a regression test. Router and kit behaviour is tested through the DOM (happy-dom).
 - Visual changes: run `pnpm dev` and check the page in a browser.
-- Use the words in `docs/glossary.md`, in code and docs. A new concept gets a glossary row; a renamed one
-  goes to its "Retired words" table and `scripts/check-docs.mjs`.
+- Use the words in `docs/glossary.md`, in code and docs. A new concept gets a glossary row.
 - Guide code blocks are copied from `docs/guide/snippets/*.test.ts` and labelled with that path; change the
   snippet test first, then copy it. `pnpm check` fails when they differ.
 

@@ -161,7 +161,7 @@ export const domHost: Host = {
  * Renders into a DOM container under a fresh owner, outside Effect; returns
  * its dispose. Only for views that need nothing, not even a Scope: a view with
  * Effect component bodies, or JSX (whose type cannot say), needs `render`. In
- * exchange a signals-only app does not bundle Effect.
+ * exchange an app rendered only with it does not bundle Effect.
  */
 export const renderUnsafe = <C extends Child>(
   child: C &

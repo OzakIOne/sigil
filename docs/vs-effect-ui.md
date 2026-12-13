@@ -2,7 +2,7 @@
 
 The same apps, written idiomatically in sigil and in effect/ui (`effect/ui` from effect 4.2.0), measured the
 same way. Every number below comes from a script in [bench/](../bench) that you can rerun. Measured
-2026-12-13, after sigil's app state moved to machines, on one machine: AMD Ryzen 5 3600 (12 threads), 62 GB
+2026-12-13 on one machine: AMD Ryzen 5 3600 (12 threads), 62 GB
 RAM, headless Chrome 158, Node 26.13. The machine was shared with other work, so treat differences under ~10%
 as noise.
 
@@ -160,7 +160,7 @@ a user ships.
 Sources: [counter.sigil.ts](../bench/vs/counter.sigil.ts), [counter.effectui.ts](../bench/vs/counter.effectui.ts),
 [todo.sigil.ts](../bench/vs/todo.sigil.ts), [todo.effectui.ts](../bench/vs/todo.effectui.ts). Both floors
 are the Effect runtime and Schema (every Model, message, machine state and event is one), plus the renderer;
-sigil adds effect-machine. Since sigil's state moved to machines, the two ship the same size within 1 kB.
+sigil adds effect-machine. The two ship the same size within 1 kB.
 
 ## 4. Startup
 
@@ -285,5 +285,5 @@ still re-runs the reading component's `view` (§1). This was read in the source
 
 **Finding in Effect itself:** `Sse.decode`, `decodeSchema` and `decodeDataSchema` surface a `retry:` line as a
 stream failure. By the SSE spec, `retry:` only sets the reconnection delay; servers commonly send it first, so a
-consumer built on those channels drops the connection after the first event. That is what the dashboard did
-until `sigil/sse` switched to `Sse.makeParser`. Worth reporting upstream.
+consumer built on those channels drops the connection after the first event, so `sigil/sse` uses `Sse.makeParser`.
+Worth reporting upstream.

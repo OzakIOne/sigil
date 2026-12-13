@@ -76,7 +76,6 @@ const nav: ReadonlyArray<readonly [string, string]> = [
   ["dx.html", "DX"],
   ["vs-effect-ui.html", "vs effect/ui"],
   ["performance.html", "Performance"],
-  ["effect-review.html", "Reviews"],
   ["glossary.html", "Glossary"],
   ["design.html", "Design"],
 ]
@@ -403,7 +402,6 @@ const cards = `<div class="cards">
 <a href="code.html"><b>Code side by side</b>The same counter, todo list and router app in the four stacks.</a>
 <a href="dx.html"><b>Developer experience</b>Feedback loop, error messages, observability, testability.</a>
 <a href="guide/index.html"><b>Guide</b>One short page per concept; every snippet runs as a test.</a>
-<a href="effect-review.html"><b>Adversarial reviews</b>Two reviews of how sigil uses Effect, and what was fixed.</a>
 </div>`
 
 for (const file of docs) {

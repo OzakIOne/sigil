@@ -8,8 +8,7 @@ import { expect } from "vitest"
 /**
  * The smallest app: a counter whose count is a machine's state, read with
  * `select`, rendered with `render`. Machines bring Effect, effect-machine and
- * Schema. Measured 2026-12-12: 57,704 B gzip (the signals-only counter it
- * replaced was 3,111 B, without Effect); the budget is that +10%.
+ * Schema. Measured 2026-12-12: 57,704 B gzip; the budget is that +10%.
  */
 const budget = 63_474
 

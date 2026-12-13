@@ -67,7 +67,7 @@ Why:
 - **Uniform code.** A counter, a form and a dialog are written the same way, by people and by agents.
 
 How fine-grained updates are kept. The signal graph ([§1](#1-the-signal-engine-synchronous-core-effect-around-it))
-is still the engine; it is no longer what apps write. `useMachine` subscribes to the actor, and on each
+is the engine behind them; apps do not write to it. `useMachine` subscribes to the actor, and on each
 snapshot it updates two kinds of readers ([machine/signal.ts](../packages/sigil/src/machine/signal.ts)):
 
 - `handle.select(f, equals?)` is a computed of `f(state)` that notifies only when its value changes
@@ -120,8 +120,7 @@ when the component is removed; it must not wait (load with `resource`).
 
 ## 2. Views: regions instead of a VDOM
 
-Since the adapters work, the code below lives in `render/view.ts` behind a `Host` port; the DOM is one host
-among several. See [adapters/README.md](adapters/README.md). The default syntax is the typed `h` builder;
+The code below lives in `render/view.ts` behind a `Host` port; the DOM is one host among several. See [adapters/README.md](adapters/README.md). The default syntax is the typed `h` builder;
 JSX is the optional `@sigil/jsx` package.
 
 [`render/view.ts`](../packages/sigil/src/render/view.ts), with the DOM host in
@@ -183,7 +182,7 @@ configuration (`modal`, `autoCloseMs`, …) read by the machine, and `setup(inpu
 renderer's `useMachine` takes. A controlled prop is an event the renderer sends when the prop changes
 (`Dialog.follow(open)`); there is no props reconciliation inside the machine.
 
-Two costs, measured while porting:
+Two costs:
 
 - **Stopping is asynchronous.** `actor.client.stop()` interrupts the current state's work a moment after
   the owner is disposed, not before `dispose` returns. A document listener of a just-removed dialog can see
@@ -319,7 +318,7 @@ Layer's Scope closes.
   (dialog ARIA, focus, Escape, outside pointer, controlled; tabs keyboard). `pnpm coverage` holds line, branch,
   function and statement thresholds.
 - `pnpm check`: Vite build, `tsc` with the Effect language-service diagnostics, oxlint, Prettier,
-  `scripts/check-docs.mjs` (guide snippets, retired words, the errors table) and `scripts/proofs.ts` (the
+  `scripts/check-docs.mjs` (guide snippets, the errors table) and `scripts/proofs.ts` (the
   mistakes in `forbidden/` must not compile, with their exact errors).
 - Browser gates in headless Chrome: `pnpm bench:leaks` (mount and unmount a list, an open dialog and a routed
   app 50 times; DOM nodes, listeners and heap must not grow), `pnpm bench:memory` (heap after 10,000 rows
@@ -327,37 +326,22 @@ Layer's Scope closes.
 - The example was driven in headless Chrome: preload-then-click renders in ~50 ms, note 3 keeps the old page
   then shows "Loading…", a superseded click wins, `Add note` shows pending then invalidates, typed search
   round-trips, `/admin` redirects and comes back after sign-in, tabs and dialog work by keyboard,
-  unknown URLs render inside the shell. That run found a real bug (regions leaking nodes inserted by nested
-  regions), fixed with a regression test.
+  unknown URLs render inside the shell.
 
 ## Next steps
 
-Ordered by value for the effort. Numbers refer to the ranked ideas in
-[solid-and-atom.md §4](research/solid-and-atom.md) and [ecosystem.md §5](research/ecosystem.md).
+Ordered by value for the effort. The ideas come from [solid-and-atom.md §4](research/solid-and-atom.md) and
+[ecosystem.md §5](research/ecosystem.md).
 
 1. **Split `watch` into compute + apply and forbid writes inside computations** (S; Solid). `resource`
-   currently writes its result signal from inside a watcher, which re-enters the flush. With machines as the
-   only app writers, the remaining writers are the framework's.
-2. ~~**Reactivity-key invalidation**~~ (done): a route's `reactivityKeys` registers its loader with Effect's
-   `Reactivity`; invalidating a key refreshes a shown match in place and drops a hidden one from the cache.
-   Writes use `Reactivity.mutation`. Use string keys (`"note:3"`): record keys over-invalidate in effect
-   4.2.0.
-3. ~~**A keyed `query`**~~ (done: `sigil/query`) shared by loaders and components (M; solid-router `query`, Effect UI `Query`), on the
-   router's cache and lifetimes, with `AsyncResult` entries.
-4. **Async computeds as fibers**: `computed.effect(() => Api.user(id()))` (M; Atom `makeEffect`).
-5. ~~**Quiet refetches**~~ (done: `match.refreshing`, `refreshError`) (S/M; Solid's pending rule, `AsyncResult` `E`).
-6. **Less accessor tax**: cached tagged templates with `cloneNode` (no build step), or
+   writes its result signal from inside a watcher, which re-enters the flush. Machines are the only app
+   writers, so the remaining writers are the framework's.
+2. **Async computeds as fibers**: `computed.effect(() => Api.user(id()))` (M; Atom `makeEffect`).
+3. **Less accessor tax**: cached tagged templates with `cloneNode` (no build step), or
    `babel-plugin-jsx-dom-expressions` targeting `sigil/dom`; plus root event delegation (M).
-7. ~~**Optimistic overlays**~~ (replaced by machine state): an item shown before its write finishes is state
-   of the machine whose `.task` writes it, dropped by the failure event's transition.
-8. **Navigation API + view transitions + blocking** (a blocker as a machine) (M).
-9. ~~**SSR**~~ (done: `sigil/server`, `hydrate`, live channel): run the navigation fiber on the server, dehydrate loader results with Atom's `Hydration` format
-   through Schema, hydrate the same match ids (L).
-10. ~~**Inspector + devtools/MCP**~~ (done: `sigil/log`, `sigil/devtools`): navigations, loaders, reloads, live
-    invalidations, machine transitions and diagnostics in one log stamped with span ids, sent to an MCP
-    server (`list_pages`, `get_log`, `get_trace`, `get_diagnostics`). Machine hierarchy is still open (L).
-11. ~~**Outbox**~~ (done: `sigil/outbox`): writes saved in a `KeyValueStore` before they are sent, in order, with idempotency keys kept across sessions; refused ones become dead letters (Spar's `Outbox`).
-12. **Dehydrate machine state** (M): a `useMachine` option naming the actor, so `renderPage` encodes its state
-    with the machine's Schema and the browser's actor starts from it instead of `initial`.
-13. **Projections without a proxy per object** (S/M): rows read through `project` cost a `Proxy` and a signal
-    per property read; measure against the 10,000-row bench and compile known shapes to plain getters.
+4. **Navigation API + view transitions + blocking** (a blocker as a machine) (M).
+5. **Machine hierarchy in the event log** (L).
+6. **Dehydrate machine state** (M): a `useMachine` option naming the actor, so `renderPage` encodes its state
+   with the machine's Schema and the browser's actor starts from it instead of `initial`.
+7. **Projections without a proxy per object** (S/M): rows read through `project` cost a `Proxy` and a signal
+   per property read; measure against the 10,000-row bench and compile known shapes to plain getters.

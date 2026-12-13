@@ -7,9 +7,8 @@ from [results.json](../scripts/dx/results.json), written by the scripts in [scri
 
 Stacks: sigil (this repo), `effect/ui` from effect 4.2.0, TanStack Router 1.171 + React 19, Solid 2.0 +
 @solidjs/router 2.0. Measured 2026-12-13 on an AMD Ryzen 5 3600, Node 26.13, headless Chrome, on a machine
-shared with other work (timings ±15%). sigil's HMR row was re-run on 2026-12-13 with
-[hmr.ts](../scripts/dx/hmr.ts) (202 ms, full reload); the other stacks' HMR rows come from the 2026-12-10 run, as
-their code did not change.
+shared with other work (timings ±15%). sigil's HMR row comes from a 2026-12-13 run of
+[hmr.ts](../scripts/dx/hmr.ts) (202 ms, full reload), the other stacks' HMR rows from a 2026-12-10 run.
 
 ## What was measured
 
@@ -64,7 +63,7 @@ Reading the table:
   moves time, and machines are tested with `simulate` without rendering. Since app state lives only in machines,
   a component's behaviour is its machine's transitions. effect/ui goes furthest (`Story.explore` checks every
   order of messages).
-- **Observability is no longer a gap.** With `EventLog.layer()` sigil records each navigation, loader, reload,
+- **Observability comes from the event log.** With `EventLog.layer()` sigil records each navigation, loader, reload,
   invalidation, machine transition and diagnostic, with its Effect span's trace id. `Devtools.layer` serves that
   log to agents over MCP (`get_log`, `get_trace`, `get_diagnostics`). It has no in-page inspector, unlike
   effect/ui and React.

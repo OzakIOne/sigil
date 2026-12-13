@@ -14,7 +14,7 @@ references, is in [`research/`](research/):
 | [state-machines.md](research/state-machines.md)       | zag-js, Ark UI, XState v5, effect-machine, TEA vs statecharts                                |
 | [solid-and-atom.md](research/solid-and-atom.md)       | Solid 2 and Effect Atom in depth                                                             |
 
-Measured 2026-12-13, after sigil's app state moved to machines, on one machine: AMD Ryzen 5 3600 (12 threads),
+Measured 2026-12-13 on one machine: AMD Ryzen 5 3600 (12 threads),
 62 GB RAM, headless Chrome 158, Node 26.13. The machine was shared with other work. **Treat gaps under 10% as noise**; medians, no confidence intervals.
 
 ## Summary
@@ -133,7 +133,7 @@ Each app built alone as an application by Vite 8 with `@sigil/vite`'s tree-shaki
 | two-route app, in kB |  52.7 |     109.7 |                92.7 |    22.4 |
 
 sigil and effect/ui share a floor: the Effect runtime and Schema. sigil adds effect-machine, because every
-piece of state is a machine; the counter held its count in a signal and was 2.6 kB before that.
+piece of state is a machine.
 
 The two-route app ([router.sigil.ts](../bench/vs/router.sigil.ts) and its siblings): `/` and `/items/:id` with
 a number param, a `tab` search param with a default, data that waits a configurable delay, and the item page in
@@ -196,7 +196,7 @@ A caught mistake carries `@ts-expect-error` in [types.ts](../bench/vs/types.ts) 
 | counter     | 26 / 178  | 22 / 182  | 12 / 81                    | 9 / 70   |
 | list + form | 104 / 755 | 78 / 609  | 66 / 399                   | 63 / 389 |
 
-sigil is now the longest: each piece of state is a machine with a Schema, named events and transitions, where
+sigil is the longest: each piece of state is a machine with a Schema, named events and transitions, where
 React and Solid set a value in a handler. Like effect/ui's Model and messages, it buys a log of every change
 (the event log, served to agents over MCP) and state that can be encoded.
 

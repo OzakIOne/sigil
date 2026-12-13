@@ -677,68 +677,6 @@
       }
     ]
   },
-  "errorsBefore": [
-    {
-      "mistake": "link-target",
-      "label": "Typo in a link's target route",
-      "detection": "type error",
-      "message": "TS2552: Cannot find name 'notRoute'. Did you mean 'noteRoute'?",
-      "length": 62,
-      "namesFix": true,
-      "linksDocs": false,
-      "note": ""
-    },
-    {
-      "mistake": "data-field",
-      "label": "Typo in a loader data field",
-      "detection": "type error",
-      "message": "TS2551: Property 'titel' does not exist on type '{ id: number; title: string; }'. Did you mean 'title'?",
-      "length": 103,
-      "namesFix": true,
-      "linksDocs": false,
-      "note": ""
-    },
-    {
-      "mistake": "invalid-child",
-      "label": "Invalid child (div in ul)",
-      "detection": "type error",
-      "message": "TS2769: No overload matches this call.\n  The last overload gave the following error.\n    Argument of type 'View<\"div\">' is not assignable to parameter of type 'Only<\"li\">'.\n      Type 'View<\"div\">' is not assignable to type 'View<\"li\">'.\n        Type '\"div\"' is not assignable to type '\"li\"'.",
-      "length": 292,
-      "namesFix": true,
-      "linksDocs": false,
-      "note": ""
-    },
-    {
-      "mistake": "missing-service",
-      "label": "Service / context not provided",
-      "detection": "runtime error",
-      "message": "Service not found: dx/Notes",
-      "length": 27,
-      "namesFix": false,
-      "linksDocs": false,
-      "note": ""
-    },
-    {
-      "mistake": "outside-route",
-      "label": "Route data read outside its route",
-      "detection": "logged error",
-      "message": "sigil navigation failed Error: useMatch: /notes/:id is not in the current branch",
-      "length": 80,
-      "namesFix": false,
-      "linksDocs": false,
-      "note": "on screen: \"\""
-    },
-    {
-      "mistake": "non-reactive",
-      "label": "Reactive value read once",
-      "detection": "silent",
-      "message": "",
-      "length": 0,
-      "namesFix": false,
-      "linksDocs": false,
-      "note": ""
-    }
-  ],
   "facts": {
     "scaffold": {
       "sigil": {

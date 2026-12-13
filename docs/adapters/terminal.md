@@ -24,10 +24,10 @@ resulting tree; the port is "tree host + painter", like Ink's DOM-ish tree + Yog
 | `setProp(el, key, v)`       | `props.set` (`undefined`/`false` delete)         | style and layout props; `hidden` skips the node  |
 | every mutation              | calls `onChange()`                               | schedules one repaint                            |
 
-What the tree host needed: **explicit markers and fragments**. Regions and `For` rows are ranges between
+What the tree host needs: **explicit markers and fragments**. Regions and `For` rows are ranges between
 two markers, so the tree must hold invisible nodes and walk siblings (`next`); a region builds into a
 detached fragment before it has a parent. Both are ten lines in `tree/host.ts` and the painter only has
-to filter `marker` out. No core change was needed to write this adapter.
+to filter `marker` out. The adapter uses the core as it is.
 
 ## Vocabulary: typed children without JSX
 

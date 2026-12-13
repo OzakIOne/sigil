@@ -81,10 +81,7 @@ and the same apps side by side in four stacks (built by `pnpm site`).
   the terminal backend, sizes.
 - [docs/vs-effect-ui.md](docs/vs-effect-ui.md): sigil and effect/ui measured on the same apps.
 - [docs/dx.md](docs/dx.md): developer experience in four stacks: feedback loop, errors, observability.
-- [docs/effect-review.md](docs/effect-review.md), [docs/tim-review.md](docs/tim-review.md): two adversarial reviews
-  of how sigil uses Effect, and what was fixed.
-- [docs/performance.md](docs/performance.md): DOM and bundle benchmarks, what was optimised.
-- [docs/findings.md](docs/findings.md): running log of what we learned.
+- [docs/performance.md](docs/performance.md): DOM and bundle benchmarks, what makes it fast.
 - [docs/research/](docs/research/): the research behind it, with source references.
 
 ## Layout

@@ -98,27 +98,26 @@ const frame = box({ $frame: { border: "$cyan-400", corners: "md", padX: "sm" } }
 t.box({ ...frame, title: "sigil · terminal" }, …)
 ```
 
-The terminal output is unchanged (`node examples/terminal/src/main.ts --once`). The design vocabulary reads raw
+`node examples/terminal/src/main.ts --once` prints the terminal output. The design vocabulary reads raw
 palette tokens, not roles, so a terminal style cannot follow the dark theme; reactive states (`inverse`, `dim`)
 stay plain props because CSS has no equivalent.
 
 ## Size
 
-`pnpm build`, raw / gzip kB, before (hand-written `styles.css`) → after, measured 2026-12-10 when the design
-system replaced the hand-written CSS. The JS columns are of that date, before app state moved to machines; the
-current bundle sizes are in [performance.md](performance.md#bundle-size-gzip-all-chunks).
+The stylesheet from `pnpm build`, raw / gzip kB, measured 2026-12-10. The bundle sizes are in
+[performance.md](performance.md#bundle-size-gzip-all-chunks).
 
-| Example       | CSS                       | JS (entry)                      |
-| ------------- | ------------------------- | ------------------------------- |
-| todos         | 1.13 / 0.55 → 3.50 / 1.28 | 138.93 / 47.26 → 139.77 / 47.75 |
-| dashboard     | 1.17 / 0.57 → 4.45 / 1.50 | 64.62 / 23.00 → 65.81 / 23.51   |
-| notes         | 1.10 / 0.58 → 4.77 / 1.59 | 133.95 / 45.99 → 134.97 / 46.60 |
-| react-kit     | 0.54 / 0.34 → 3.46 / 1.18 | 268.01 / 85.34 → 268.49 / 85.65 |
-| effect-ui-kit | 0.47 / 0.31 → 3.58 / 1.19 | 241.25 / 83.60 → 241.83 / 83.98 |
+| Example       | CSS         |
+| ------------- | ----------- |
+| todos         | 3.50 / 1.28 |
+| dashboard     | 4.45 / 1.50 |
+| notes         | 4.77 / 1.59 |
+| react-kit     | 3.46 / 1.18 |
+| effect-ui-kit | 3.58 / 1.19 |
 
-For apps this small atomic CSS costs more than it saves: each token is its own `:root { … }` rule, roles add a
-variable indirection, the dark theme ships in every app, and the sheet is not minified. JS grows by 0.3–0.6 kB
-gzip, the hashed class strings. Atomic CSS pays off as an app grows, because rules are shared, not repeated.
+For apps this small the stylesheet is mostly fixed cost: each token is its own `:root { … }` rule, roles add a
+variable indirection, the dark theme ships in every app, and the sheet is not minified. The JS carries the
+hashed class strings. Atomic CSS pays off as an app grows, because rules are shared, not repeated.
 
 ## Limitations
 

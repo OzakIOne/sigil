@@ -6,8 +6,7 @@
  * scripts/dx/hmr.ts and is kept. Facts read from docs rather than measured
  * are marked `measured: false`.
  *
- * Usage: nix develop -c node scripts/dx/measure.ts [--baseline]
- *   --baseline also stores sigil's error messages as `errorsBefore`, to show a fix.
+ * Usage: nix develop -c node scripts/dx/measure.ts
  */
 const { execFileSync, spawnSync } =
   process.getBuiltinModule("node:child_process")
@@ -468,9 +467,6 @@ const results = {
   app,
   typecheck,
   errors,
-  ...(process.argv.includes("--baseline")
-    ? { errorsBefore: errors.sigil }
-    : {}),
   facts,
 }
 fs.writeFileSync(file, JSON.stringify(results, null, 2) + "\n")

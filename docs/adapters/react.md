@@ -70,10 +70,9 @@ Escape, outside click, the focus trap, focus return and the auto-close timer are
 - **StrictMode.** Dev mode mounts, unmounts and remounts effects. `useMachine` spawns the actor in render
   (the handle must exist for the first render: ids, state), stops it with `actor.client.stop()` in the
   layout-effect cleanup and, when the effect re-runs on a stopped actor, spawns a new one and forces a
-  re-render. Stopping finishes asynchronously, which first made a `defaultOpen` dialog call
-  `onOpenChange(true, true, false)` in dev: the old actor's `Open` cleanup ran after the new actor opened, so
-  the parent believed the open dialog was closed. The kit now reports `onOpenChange` from state changes in an
-  actor-lifetime `.background`, which a stop interrupts silently; StrictMode reports nothing extra.
+  re-render. Stopping finishes asynchronously, so the old actor's `Open` cleanup can run after the new actor
+  opened. The kit reports `onOpenChange` from state changes in an actor-lifetime `.background`, which a stop
+  interrupts silently, so StrictMode reports nothing extra.
   Ids come from `useId()` through `makeElements`, so the new actor keeps the same DOM ids (and SSR ids
   would match).
 - **Controlled props.** `input` is read once, only, when the actor is spawned. A
@@ -85,12 +84,11 @@ Escape, outside click, the focus trap, focus return and the auto-close timer are
   needs `tabIndex`/`className`/`htmlFor`/`readOnly`; `aria-*`, `data-*`, `hidden`, `role`, `id` pass
   through. Typing: `NormalizedProps<T>` is `HTMLAttributes<T>` plus `type`/`htmlFor`/`readOnly`, so the
   result spreads on any element (`AllHTMLAttributes` failed on `<button>` because its `type` is a string).
-- **Event objects.** `Tabs.connect`'s `onKeyDown` is typed with the DOM `KeyboardEvent`; React passes a
-  synthetic event. It works because the handler only reads `key` and calls `preventDefault`, but the type
-  is a lie at the boundary (hidden by `normalizeProps` taking `object`).
+- **Event objects.** `Tabs.connect`'s `onKeyDown` takes `{ key, preventDefault }`, which React's synthetic
+  event satisfies.
 - **Focus timing.** The `Open` work waits until `content` is visible, then focuses inside it. That works in React because a
   click is a discrete event: `actor.client.send` processes the event synchronously and the uSES update commits before the fiber resumes, so `content`
-  is no longer `hidden`. Escape comes from a document listener (not a React event); the exit only focuses
+  is visible by then. Escape comes from a document listener (not a React event); the exit only focuses
   the trigger, which is always visible, so it does not depend on React's commit timing.
 
 ## JSX pragma
@@ -103,13 +101,11 @@ pragma wins in all three (the tests render real React elements; the bundle conta
 
 ## Lessons
 
-1. The `Handle` interface was enough: no kit change was needed. A renderer only has to make `state()`
-   current at the time `connect` runs.
+1. The `Handle` interface is enough: a renderer only has to make `state()` current at the time `connect`
+   runs.
 2. Spawning an actor runs its initial state's work immediately, which clashes with React's "render is
    pure" rule. The ref trick works in React 19 (the StrictMode double render reuses refs); a pure
    "create" step (ids, initial state) separate from `actor.start` would let the adapter run work only in a
    layout effect, with no dev double-start.
 3. `connect` returning accessors fits sigil; for React a plain object would be simpler. Calling `api.x()`
    in render is the small tax for sharing one `connect`.
-4. A typed event in a bag (`KeyboardEvent`) leaks the DOM into the renderer-neutral layer. A kit-level
-   event shape (`{ key, preventDefault }`) would type-check for every renderer.
