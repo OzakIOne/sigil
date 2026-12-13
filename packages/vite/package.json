@@ -5,7 +5,10 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./template": {
+      "types": "./src/template.d.ts"
+    }
   },
   "dependencies": {
     "@sigil/style": "workspace:*",
