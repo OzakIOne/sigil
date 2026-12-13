@@ -2,7 +2,7 @@
 import { createServer } from "node:http"
 import { NodeHttpServer } from "@effect/platform-node"
 import { it } from "@effect/vitest"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schedule, Schema } from "effect"
 import {
   HttpRouter,
   HttpServer,
@@ -22,7 +22,8 @@ import { Chat, chat } from "./chat.tsx"
  * upgrades `/chat` and answers each `Say` with a `Said` from "echo"; the app
  * side is `Port.layerSocket(chat)` over `Socket.layerWebSocket`. Saying
  * "garbage" makes the server answer with a frame that is not JSON, then with
- * a message the Schema rejects, then with a valid one.
+ * a message the Schema rejects, then with a valid one. Saying "bye" makes it
+ * close the connection after its answer.
  */
 const Say = Schema.fromJsonString(
   Schema.TaggedStruct("Say", { text: Schema.String }),
@@ -35,12 +36,14 @@ const Said = Schema.fromJsonString(
 )
 const said = Schema.encodeSync(Said)
 
+let connections = 0
 const echo = HttpRouter.add(
   "GET",
   "/chat",
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest
     const socket = yield* request.upgrade
+    connections++
     const writer = yield* socket.writer
     const pull = yield* Socket.readerString(socket)
     while (true)
@@ -51,6 +54,8 @@ const echo = HttpRouter.add(
           yield* writer.write(said({ _tag: "Said", from: "echo" }))
         }
         yield* writer.write(said({ _tag: "Said", from: "echo", text }))
+        // The server hangs up: the app's next message goes over a new connection.
+        if (text === "bye") return
       }
   }).pipe(
     Effect.scoped,
@@ -140,6 +145,42 @@ it.live("a machine talks to a real WebSocket server through the port", () =>
           message: { _tag: "Said", from: "echo", text: "garbage" },
         },
       ])
+    }).pipe(Effect.scoped, Effect.provide(app))
+  }).pipe(Effect.scoped),
+)
+
+it.live("the port opens the socket again when the server closes it", () =>
+  Effect.gen(function* () {
+    const origin = yield* startServer
+    const before = connections
+    const app = Port.layerSocket(chat, {
+      reconnect: Schedule.spaced("10 millis"),
+    }).pipe(
+      Layer.provide(Socket.layerWebSocket(`${origin}/chat`)),
+      Layer.provide(Socket.layerWebSocketConstructorGlobal),
+      Layer.provideMerge(Layer.fresh(Replay.layer)),
+      Layer.provideMerge(EventLog.layer()),
+    )
+    yield* Effect.gen(function* () {
+      const container = document.createElement("div")
+      document.body.append(container)
+      yield* Effect.addFinalizer(() => Effect.sync(() => container.remove()))
+      yield* render(Chat(), container)
+      const lines = () =>
+        [...container.querySelectorAll("li")].map((li) => li.textContent)
+      const say = (text: string) => {
+        container.querySelector<HTMLInputElement>("#text")!.value = text
+        container.querySelector<HTMLElement>("#say")!.click()
+      }
+      say("bye")
+      yield* until(() => lines().includes("echo: bye"), "the answer to bye")
+      yield* until(() => connections - before === 2, "a second connection")
+      say("again")
+      yield* until(
+        () => lines().includes("echo: again"),
+        "an answer over the new connection",
+      )
+      expect(connections - before).toBe(2)
     }).pipe(Effect.scoped, Effect.provide(app))
   }).pipe(Effect.scoped),
 )

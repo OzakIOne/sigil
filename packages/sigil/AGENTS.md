@@ -255,7 +255,9 @@ state stops it), and a task sends: `yield* chat.send({ _tag: "Say", text })`. Bo
 service like any: unconnected, the app does not compile. Outside, `const app = Port.app(chat)` (provide
 `app.layer`) gives JS land `app.ports.chat.subscribe(fn)` and `app.ports.chat.send(json)` (`false` when rejected;
 sent before the app runs, held until it does); `Port.layerSocket(chat)` connects it to the current `Socket`
-(`Socket.layerWebSocket(url)`) as JSON text frames. A message `incoming` rejects, or a frame that is not JSON, is
+(`Socket.layerWebSocket(url)`) as JSON text frames, and opens it again when it closes (`{ reconnect }`, a
+`Schedule`; 250 ms doubling up to 10 s). Delivery is at most once: a message sent while the connection closes is
+lost (an outbox delivers writes); a message that comes while no state listens is dropped, as in Elm. A message `incoming` rejects, or a frame that is not JSON, is
 dropped and reported as `SIGIL_PORT_REJECTED`. With an `EventLog`, each message is a `port` entry (`direction`
 `in` / `out`, the encoded `message`); while the replay travels, incoming messages are held and delivered on
 `resume`, in order, and nothing is sent again. Flags (startup data) are a Schema decoded where the app starts,

@@ -1,4 +1,4 @@
-import { Cause, Context, Effect, Layer, Result, Schema } from "effect"
+import { Cause, Context, Effect, Layer, Result, Schedule, Schema } from "effect"
 import { Socket } from "effect/socket"
 import { SIGIL_PORT_REJECTED, diagnose } from "../diagnostics/index.ts"
 import { EventLog, type Json, note } from "../log/log.ts"
@@ -286,6 +286,12 @@ export const app = <const Ports extends ReadonlyArray<AnyPort>>(
 }
 
 const JsonText = Schema.fromJsonString(Schema.Json)
+
+/** 250 ms, doubling, at most 10 s between attempts. */
+const reconnectDefault = Schedule.min([
+  Schedule.exponential("250 millis"),
+  Schedule.spaced("10 seconds"),
+])
 const parseJson = Schema.decodeResult(JsonText)
 const stringify = Schema.encodeSync(JsonText)
 
@@ -294,7 +300,12 @@ const stringify = Schema.encodeSync(JsonText)
  * each text frame that comes in is parsed as JSON and decoded with
  * `incoming`; each message the app sends goes out as one JSON text frame.
  * The socket is read while the Layer's Scope is open; a frame that is not
- * JSON is reported like a rejected message.
+ * JSON is reported like a rejected message. A connection that closes or
+ * fails to open is opened again, waiting `reconnect` between attempts
+ * (250 ms doubling up to 10 s by default; the wait starts over once a
+ * connection opens), and messages sent meanwhile wait for it. Like the
+ * socket, a port delivers at most once: a message sent while the server is
+ * closing the connection is lost (an outbox is the way to deliver a write).
  */
 export const layerSocket = <
   Name extends string,
@@ -304,6 +315,7 @@ export const layerSocket = <
   OutE extends Json,
 >(
   port: Port<Name, In, InE, Out, OutE>,
+  options: { readonly reconnect?: Schedule.Schedule<unknown, unknown> } = {},
 ): Layer.Layer<Connected<Name>, never, Socket.Socket> =>
   Layer.effect(
     port.key,
@@ -327,20 +339,23 @@ export const layerSocket = <
           channel.reject(`a frame that is not JSON: ${frame}`)
         else channel.deliver(message.success)
       }
-      yield* Effect.forkScoped(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const pull = yield* Socket.readerString(socket)
-            while (true) for (const frame of yield* pull) parse(frame)
-          }),
-        ).pipe(
-          Effect.catchCause((cause) =>
-            Cause.hasInterruptsOnly(cause)
-              ? Effect.void
-              : Effect.logWarning(`port "${port.name}": socket closed`, cause),
-          ),
+      const reconnect = options.reconnect ?? reconnectDefault
+      // One connection: opened (retried until it opens), then read until it closes.
+      const connection = Effect.scoped(
+        Effect.gen(function* () {
+          const pull = yield* Socket.readerString(socket).pipe(
+            Effect.retry(reconnect),
+          )
+          while (true) for (const frame of yield* pull) parse(frame)
+        }),
+      ).pipe(
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterruptsOnly(cause),
+          (cause) =>
+            Effect.logDebug(`port "${port.name}": socket closed`, cause),
         ),
       )
+      yield* Effect.forkScoped(Effect.forever(connection))
       return channel
     }),
   )
