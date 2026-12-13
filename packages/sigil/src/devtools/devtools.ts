@@ -2,12 +2,13 @@ import { Context, Effect, Layer, Schema } from "effect"
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import * as codes from "../diagnostics/codes.ts"
-import { Batch, Entry, Kind } from "../log/entry.ts"
+import { Batch, BatchReply, Entry, Kind, Travel } from "../log/entry.ts"
 
 /**
  * The Node side of the event log. Pages running `EventLog.layerRemote` post
  * their entries to `${path}/log`; the devtools keep them per page and answer
- * agents through an MCP server at `${path}/mcp`.
+ * agents through an MCP server at `${path}/mcp`. An agent's `go_to` waits
+ * in the store until the page's next post, whose reply carries it.
  */
 
 /** An entry with the page it came from. */
@@ -30,13 +31,17 @@ export type PageSummary = typeof PageSummary.Type
 interface Page {
   href: string | undefined
   entries: Array<Entry>
+  travel: Array<Travel>
 }
 
 /** The entries received, per page. */
 class Store extends Context.Service<
   Store,
   {
-    readonly add: (batch: Batch) => void
+    /** Keeps the batch's new entries; returns the travel requests waiting for its page. */
+    readonly add: (batch: Batch) => ReadonlyArray<Travel>
+    /** Queues a travel request for `page`; false when no such page posted. */
+    readonly travel: (page: string, request: Travel) => boolean
     readonly pages: () => ReadonlyArray<PageSummary>
     /** Every entry, ordered by time then by seq. */
     readonly entries: (page?: string) => ReadonlyArray<PageEntry>
@@ -50,7 +55,10 @@ const storeLayer = (capacity: number) =>
       add: (batch) => {
         let page = pages.get(batch.page)
         if (page === undefined)
-          pages.set(batch.page, (page = { href: batch.href, entries: [] }))
+          pages.set(
+            batch.page,
+            (page = { href: batch.href, entries: [], travel: [] }),
+          )
         if (batch.href !== undefined) page.href = batch.href
         // A resent batch carries entries already kept: keep each seq once.
         const last = page.entries.at(-1)?.seq ?? 0
@@ -58,6 +66,13 @@ const storeLayer = (capacity: number) =>
           if (entry.seq > last) page.entries.push(entry)
         if (page.entries.length > capacity)
           page.entries.splice(0, page.entries.length - capacity)
+        return page.travel.splice(0)
+      },
+      travel: (id, request) => {
+        const page = pages.get(id)
+        if (page === undefined) return false
+        page.travel.push(request)
+        return true
       },
       pages: () =>
         [...pages].flatMap(([id, page]) => {
@@ -124,6 +139,21 @@ export const DevtoolsToolkit = Toolkit.make(
     parameters: Schema.Struct({ traceId: Schema.String }),
     success: Entries,
   }),
+  Tool.make("get_session", {
+    description:
+      "One page's recorded session, oldest first: every entry, with each machine actor's start (`actor`) and each transition carrying the Schema-encoded event (`fields`) and resulting state (`state`). Pass a seq of a `transition` or `navigate` commit to go_to.",
+    parameters: Schema.Struct({ page: Schema.String }),
+    success: Schema.Struct({ entries: Schema.Array(Entry) }),
+  }),
+  Tool.make("go_to", {
+    description:
+      "Shows a page as it was right after entry `seq` (time travel): every machine in its recorded state, the router at its recorded location; the page ignores user events meanwhile. Without `seq`, the page goes back to live. Applied at the page's next post (within 250 ms).",
+    parameters: Schema.Struct({
+      page: Schema.String,
+      seq: Schema.optionalKey(Schema.Number),
+    }),
+    success: Schema.Struct({ queued: Schema.Boolean }),
+  }),
   Tool.make("get_diagnostics", {
     description:
       "The diagnostics sigil reported, each with what happened and how to fix it.",
@@ -174,6 +204,16 @@ const handlers = DevtoolsToolkit.toLayer(
         Effect.sync(() => ({
           entries: store.entries().filter((entry) => entry.traceId === traceId),
         })),
+      get_session: ({ page }) =>
+        Effect.sync(() => ({
+          entries: store
+            .entries(page)
+            .map(({ page: _page, ...entry }) => entry),
+        })),
+      go_to: ({ page, seq }) =>
+        Effect.sync(() => ({
+          queued: store.travel(page, seq === undefined ? {} : { seq }),
+        })),
       get_diagnostics: (args) =>
         Effect.sync(() => ({
           diagnostics: store
@@ -202,6 +242,7 @@ const handlers = DevtoolsToolkit.toLayer(
 )
 
 const decodeBatch = Schema.decodeUnknownEffect(Batch)
+const encodeReply = Schema.encodeSync(BatchReply)
 
 const routes = (path: `/${string}`) =>
   HttpRouter.use((router) =>
@@ -213,8 +254,8 @@ const routes = (path: `/${string}`) =>
         Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest
           const batch = yield* request.json.pipe(Effect.flatMap(decodeBatch))
-          store.add(batch)
-          return HttpServerResponse.empty({ status: 204 })
+          const travel = store.add(batch)
+          return HttpServerResponse.jsonUnsafe(encodeReply({ travel }))
         }).pipe(
           Effect.orElseSucceed(() =>
             HttpServerResponse.text("not an event log batch", { status: 400 }),

@@ -65,15 +65,15 @@ it.live(
 
       const opened = yield* call("navigate", { route: "/notes" })
       expect(opened.structuredContent?.["href"]).toBe("/notes")
-      yield* until(() => tools.has("notes.run"))
-      expect(tools.get("notes.run")!.description).toBe(
+      yield* until(() => tools.has("add-note.run"))
+      expect(tools.get("add-note.run")!.description).toBe(
         "Adds a note with this title; the list shows it once saved.",
       )
       const items = () =>
         [...container.querySelectorAll("aside li")].map((li) => li.textContent)
       expect(items()).toEqual(["Signals", "Statecharts", "Routing"])
 
-      const added = yield* call("notes.run", { title: "From an agent" })
+      const added = yield* call("add-note.run", { title: "From an agent" })
       expect(added.structuredContent).toEqual({
         state: {
           _tag: "Done",
@@ -85,7 +85,7 @@ it.live(
 
       yield* call("navigate", { route: "/settings" })
       yield* until(() => tools.has("account.Delete"))
-      expect(tools.has("notes.run")).toBe(false)
+      expect(tools.has("add-note.run")).toBe(false)
       expect([...tools.keys()]).toContain("dialog.Open")
       expect([...tools.keys()]).toContain("tabs.Select")
     }).pipe(Effect.scoped, Effect.provide(app)),

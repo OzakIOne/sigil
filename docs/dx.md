@@ -65,7 +65,7 @@ Reading the table:
   order of messages).
 - **Observability comes from the event log.** With `EventLog.layer()` sigil records each navigation, loader, reload,
   invalidation, machine transition and diagnostic, with its Effect span's trace id. `Devtools.layer` serves that
-  log to agents over MCP (`get_log`, `get_trace`, `get_diagnostics`). It has no in-page inspector, unlike
+  log to agents over MCP (`get_log`, `get_trace`, `get_diagnostics`, `get_session`, `go_to`). It has no in-page inspector, unlike
   effect/ui and React.
 - **Runtime reports have codes and a fix.** Each one starts with its code (`[SIGIL_NO_ROUTER]` …), then says
   where (`in:`) and what to do (`fix:`); the errors table in

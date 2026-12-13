@@ -25,7 +25,7 @@ export default Effect.fnUntraced(function* (
   notes: Route.MatchHandle<typeof notesRoute>,
 ) {
   const add = yield* useMachine(addNote, {
-    name: "notes",
+    name: "add-note",
     tools: {
       run: "Adds a note with this title; the list shows it once saved.",
     },

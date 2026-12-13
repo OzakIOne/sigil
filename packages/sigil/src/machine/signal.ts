@@ -3,10 +3,9 @@ import {
   combineInspectors,
   Machine as EffectMachine,
   InspectorService,
-  makeInspector,
   type MachineType,
 } from "effect-machine"
-import { EventLog, note } from "../log/log.ts"
+import { track } from "../replay/replay.ts"
 import { type ToolsOptions, WebMcp } from "../webmcp/service.ts"
 import { type Accessor, computed, signal } from "../signal/core.ts"
 import { defaultKey, type KeyOf, project, type Projected } from "./project.ts"
@@ -178,29 +177,18 @@ export function useMachine<
 > {
   return Effect.gen(function* () {
     const elements = makeElements(options.name ?? "machine", options.id)
-    // With an event log, the actor's transitions are recorded through an inspector.
     const name = options.name ?? "machine"
-    const logged = (yield* EventLog).enabled
-      ? makeInspector((event) =>
-          event.type === "@machine.transition"
-            ? note("transition", name, {
-                actor: event.actorId,
-                from: event.fromState._tag,
-                to: event.toState._tag,
-                event: event.event._tag,
-              })
-            : undefined,
-        )
-      : undefined
+    // Records the actor in the event log and lets the replay show its past states.
+    const tracked = yield* track(machine, name)
     const ambient = yield* Effect.serviceOption(InspectorService)
     const inspector =
-      logged === undefined || ambient._tag === "None"
-        ? logged
-        : combineInspectors(ambient.value, logged)
+      tracked.inspector === undefined || ambient._tag === "None"
+        ? tracked.inspector
+        : combineInspectors(ambient.value, tracked.inspector)
     const actor = yield* EffectMachine.scoped(
       EffectMachine.spawn(
         machine as AnyMachine<S, E, R, void>,
-        { input: options.input } as never,
+        { input: options.input, ...tracked.hydrate } as never,
       ),
     ).pipe(
       Effect.provideService(Elements, elements),
@@ -212,15 +200,40 @@ export function useMachine<
       ),
     )
     yield* actor.start
-    yield* (yield* WebMcp).machine(machine, actor as never, name, options.tools)
     const state = signal(actor.client.getSnapshot())
     const projections = new Set<(next: S) => void>()
-    const unsubscribe = actor.client.subscribe((next) => {
+    const show = (next: S) => {
       state.set(next)
       for (const reconcile of projections) reconcile(next)
+    }
+    const { travelling, shown } = yield* tracked.attach({
+      snapshot: actor.client.getSnapshot,
+      show: show as (state: unknown) => void,
+    })
+    // Before any view reads it: while travelling, the handle starts at the recorded state.
+    state.set(shown as S)
+    // While travelling, the handle shows the past: the actor's changes wait, sends are ignored.
+    const unsubscribe = actor.client.subscribe((next) => {
+      if (!travelling()) show(next)
     })
     yield* Effect.addFinalizer(() => Effect.sync(unsubscribe))
-    const send = makeSenders<E>(machine.eventSchema, actor.client.send)
+    const raw = (event: E) => {
+      if (!travelling()) actor.client.send(event)
+    }
+    const send = makeSenders<E>(machine.eventSchema, raw)
+    // WebMCP tools send through the same gate: a tool call while travelling is ignored like a click.
+    const client = Object.assign(
+      Object.create(actor.client) as typeof actor.client,
+      {
+        send: raw,
+      },
+    )
+    yield* (yield* WebMcp).machine(
+      machine,
+      Object.assign(Object.create(actor) as typeof actor, { client }) as never,
+      name,
+      options.tools,
+    )
     const select = <A>(
       f: (state: S) => A,
       equals: (a: A, b: A) => boolean = Equal.equals,
@@ -252,9 +265,6 @@ export function useMachine<
       readonly result?: unknown
       readonly error?: unknown
     }
-    const raw = actor.client.send as (
-      event: Tagged & Record<string, unknown>,
-    ) => void
     return Object.assign(handle, {
       value: select((s) => (s as Valued).value),
       ...(value.working
@@ -262,8 +272,8 @@ export function useMachine<
             running: select((s) => s._tag === "Running"),
             result: select((s) => (s as Valued).result),
             error: select((s) => (s as Valued).error),
-            run: (input?: unknown) => raw({ _tag: "$run", input }),
-            reset: () => raw({ _tag: "$reset" }),
+            run: (input?: unknown) => raw({ _tag: "$run", input } as never),
+            reset: () => raw({ _tag: "$reset" } as never),
           }
         : {}),
     })

@@ -6,6 +6,7 @@ export const Kind = Schema.Literals([
   "loader",
   "reload",
   "invalidate",
+  "actor",
   "transition",
   "diagnostic",
 ])
@@ -30,3 +31,14 @@ export const Batch = Schema.Struct({
   entries: Schema.Array(Entry),
 })
 export type Batch = typeof Batch.Type
+
+/**
+ * What the devtools ask a page to show: the app as it was right after entry
+ * `seq`, or (`seq` left out) the live app again.
+ */
+export const Travel = Schema.Struct({ seq: Schema.optionalKey(Schema.Number) })
+export type Travel = typeof Travel.Type
+
+/** What the devtools answer a batch with: the travel requests for that page, oldest first. */
+export const BatchReply = Schema.Struct({ travel: Schema.Array(Travel) })
+export type BatchReply = typeof BatchReply.Type

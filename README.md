@@ -83,7 +83,7 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 | Missing dependencies caught at compile time                      |    ✅     |       ❌       |         ❌         |  ✅   |
 | End-to-end cancellation (leaving a page stops the server work)   |    🟡¹    |      🟡²       |         ❌         |  ✅   |
 | Typed composition (which children a component accepts)           |    ❌     |       ❌       |         ❌         |  ✅   |
-| Replayable sessions (time travel)                                |    ✅     |       ❌       |         ❌         |  ❌   |
+| Replayable sessions (time travel)                                |    ✅     |       ❌       |         ❌         |  ✅   |
 | Statecharts for component state                                  |    ❌     |       ❌       |         ❌         |  ✅   |
 | Headless accessible components                                   |    ✅     |       ❌       |         ❌         |  ✅   |
 | One typed design system for web, terminal and React Native hosts |    ❌     |       ❌       |         ❌         |  ✅   |

@@ -132,12 +132,14 @@ module. `sigil/machine` only adds the renderer side.
 | **redirect / not found**       | Failures a beforeLoad or loader returns to send the user elsewhere or show the nearest not-found component.                                                                                                                        | `Route.redirect(href)`, `Route.notFound()`                        |
 | **Outlet / Link / RouterView** | Where a layout draws its child; a typed preloading link; the root of a routed app.                                                                                                                                                 |                                                                   |
 
-## Event log — `sigil/log`, `sigil/devtools`
+## Event log — `sigil/log`, `sigil/devtools`, `sigil/replay`
 
-| Term          | Meaning                                                                                                                                                | Code                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
-| **event log** | One ordered list of what the app did: navigations, loaders, reloads, invalidations, machine transitions, diagnostics, each with its Effect span's ids. | `EventLog.layer()`, `note(kind, name, detail)`       |
-| **devtools**  | The Node side of the event log: takes the entries pages send and answers agents through an MCP server.                                                 | `Devtools.layer({ path })`, `EventLog.layerRemote()` |
+| Term            | Meaning                                                                                                                                                                      | Code                                                                     |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **event log**   | One ordered list of what the app did: navigations, loaders, reloads, invalidations, machine transitions, diagnostics, each with its Effect span's ids.                       | `EventLog.layer()`, `note(kind, name, detail)`                           |
+| **devtools**    | The Node side of the event log: takes the entries pages send and answers agents through an MCP server.                                                                       | `Devtools.layer({ path })`, `EventLog.layerRemote()`                     |
+| **session**     | The event log as a recording: each actor's start, encoded event and state per transition, and stop, and each committed navigation. Exported as JSON.                         | `Session`, `replay.session()`, `replay.load(session)`                    |
+| **time travel** | Showing the app as it was right after a seq of its session: each live actor's handle shows its recorded state, the router its location; the app is read-only until `resume`. | `Replay.layer`, `replay.goTo(seq)`, `back`, `forward`, `resume`, `go_to` |
 
 ## Agent tools — `sigil/webmcp`
 

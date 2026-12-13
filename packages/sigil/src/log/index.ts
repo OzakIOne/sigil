@@ -1,7 +1,7 @@
 import { EventLog as Tag, layer } from "./log.ts"
 import { layerRemote } from "./remote.ts"
 
-export { Batch, Entry, Kind } from "./entry.ts"
+export { Batch, BatchReply, Entry, Kind, Travel } from "./entry.ts"
 export { type EventLogShape, type Json, note } from "./log.ts"
 export type { RemoteOptions } from "./remote.ts"
 

@@ -86,40 +86,41 @@ const run = async (page: Page) => {
     `navigate opened /notes (${JSON.stringify(opened)})`,
   )
   expect(
-    await waitFor(async () => (await tools()).includes("notes.run")),
-    "the notes page registered `notes.run` when it mounted",
+    await waitFor(async () => (await tools()).includes("add-note.run")),
+    "the notes page registered `add-note.run` when it mounted",
   )
   const items = () =>
     page
       .locator("aside li")
       .evaluateAll((lis) => lis.map((li) => li.textContent))
   const before = await items()
-  const added = (await call("notes.run", { title: "From Chrome" })) as {
+  const added = (await call("add-note.run", { title: "From Chrome" })) as {
     structuredContent?: { state?: { _tag?: string } }
   }
   expect(
     added.structuredContent?.state?._tag === "Done",
-    `notes.run waited for the task and returned Done (${JSON.stringify(added)})`,
+    `add-note.run waited for the task and returned Done (${JSON.stringify(added)})`,
   )
   expect(
     await waitFor(async () => (await items()).includes("From Chrome")),
     `the new note is in the list (${JSON.stringify(before)} → ${JSON.stringify(await items())})`,
   )
-  const invalid = (await call("notes.run", { title: 5 })) as {
+  const invalid = (await call("add-note.run", { title: 5 })) as {
     isError?: boolean
     content?: Array<{ text: string }>
   }
   expect(
     invalid.isError === true &&
-      invalid.content?.[0]?.text.startsWith("Invalid input for notes.run") ===
-        true,
+      invalid.content?.[0]?.text.startsWith(
+        "Invalid input for add-note.run",
+      ) === true,
     `invalid input is refused with the Schema's message (${JSON.stringify(invalid)})`,
   )
   await call("navigate", { route: "/settings" })
   expect(
     await waitFor(async () => {
       const now = await tools()
-      return now.includes("account.Delete") && !now.includes("notes.run")
+      return now.includes("account.Delete") && !now.includes("add-note.run")
     }),
     `leaving the notes page unregistered its tools (${JSON.stringify(await tools())})`,
   )

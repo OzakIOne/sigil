@@ -21,6 +21,7 @@
     "bench:memory": "node bench/memory.ts",
     "browser:kit": "node bench/kit-a11y.ts",
     "browser:cancel": "node bench/cancel.ts",
+    "browser:replay": "node bench/replay-notes.ts",
     "browser:style": "node bench/style-check.ts",
     "browser:webmcp": "node bench/webmcp.ts"
   },

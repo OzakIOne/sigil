@@ -9,10 +9,11 @@ import {
   Tracer,
 } from "effect"
 import { type Accessor, signal } from "../signal/core.ts"
+import type { Travel } from "./entry.ts"
 
 /**
  * The event log: one ordered list of what the app did (navigations, loaders,
- * reloads, invalidations, machine transitions, diagnostics). Code
+ * reloads, invalidations, machine actors and transitions, diagnostics). Code
  * records with `note`; nothing is recorded, and almost nothing runs, until
  * `EventLog.layer` (or `EventLog.layerRemote`) is provided. Each entry carries
  * the trace and span ids of the Effect span it was recorded in, so the
@@ -21,7 +22,13 @@ import { type Accessor, signal } from "../signal/core.ts"
 
 /** What an entry records. */
 export type Kind =
-  "navigate" | "loader" | "reload" | "invalidate" | "transition" | "diagnostic"
+  | "navigate"
+  | "loader"
+  | "reload"
+  | "invalidate"
+  | "actor"
+  | "transition"
+  | "diagnostic"
 
 /** A value that survives `JSON.stringify` unchanged. */
 export type Json =
@@ -53,6 +60,12 @@ export interface EventLogShape {
   readonly entries: Accessor<ReadonlyArray<Entry>>
   /** Calls `listener` with each new entry; returns the unsubscribe. */
   readonly subscribe: (listener: (entry: Entry) => void) => () => void
+  /** While paused, `record` keeps nothing: what time travel causes is not part of the session. */
+  readonly pause: (paused: boolean) => void
+  /** Calls `listener` with each travel request the devtools send (`layerRemote`); returns the unsubscribe. */
+  readonly travel: (listener: (request: Travel) => void) => () => void
+  /** Hands a travel request to the `travel` listeners. */
+  readonly request: (request: Travel) => void
 }
 
 const disabled: EventLogShape = {
@@ -60,6 +73,9 @@ const disabled: EventLogShape = {
   record: () => {},
   entries: () => [],
   subscribe: () => () => {},
+  pause: () => {},
+  travel: () => () => {},
+  request: () => {},
 }
 
 /** The current event log; by default one that records nothing. */
@@ -73,9 +89,12 @@ export const makeLog = (capacity = 1000): EventLogShape => {
   let kept: ReadonlyArray<Entry> = []
   const entries = signal(kept)
   const listeners = new Set<(entry: Entry) => void>()
+  const travellers = new Set<(request: Travel) => void>()
+  let paused = false
   return {
     enabled: true,
     record: (fields) => {
+      if (paused) return
       const entry: Entry = { ...fields, seq: ++seq }
       kept =
         kept.length >= capacity
@@ -88,6 +107,16 @@ export const makeLog = (capacity = 1000): EventLogShape => {
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    pause: (next) => {
+      paused = next
+    },
+    travel: (listener) => {
+      travellers.add(listener)
+      return () => travellers.delete(listener)
+    },
+    request: (request) => {
+      for (const listener of travellers) listener(request)
     },
   }
 }

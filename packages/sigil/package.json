@@ -18,6 +18,7 @@
     "./outbox": "./src/outbox/index.ts",
     "./log": "./src/log/index.ts",
     "./devtools": "./src/devtools/index.ts",
+    "./replay": "./src/replay/index.ts",
     "./webmcp": "./src/webmcp/index.ts"
   },
   "peerDependencies": {

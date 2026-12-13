@@ -17,6 +17,14 @@ export const styles = {
     borderBottomColor: "line",
   }),
   nav: css.class({ display: "flex", gap: "md" }),
+  // Positioned and after the page: drawn above a dialog's backdrop that a past state shows.
+  travel: css.class({
+    position: "relative",
+    display: "flex",
+    gap: "md",
+    alignItems: "center",
+    paddingBlock: "lg",
+  }),
   link: css.class({
     color: "muted",
     textDecoration: "none",

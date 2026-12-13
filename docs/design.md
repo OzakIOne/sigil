@@ -56,7 +56,8 @@ Why:
 - **One place values change.** A wrong value is found by reading one machine's transitions, not every closure
   that holds a setter.
 - **Named changes.** Every change is an event with a Schema; the event log records each transition (`from`,
-  `to`, `event`), so devtools and agents see why the UI changed, not only that it did.
+  `to`, `event`, with the Schema-encoded event and state), so devtools and agents see why the UI changed, not only
+  that it did, and `sigil/replay` can show any recorded point again (time travel) without running work.
 - **Async work belongs to a state.** What the user causes is a state's `.task`: leaving the state interrupts
   it, and a result that arrives after is dropped. A `Saving` state without a `Save` transition ignores a double
   click; "pending" is `matches("Saving")`; an item shown before its write finishes is state that the failure

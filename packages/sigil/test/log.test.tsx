@@ -135,6 +135,8 @@ it.live(
         "navigate start",
         "diagnostic SIGIL_LOADER_WATERFALL",
         "loader note",
+        "actor lamp start",
+        "actor saver start",
         "navigate commit",
         "transition lamp",
         "transition saver",
@@ -150,6 +152,8 @@ it.live(
         start,
         diagnostic,
         loader,
+        lampStart,
+        ,
         commit,
         transition,
         saving,
@@ -172,10 +176,27 @@ it.live(
         preload: false,
         outcome: "success",
       })
-      expect(transition!.detail).toMatchObject({
+      // Each actor has a session id, its encoded state at start and after each transition, and each event's fields.
+      expect(lampStart!.detail).toEqual({
+        actor: "lamp#1",
+        phase: "start",
+        state: { _tag: "Off" },
+      })
+      expect(transition!.detail).toEqual({
+        actor: "lamp#1",
         from: "Off",
         to: "On",
         event: "Switch",
+        fields: {},
+        state: { _tag: "On" },
+      })
+      expect(saving!.detail).toEqual({
+        actor: "saver#1",
+        from: "Idle",
+        to: "Saving",
+        event: "Save",
+        fields: { id: 1 },
+        state: { _tag: "Saving", id: 1 },
       })
       expect(saving!.detail).toMatchObject({ from: "Idle", to: "Saving" })
       expect(done!.detail).toMatchObject({
@@ -185,7 +206,7 @@ it.live(
       })
       expect(reload!.detail).toEqual({ match: "note|[1]|", shown: true })
       // The reload's loader is in the reload's trace, not the navigation's.
-      const reloaded = entries[8]!
+      const reloaded = entries[10]!
       expect(reloaded.traceId).toBe(reload!.traceId)
       expect(reloaded.traceId).not.toBe(start!.traceId)
     }).pipe(Effect.scoped, provide(EventLog.layer())),
@@ -195,7 +216,7 @@ it.live("the ring buffer keeps the last `capacity` entries", () =>
   Effect.gen(function* () {
     yield* app
     const entries = (yield* EventLog).entries()
-    expect(entries.map((entry) => entry.seq)).toEqual([2, 3, 4])
+    expect(entries.map((entry) => entry.seq)).toEqual([4, 5, 6])
   }).pipe(Effect.scoped, provide(EventLog.layer({ capacity: 3 }))),
 )
 

@@ -21,7 +21,7 @@ export default Effect.fnUntraced(function* (
   match: Route.MatchHandle<typeof adminRoute>,
 ) {
   const session = yield* useMachine(signOut, {
-    name: "session",
+    name: "sign-out",
     tools: { run: "Signs the user out." },
   })
   return (

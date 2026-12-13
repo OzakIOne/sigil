@@ -1,7 +1,7 @@
 import { type Duration, Effect, Layer, Schedule, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { Batch } from "./entry.ts"
+import { Batch, BatchReply } from "./entry.ts"
 import { type Entry, EventLog, makeLog } from "./log.ts"
 
 export interface RemoteOptions {
@@ -15,12 +15,14 @@ export interface RemoteOptions {
 }
 
 const encode = Schema.encodeEffect(Schema.fromJsonString(Batch))
+const decodeReply = Schema.decodeUnknownEffect(BatchReply)
 
 /**
  * `EventLog.layer` plus a fiber that posts new entries to the devtools in
- * batches. A failed post keeps its entries and sends them again with the
- * next batch; the devtools ignore entries they already have. Needs an
- * `HttpClient`.
+ * batches, every `interval` even when there are none: the reply carries the
+ * travel requests agents made (`go_to`), handed to `Replay`. A failed post
+ * keeps its entries and sends them again with the next batch; the devtools
+ * ignore entries they already have. Needs an `HttpClient`.
  */
 export const layerRemote = (options: RemoteOptions) =>
   Layer.effect(
@@ -35,7 +37,6 @@ export const layerRemote = (options: RemoteOptions) =>
       })
       const send = Effect.suspend(() => {
         const entries = unsent
-        if (entries.length === 0) return Effect.void
         return encode({
           page,
           ...(typeof location === "undefined" ? {} : { href: location.href }),
@@ -51,6 +52,13 @@ export const layerRemote = (options: RemoteOptions) =>
           Effect.tap(() =>
             Effect.sync(() => {
               unsent = unsent.slice(entries.length)
+            }),
+          ),
+          Effect.flatMap((response) => response.json),
+          Effect.flatMap(decodeReply),
+          Effect.tap((reply) =>
+            Effect.sync(() => {
+              for (const request of reply.travel) log.request(request)
             }),
           ),
           Effect.ignore,

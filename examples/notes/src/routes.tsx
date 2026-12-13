@@ -1,9 +1,11 @@
 import { Cause, Effect, Option, Schema } from "effect"
+import { Replay } from "sigil/replay"
 import { Link, Outlet, Route, Router } from "sigil/router"
 import { key } from "./keys.ts"
 import { Notes } from "./Notes.ts"
 import { Session } from "./Session.ts"
 import { styles } from "./styles.ts"
+import { TimeTravel } from "./TimeTravel.tsx"
 
 /**
  * The route tree. A route with children is a layout; its page renders
@@ -105,6 +107,7 @@ export const adminRoute = Route.make(rootRoute, {
 
 const RootLayout = Effect.fnUntraced(function* () {
   const router = yield* Router
+  const replay = yield* Replay
   const pending = router.pending
   return (
     <div class={styles.app}>
@@ -147,6 +150,7 @@ const RootLayout = Effect.fnUntraced(function* () {
       <main>
         <Outlet />
       </main>
+      <TimeTravel replay={replay} />
     </div>
   )
 })

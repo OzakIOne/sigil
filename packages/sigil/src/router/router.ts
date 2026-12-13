@@ -26,6 +26,7 @@ import {
 import { diagnose } from "../diagnostics/index.ts"
 import { WebMcp } from "../webmcp/service.ts"
 import { note, timed } from "../log/log.ts"
+import { Replay } from "../replay/replay.ts"
 import { makeRuntime } from "../render/scoped.ts"
 import type { Runtime } from "../signal/services.ts"
 import * as FindMyWay from "effect/http/FindMyWay"
@@ -998,6 +999,17 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     const unlisten = history.listen((loc, action) => start(loc, action))
     yield* Effect.addFinalizer(() => Effect.sync(unlisten))
     start(history.location(), "replace")
+    // Time travel moves the router itself; navigations asked meanwhile are ignored.
+    const replay = yield* Replay
+    const unplace = replay.place({
+      href: () => location.peek().href,
+      show: (href) =>
+        Effect.andThen(
+          Effect.sync(() => history.replace(href)),
+          idle.await,
+        ),
+    })
+    yield* Effect.addFinalizer(() => Effect.sync(unplace))
 
     const shape = {
       location,
@@ -1007,6 +1019,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       defaults: config,
       navigate: (href, navigateOptions) =>
         Effect.sync(() => {
+          if (replay.travelling()) return
           if (navigateOptions?.replace === true) history.replace(href)
           else history.push(href)
         }),
@@ -1030,7 +1043,9 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         Cache.invalidateAll(cache),
         Effect.sync(() => start(location.peek(), "replace", true)),
       ),
-      back: Effect.sync(() => history.back()),
+      back: Effect.sync(() => {
+        if (!replay.travelling()) history.back()
+      }),
       dehydrate: Effect.fnUntraced(function* (keys) {
         const out: Array<RouterState["matches"][number]> = []
         for (const match of matches.peek()) {

@@ -16,6 +16,7 @@ import * as server from "sigil/server"
 import * as outbox from "sigil/outbox"
 import * as log from "sigil/log"
 import * as devtools from "sigil/devtools"
+import * as replay from "sigil/replay"
 import * as sse from "sigil/sse"
 import * as tree from "sigil/tree"
 import * as webmcp from "sigil/webmcp"
@@ -50,6 +51,7 @@ describe("AGENTS.md", () => {
     outbox,
     log,
     devtools,
+    replay,
     webmcp,
     kit,
     style,

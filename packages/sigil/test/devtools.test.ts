@@ -1,5 +1,6 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
+import { Event, Machine, State } from "effect-machine"
 import {
   FetchHttpClient,
   HttpClient,
@@ -14,6 +15,8 @@ import { Devtools, PageEntry, PageSummary } from "sigil/devtools"
 import { h, provideService, render } from "sigil/dom"
 import { follow } from "sigil/live"
 import { EventLog } from "sigil/log"
+import { useMachine } from "sigil/machine"
+import { Replay } from "sigil/replay"
 import { History, Outlet, Route, Router, RouterView } from "sigil/router"
 import { Live } from "sigil/server"
 
@@ -31,9 +34,28 @@ const noteRoute = Route.make(rootRoute, {
   loader: ({ params }) => Effect.sync(() => titles.get(params.id) ?? "?"),
   reactivityKeys: ({ params }) => [key("note", params.id)],
 })
+const LampState = State({ Off: {}, On: {} })
+const LampEvent = Event({ Switch: {} })
+const lamp = Machine.make({
+  state: LampState,
+  event: LampEvent,
+  initial: LampState.Off,
+})
+  .on(LampState.Off, LampEvent.Switch, () => LampState.On)
+  .on(LampState.On, LampEvent.Switch, () => LampState.Off)
+const lampRoute = Route.make(rootRoute, { id: "lamp", path: "lamp" })
+
 const pages = [
   Route.page(rootRoute, () => h.main(Outlet())),
   Route.page(noteRoute, (note) => h.h1(() => note.data())),
+  Route.page(lampRoute, () =>
+    Effect.map(useMachine(lamp, { name: "lamp" }), (handle) =>
+      h.button(
+        { id: "lamp", onClick: () => handle.send.Switch() },
+        () => handle.state()._tag,
+      ),
+    ),
+  ),
 ] as const
 
 /**
@@ -239,7 +261,9 @@ it.live(
       expect([...(yield* mcp.tools)].sort()).toEqual([
         "get_diagnostics",
         "get_log",
+        "get_session",
         "get_trace",
+        "go_to",
         "list_pages",
       ])
 
@@ -325,14 +349,87 @@ it.live(
         detail: { from: "Idle", to: "Saving" },
       })
       // A post that arrived but whose answer was lost is sent again with the next entries.
-      expect(yield* post({ page: "x", entries: [entry(1)] })).toBe(204)
+      expect(yield* post({ page: "x", entries: [entry(1)] })).toBe(200)
       expect(yield* post({ page: "x", entries: [entry(1), entry(2)] })).toBe(
-        204,
+        200,
       )
       expect(yield* post({ page: "x", entries: [{ seq: "one" }] })).toBe(400)
       const raw = yield* client
         .get(`${origin}/__sigil/log`)
         .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(Entries)))
       expect(raw.entries.map((entry) => entry.seq)).toEqual([1, 2])
+    }).pipe(Effect.scoped),
+)
+
+it.live(
+  "an agent reads a page's session and makes it travel through the MCP tools",
+  () =>
+    Effect.gen(function* () {
+      devtools.down = false
+      const web = makeServer()
+      yield* Effect.addFinalizer(() => Effect.promise(() => web.dispose()))
+      const services = yield* Layer.build(
+        Replay.layer.pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              History.layerMemory("/lamp"),
+              Reactivity.layer,
+              EventLog.layerRemote({
+                url: `${origin}/__sigil/log`,
+                page: "tab-2",
+                interval: 20,
+              }),
+            ),
+          ),
+          Layer.provideMerge(clientLayer(web.handler)),
+        ),
+      )
+      const container = yield* page.pipe(Effect.provide(services))
+      const lampButton = () => container.querySelector<HTMLElement>("#lamp")!
+      lampButton().click()
+      lampButton().click()
+      expect(lampButton().textContent).toBe("Off")
+      yield* Effect.sleep(60)
+
+      const client = yield* HttpClient.HttpClient.pipe(Effect.provide(services))
+      const mcp = mcpClient(client)
+      yield* mcp.initialize
+      const session = yield* mcp.call(
+        "get_session",
+        { page: "tab-2" },
+        Schema.Struct({ entries: Schema.Array(Schema.Unknown) }),
+      )
+      const transitions = (
+        session.entries as ReadonlyArray<{
+          readonly seq: number
+          readonly kind: string
+          readonly detail: unknown
+        }>
+      ).filter((entry) => entry.kind === "transition")
+      expect(transitions.map((entry) => entry.detail)).toMatchObject([
+        { actor: "lamp#1", event: "Switch", state: { _tag: "On" } },
+        { actor: "lamp#1", event: "Switch", state: { _tag: "Off" } },
+      ])
+
+      const queued = Schema.Struct({ queued: Schema.Boolean })
+      expect(
+        yield* mcp.call(
+          "go_to",
+          { page: "tab-2", seq: transitions[0]!.seq },
+          queued,
+        ),
+      ).toEqual({ queued: true })
+      yield* Effect.sleep(80)
+      expect(lampButton().textContent).toBe("On")
+      // The page is read-only while it shows the past.
+      lampButton().click()
+      expect(lampButton().textContent).toBe("On")
+
+      yield* mcp.call("go_to", { page: "tab-2" }, queued)
+      yield* Effect.sleep(80)
+      expect(lampButton().textContent).toBe("Off")
+      expect(
+        (yield* mcp.call("go_to", { page: "nobody", seq: 1 }, queued)).queued,
+      ).toBe(false)
     }).pipe(Effect.scoped),
 )
