@@ -374,6 +374,16 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "tools-unknown-event.ts",
+    line: 13,
+    errors: [
+      {
+        code: "TS2769",
+        text: "'Ad' does not exist in type '{ readonly Add?: string | false; }'",
+      },
+    ],
+  },
+  {
     file: "send-own-event.ts",
     line: 13,
     errors: [

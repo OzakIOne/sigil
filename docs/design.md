@@ -340,8 +340,9 @@ Layer's Scope closes.
   mistakes in `forbidden/` must not compile, with their exact errors).
 - Browser gates in headless Chrome: `pnpm bench:leaks` (mount and unmount a list, an open dialog and a routed
   app 50 times; DOM nodes, listeners and heap must not grow), `pnpm bench:memory` (heap after 10,000 rows
-  against Solid's), `pnpm browser:kit` (kit keyboard, focus and axe-core) and `pnpm browser:cancel` (removed
-  components and left routes interrupt their handlers on a real server).
+  against Solid's), `pnpm browser:kit` (kit keyboard, focus and axe-core), `pnpm browser:cancel` (removed
+  components and left routes interrupt their handlers on a real server) and `pnpm browser:webmcp` (the notes
+  example in Chrome with `--enable-features=WebMCP`, driven as an agent through `getTools` / `executeTool`).
 - The example was driven in headless Chrome: preload-then-click renders in ~50 ms, note 3 keeps the old page
   then shows "Loading…", a superseded click wins, `Add note` shows pending then invalidates, typed search
   round-trips, `/admin` redirects and comes back after sign-in, tabs and dialog work by keyboard,

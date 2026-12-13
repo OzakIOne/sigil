@@ -1,7 +1,8 @@
 /**
  * Builds a Vite config into `outDir`, serves it with `vite preview` on a free
  * port and launches headless Chrome with a CDP session per page. Shared by
- * bench/leaks.ts, bench/memory.ts and bench/kit-a11y.ts.
+ * bench/leaks.ts, bench/memory.ts, bench/kit-a11y.ts and bench/webmcp.ts;
+ * `args` are more Chrome flags.
  */
 // Drives Playwright, whose API is Promises.
 // @effect-diagnostics asyncFunction:skip-file
@@ -26,6 +27,7 @@ export const serve = async (
   configFile: string,
   outDir: string,
   root?: string,
+  args: ReadonlyArray<string> = [],
 ): Promise<Served> => {
   await build({
     configFile,
@@ -45,7 +47,7 @@ export const serve = async (
   const browser = await chromium.launch({
     executablePath: chrome,
     headless: true,
-    args: ["--js-flags=--expose-gc", "--enable-precise-memory-info"],
+    args: ["--js-flags=--expose-gc", "--enable-precise-memory-info", ...args],
   })
   return {
     url: url.replace(/\/$/, ""),

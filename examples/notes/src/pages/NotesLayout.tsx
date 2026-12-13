@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { For } from "sigil/dom"
 import { valueMachine, useMachine } from "sigil/machine"
 import { Link, Outlet, type Route } from "sigil/router"
-import { Notes } from "../Notes.ts"
+import { Note, Notes } from "../Notes.ts"
 import { noteRoute, notesRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
@@ -16,6 +16,7 @@ const addNote = valueMachine({
   initial: undefined,
   task: {
     input: Schema.Struct({ title: Schema.String }),
+    success: Note,
     run: ({ input }) => Notes.use((all) => all.create(input.title)),
   },
 })
@@ -23,7 +24,12 @@ const addNote = valueMachine({
 export default Effect.fnUntraced(function* (
   notes: Route.MatchHandle<typeof notesRoute>,
 ) {
-  const add = yield* useMachine(addNote)
+  const add = yield* useMachine(addNote, {
+    name: "notes",
+    tools: {
+      run: "Adds a note with this title; the list shows it once saved.",
+    },
+  })
   const nextTitle = () => `Note ${notes.data().length + 1}`
   return (
     <div class={styles.split}>

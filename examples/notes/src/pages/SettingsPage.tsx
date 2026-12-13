@@ -17,7 +17,10 @@ export default Effect.fnUntraced(function* () {
   const tabs = Tabs.connect(
     yield* useMachine(Tabs.machine, Tabs.setup({ values: sections })),
   )
-  const account = yield* useMachine(accountDeleted)
+  const account = yield* useMachine(accountDeleted, {
+    name: "account",
+    tools: { events: { Delete: "Deletes the user's account." } },
+  })
   const deleteDialog = Dialog.setup({ autoCloseMs: 10_000 })
   const dialog = Dialog.connect(
     yield* useMachine(Dialog.machine, deleteDialog),

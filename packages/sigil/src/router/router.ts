@@ -24,6 +24,7 @@ import {
   SIGIL_UNCHECKED_LOADER,
 } from "../diagnostics/codes.ts"
 import { diagnose } from "../diagnostics/index.ts"
+import { WebMcp } from "../webmcp/service.ts"
 import { note, timed } from "../log/log.ts"
 import { makeRuntime } from "../render/scoped.ts"
 import type { Runtime } from "../signal/services.ts"
@@ -998,7 +999,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     yield* Effect.addFinalizer(() => Effect.sync(unlisten))
     start(history.location(), "replace")
 
-    return {
+    const shape = {
       location,
       matches,
       pending,
@@ -1072,6 +1073,11 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       runtime,
       settled: idle.await,
     } satisfies RouterShape
+    yield* (yield* WebMcp).router(
+      leaves(options.root).filter((route) => pages.has(route)),
+      shape,
+    )
+    return shape
   }) as Effect.Effect<
     RouterShape,
     never,

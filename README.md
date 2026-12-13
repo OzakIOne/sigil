@@ -93,7 +93,7 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 | Cross-tab sync                                                   |    🟡⁴    |      🟡⁵       |        🟡⁴         |  ✅   |
 | Offline-first writes                                             |    🟡⁴    |      🟡⁵       |        🟡⁴         |  ✅   |
 | Event log readable by AI agents (MCP)                            |    ✅     |       ❌       |         ❌         |  ✅   |
-| WebMCP tools for every action                                    |    🟡⁴    |       ❌       |         ❌         |  ❌   |
+| WebMCP tools for every action                                    |    🟡⁴    |       ❌       |         ❌         |  ✅   |
 | In-page devtools                                                 |    ✅     |       ✅       |         ✅         |  ❌   |
 | Hot module replacement                                           |    ❌     |       ✅       |         ✅         |  ❌   |
 
@@ -143,6 +143,6 @@ nix develop -c pnpm install
 nix develop -c pnpm dev      # the notes example
 nix develop -c pnpm test     # vitest + happy-dom
 nix develop -c pnpm check    # build, tsc (Effect diagnostics), oxlint, prettier, docs, proofs
-nix develop -c pnpm size     # bundle sizes; pnpm bench:memory, bench:leaks, browser:kit in Chrome
+nix develop -c pnpm size     # bundle sizes; pnpm bench:memory, bench:leaks, browser:kit, browser:webmcp in Chrome
 # DOM bench against vanilla, Solid, effect/ui and React: see docs/performance.md
 ```

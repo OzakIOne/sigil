@@ -120,6 +120,14 @@ export const SIGIL_DEAD_LETTER: Diagnostic = {
   fix: "Show it to the user from `outbox.dead`, then `retry` or `discard` it.",
 }
 
+export const SIGIL_TOOL_REJECTED: Diagnostic = {
+  code: "SIGIL_TOOL_REJECTED",
+  kind: "warning",
+  shows: "[SIGIL_TOOL_REJECTED]",
+  what: "The browser refused to register a WebMCP tool (`document.modelContext.registerTool` rejected), so agents do not see it.",
+  fix: "Read the cause: a tool of the same name registered outside sigil, or a page that is not a secure context.",
+}
+
 /** The report of `diagnostic`: `[CODE] what`, then where it happened, then what to do. */
 export const report = (diagnostic: Diagnostic, where?: string): string =>
   [

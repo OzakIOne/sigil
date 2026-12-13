@@ -2,6 +2,7 @@ import { Effect, Layer } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { render } from "sigil/dom"
 import { History, Router, RouterView } from "sigil/router"
+import { WebMcp } from "sigil/webmcp"
 import { Notes } from "./Notes.ts"
 import { pages, rootRoute } from "./routes.tsx"
 import { Session } from "./Session.ts"
@@ -18,6 +19,8 @@ const App = Layer.effectDiscard(
   Layer.provide([History.layerBrowser, Notes.layer, Session.layer]),
   // One Reactivity for the router and Notes: a write reloads the loaders that read its keys.
   Layer.provide(Reactivity.layer),
+  // Every mounted machine's events and the router's pages become WebMCP tools for in-browser agents.
+  Layer.provide(WebMcp.layer),
 )
 
 Layer.launch(App).pipe(Effect.runFork)

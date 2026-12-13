@@ -139,6 +139,12 @@ module. `sigil/machine` only adds the renderer side.
 | **event log** | One ordered list of what the app did: navigations, loaders, reloads, invalidations, machine transitions, diagnostics, each with its Effect span's ids. | `EventLog.layer()`, `note(kind, name, detail)`       |
 | **devtools**  | The Node side of the event log: takes the entries pages send and answers agents through an MCP server.                                                 | `Devtools.layer({ path })`, `EventLog.layerRemote()` |
 
+## Agent tools — `sigil/webmcp`
+
+| Term     | Meaning                                                                                                                                                                                    | Code                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| **tool** | A WebMCP tool: an action an in-browser agent calls on the page (`document.modelContext`). Each mounted machine's events, `run` and state are tools, and the router's pages are `navigate`. | `WebMcp.layer`, `useMachine(m, { tools })` |
+
 ## Adapters
 
 | Term        | Meaning                                                                                                              | Code                                                  |

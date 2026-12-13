@@ -20,7 +20,8 @@
     "bench:leaks": "node bench/leaks.ts",
     "bench:memory": "node bench/memory.ts",
     "browser:kit": "node bench/kit-a11y.ts",
-    "browser:cancel": "node bench/cancel.ts"
+    "browser:cancel": "node bench/cancel.ts",
+    "browser:webmcp": "node bench/webmcp.ts"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",

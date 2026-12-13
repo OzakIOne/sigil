@@ -14,6 +14,7 @@ import * as log from "sigil/log"
 import * as devtools from "sigil/devtools"
 import * as sse from "sigil/sse"
 import * as tree from "sigil/tree"
+import * as webmcp from "sigil/webmcp"
 
 const { readFileSync } = process.getBuiltinModule("node:fs")
 const { join } = process.getBuiltinModule("node:path")
@@ -45,6 +46,7 @@ describe("AGENTS.md", () => {
     outbox,
     log,
     devtools,
+    webmcp,
     kit,
   }
   for (const [name, mod] of Object.entries(modules)) {

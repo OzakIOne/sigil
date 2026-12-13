@@ -7,6 +7,7 @@ import {
   type MachineType,
 } from "effect-machine"
 import { EventLog, note } from "../log/log.ts"
+import { type ToolsOptions, WebMcp } from "../webmcp/service.ts"
 import { type Accessor, computed, signal } from "../signal/core.ts"
 import { defaultKey, type KeyOf, project, type Projected } from "./project.ts"
 import { type ValueMachine, valueInfo } from "./constructors.ts"
@@ -105,15 +106,20 @@ export type ValueHandleOf<S extends Tagged, E extends Tagged, V, W> = [
     ? WorkingValueHandle<S, E, V, In, A, Err>
     : never
 
-export interface UseMachineOptions<I, P = never> {
+export interface UseMachineOptions<I, P = never, Tag extends string = string> {
   /** The machine's input, when its `initial` takes one. */
   readonly input?: I
   /** Services the actor needs beyond the owner's, such as a component's options. */
   readonly provide?: Context.Context<P>
   /** Base for element ids; defaults to a unique `<name>-<n>`. */
   readonly id?: string
-  /** Name used in element ids and inspection. */
+  /** Name used in element ids, inspection and WebMCP tool names. */
   readonly name?: string
+  /**
+   * How its WebMCP tools are described to agents, or `false` for none. With
+   * `WebMcp.layer` provided, every mounted machine's events are tools.
+   */
+  readonly tools?: ToolsOptions<Exclude<Tag, `$${string}`>> | false
 }
 
 /**
@@ -136,7 +142,7 @@ export function useMachine<
   P = never,
 >(
   machine: ValueMachine<S, E, I, R, V, W>,
-  options?: UseMachineOptions<I, P>,
+  options?: UseMachineOptions<I, P, E["_tag"]>,
 ): Effect.Effect<
   ValueHandleOf<S, E, V, W>,
   never,
@@ -150,7 +156,7 @@ export function useMachine<
   P = never,
 >(
   machine: AnyMachine<S, E, R, I>,
-  options?: UseMachineOptions<I, P>,
+  options?: UseMachineOptions<I, P, E["_tag"]>,
 ): Effect.Effect<
   MachineHandle<S, E>,
   never,
@@ -164,7 +170,7 @@ export function useMachine<
   P = never,
 >(
   machine: AnyMachine<S, E, R, I>,
-  options: UseMachineOptions<I, P> = {},
+  options: UseMachineOptions<I, P, E["_tag"]> = {},
 ): Effect.Effect<
   MachineHandle<S, E>,
   never,
@@ -206,6 +212,7 @@ export function useMachine<
       ),
     )
     yield* actor.start
+    yield* (yield* WebMcp).machine(machine, actor as never, name, options.tools)
     const state = signal(actor.client.getSnapshot())
     const projections = new Set<(next: S) => void>()
     const unsubscribe = actor.client.subscribe((next) => {

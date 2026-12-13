@@ -20,7 +20,10 @@ const signOut = valueMachine({
 export default Effect.fnUntraced(function* (
   match: Route.MatchHandle<typeof adminRoute>,
 ) {
-  const session = yield* useMachine(signOut)
+  const session = yield* useMachine(signOut, {
+    name: "session",
+    tools: { run: "Signs the user out." },
+  })
   return (
     <section>
       <h1>Admin</h1>
