@@ -1,8 +1,7 @@
 # sigil design
 
-sigil is a proof of concept: what an Effect frontend looks like with fine-grained updates instead of a
-virtual DOM, statecharts as the only writers of app state, and a TanStack-style router on Effect's HttpRouter
-matcher. The reasons behind each choice are in [comparison.md](comparison.md) and [research/](research/).
+sigil is an Effect frontend framework with fine-grained updates instead of a virtual DOM, statecharts as the
+only writers of app state, and a layout router on Effect's HttpRouter matcher. The reasons behind each choice are in [comparison.md](comparison.md) and [research/](research/).
 
 ## Layers
 

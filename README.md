@@ -1,6 +1,6 @@
 # sigil
 
-A proof-of-concept Effect frontend framework:
+An Effect frontend framework:
 
 - **Machines are the only writers of app state** ([effect-machine](https://github.com/cevr/effect-machine)):
   an event changes state through a transition, and work the user causes belongs to a state and is interrupted
@@ -8,7 +8,7 @@ A proof-of-concept Effect frontend framework:
   returns prop bags.
 - **Fine-grained updates, no virtual DOM.** Views read a machine through `select` and `project`, over a signal
   engine: a binding updates one text node or attribute, and renaming row 500 of 10,000 writes one text node.
-- **A TanStack-style router on Effect's HttpRouter matcher**: a route tree with layouts and `<Outlet/>`,
+- **A layout router on Effect's HttpRouter matcher**: a route tree with layouts and `<Outlet/>`,
   `beforeLoad` as middleware, loaders in parallel, Schema-typed params and search, intent preloading,
   stale-while-revalidate caching and pending UI, every navigation one interruptible fiber.
 - **Effect for everything async**: loaders, guards and machine work are Effects with typed errors,
@@ -65,6 +65,31 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
   Layer.provide([History.layerBrowser, Notes.layer]),
 )
 ```
+
+## Compared
+
+|                                                          | effect/ui | TanStack Start | Solid (SolidStart) | sigil |
+| -------------------------------------------------------- | :-------: | :------------: | :----------------: | :---: |
+| Fine-grained updates (no virtual DOM)                    |    ❌     |       ❌       |         ✅         |  ✅   |
+| Server rendering with hydration                          |    ✅     |       ✅       |         ✅         |  ✅   |
+| Streaming server rendering                               |    ❌     |       ✅       |         ✅         |  ❌   |
+| Layout router (nested routes, outlets)                   |    ❌     |       ✅       |         ✅         |  ✅   |
+| Route loaders before render                              |    ❌     |       ✅       |         ✅         |  ✅   |
+| Typed route params and search                            |    ✅     |       ✅       |         ✅         |  ✅   |
+| Preloading on hover                                      |    ✅     |       ✅       |         ✅         |  ✅   |
+| Typed errors                                             |    ✅     |       ❌       |         ❌         |  ✅   |
+| Missing dependencies caught at compile time              |    ✅     |       ❌       |         ❌         |  ✅   |
+| Cancellation of all async work                           |    ✅     |       ❌       |         ❌         |  ✅   |
+| Markup checked at compile time (no `div` in `ul`)        |    ❌     |       ❌       |         ❌         |  ✅   |
+| State changes only through events                        |    ✅     |       ❌       |         ❌         |  ✅   |
+| Statecharts for component state                          |    ❌     |       ❌       |         ❌         |  ✅   |
+| Headless accessible components                           |    ✅     |       ❌       |         ❌         |  ✅   |
+| Renderer adapters (DOM, server, terminal, other UI libs) |    ✅     |       ❌       |         ✅         |  ✅   |
+| Testable without a browser                               |    ✅     |       ❌       |         ❌         |  ✅   |
+| Offline outbox for writes                                |    ❌     |       ❌       |         ❌         |  ✅   |
+| Event log readable by AI agents (MCP)                    |    ✅     |       ❌       |         ❌         |  ✅   |
+| In-page devtools                                         |    ✅     |       ✅       |         ✅         |  ❌   |
+| Hot module replacement                                   |    ❌     |       ✅       |         ✅         |  ❌   |
 
 ## Read
 
