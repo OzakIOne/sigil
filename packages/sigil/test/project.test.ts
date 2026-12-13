@@ -135,4 +135,30 @@ describe("project", () => {
     expect(JSON.stringify(p.value())).toBe('[{"id":1}]')
     expect([...p.value()]).toHaveLength(1)
   })
+
+  it("an index read of an array of strings reruns only when that item changes", () => {
+    const p = project(["a", "b", "c"])
+    const first = runs(() => p.value()[0])
+    const second = runs(() => p.value()[1])
+    p.show(["a", "B", "c"])
+    expect(first).toEqual(["a"])
+    expect(second).toEqual(["b", "B"])
+    // A shorter list: the index that went away reads undefined.
+    p.show(["a"])
+    expect(second).toEqual(["b", "B", undefined])
+  })
+
+  it("a part a transition kept (same reference) is not walked again", () => {
+    let keyed = 0
+    const rows = [{ id: 1 }, { id: 2 }]
+    const p = project({ rows, selected: 1 }, (item, index) => {
+      keyed++
+      return (item as { id?: number }).id ?? index
+    })
+    keyed = 0
+    const selected = runs(() => p.value().selected)
+    p.show({ rows, selected: 2 })
+    expect(selected).toEqual([1, 2])
+    expect(keyed).toBe(0)
+  })
 })

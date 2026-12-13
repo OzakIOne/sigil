@@ -56,7 +56,10 @@ class Node {
   readonly key: KeyOf
   /** Keys, length and order: what iteration, `length` and `in` read. */
   shape: Signal<number> | undefined = undefined
-  /** A signal per property a computation read: a leaf's value, or a child's projection. */
+  /**
+   * A signal per property (objects) or index (arrays) a computation read: a
+   * leaf's value, or a child's projection.
+   */
   props: Map<PropertyKey, Signal<unknown>> | undefined = undefined
   /** Children by property (objects) or by key (arrays). */
   children: Map<unknown, Node> | undefined = undefined
@@ -148,10 +151,7 @@ const handler: ProxyHandler<object> = {
       }
       return value
     }
-    if (node.array) {
-      trackShape(node)
-      return valueAt(node, prop)
-    }
+    // An index read subscribes to that index alone; a property read to that property.
     if (!isTracking()) return valueAt(node, prop)
     const props = (node.props ??= new Map())
     let cell = props.get(prop)
@@ -187,6 +187,8 @@ const handler: ProxyHandler<object> = {
 
 /** Makes `node` show `next`, writing only the signals of what changed. */
 const reconcile = (node: Node, next: object, first = false): void => {
+  // The same value as before (a transition kept this part): nothing below it changed.
+  if (!first && next === node.raw) return
   const previous = node.raw
   node.raw = next
   let reshaped = false
@@ -214,6 +216,8 @@ const reconcile = (node: Node, next: object, first = false): void => {
         [...children].some(([k, child]) => node.children?.get(k) !== child))
     node.keys = keys
     node.children = children
+    if (node.props !== undefined)
+      for (const [index, cell] of node.props) cell.set(valueAt(node, index))
   } else {
     const record = next as Record<PropertyKey, unknown>
     const before = previous as Record<PropertyKey, unknown>
