@@ -7,39 +7,61 @@ import { mergeConfig, type Plugin, type UserConfig } from "vite"
 import { hmrPlugin } from "./hmr.ts"
 import { serverPlugin } from "./server.ts"
 
-const core: Plugin = {
-  name: "sigil",
-  config: (config) => {
-    const jsx: UserConfig =
-      config.oxc === false || config.oxc?.jsx !== undefined
-        ? {}
-        : { oxc: { jsx: { runtime: "automatic", importSource: "@sigil/jsx" } } }
-    return mergeConfig(jsx, {
-      resolve: { dedupe: ["effect"] },
-    })
-  },
-  // The browser build keeps everything the page loads first in the entry chunk. Left alone, Rolldown moves
-  // the code the entry shares with its `Route.lazy` pages (Effect, sigil) into a common chunk of its own: the
-  // first page then loads two or three files tied by an import list of hundreds of names, gzipped apart,
-  // which is more than one eager bundle holding every page (examples/notes/test/route-chunks.test.ts).
-  configEnvironment: (name, config) => {
-    const output = config.build?.rolldownOptions?.output
-    if (
-      name !== "client" ||
-      Array.isArray(output) ||
-      output?.codeSplitting !== undefined
-    )
-      return undefined
-    return {
-      build: {
-        rolldownOptions: {
-          output: {
-            codeSplitting: { groups: [{ name: "app", tags: ["$initial"] }] },
+/** How many entries a build input names: one for none (`index.html`) or a string. */
+const entries = (input: unknown): number =>
+  Array.isArray(input)
+    ? input.length
+    : typeof input === "object" && input !== null
+      ? Object.keys(input).length
+      : 1
+
+const core = (): Plugin => {
+  // The app's own build input, read before the environments are configured.
+  let input: unknown
+  return {
+    name: "sigil",
+    config: (config) => {
+      input =
+        config.build?.rolldownOptions?.input ??
+        config.build?.rollupOptions?.input
+      const jsx: UserConfig =
+        config.oxc === false || config.oxc?.jsx !== undefined
+          ? {}
+          : {
+              oxc: {
+                jsx: { runtime: "automatic", importSource: "@sigil/jsx" },
+              },
+            }
+      return mergeConfig(jsx, {
+        resolve: { dedupe: ["effect"] },
+      })
+    },
+    // The browser build keeps everything the page loads first in the entry chunk. Left alone, Rolldown moves
+    // the code the entry shares with its `Route.lazy` pages (Effect, sigil) into a common chunk of its own: the
+    // first page then loads two or three files tied by an import list of hundreds of names, gzipped apart,
+    // which is more than one eager bundle holding every page (examples/notes/test/route-chunks.test.ts).
+    // One entry only: the group gathers every entry's first modules, so with several pages each would run
+    // all of them (scripts/build-anywhere.ts builds a two-page app).
+    configEnvironment: (name, config) => {
+      const output = config.build?.rolldownOptions?.output
+      if (
+        name !== "client" ||
+        Array.isArray(output) ||
+        output?.codeSplitting !== undefined ||
+        entries(config.build?.rolldownOptions?.input ?? input) > 1
+      )
+        return undefined
+      return {
+        build: {
+          rolldownOptions: {
+            output: {
+              codeSplitting: { groups: [{ name: "app", tags: ["$initial"] }] },
+            },
           },
         },
-      },
-    }
-  },
+      }
+    },
+  }
 }
 
 /**
@@ -92,7 +114,7 @@ const stylePlugin = <P extends Preset>(css: Css<P>): Plugin => {
 export const sigil = <P extends Preset>(
   options: { readonly style?: Css<P>; readonly server?: string } = {},
 ): Array<Plugin> => [
-  core,
+  core(),
   hmrPlugin(),
   ...(options.style === undefined ? [] : [stylePlugin(options.style)]),
   ...(options.server === undefined ? [] : [serverPlugin(options.server)]),
