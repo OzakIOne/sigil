@@ -88,29 +88,31 @@ it.effect("a refused save keeps the draft and says so", () =>
   }).pipe(Effect.scoped),
 )
 
-it.effect("the invoice shows before its slow activity, which loads after", () =>
-  Effect.gen(function* () {
-    const scene = yield* app("/dashboard/invoices")
-    yield* scene.click(role("link", { name: "#4 - SEO audit" }))
-    // The page committed after the 300 ms invoice load; the 2 s activity is still loading.
-    yield* scene
-      .expect(role("textbox", { name: "Title" }))
-      .toHaveValue("SEO audit")
-    const activity = role("region", { name: "Activity" })
-    yield* scene.expect(text("Loading activity…").in(activity)).toBeVisible
-    // Deferred, it starts when the loader returns the invoice: 2 s from the commit.
-    // Settling does not wait for deferred data, so the clock is moved by hand.
-    yield* scene.advance("1999 millis")
-    yield* scene.expect(text("Loading activity…").in(activity)).toBeVisible
-    yield* scene.advance("1 millis")
-    yield* scene
-      .expect(role("listitem").in(activity))
-      .toHaveTexts([
-        "Invoice #4: reminder 1 sent",
-        "Invoice #4: reminder 2 sent",
-        "Invoice #4: reminder 3 sent",
-      ])
-  }).pipe(Effect.scoped),
+it.effect(
+  "the invoice shows before its slow activity, which loads beside it",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* app("/dashboard/invoices")
+      yield* scene.click(role("link", { name: "#4 - SEO audit" }))
+      // The page committed after the invoice load; the 2 s activity is still loading.
+      yield* scene
+        .expect(role("textbox", { name: "Title" }))
+        .toHaveValue("SEO audit")
+      const activity = role("region", { name: "Activity" })
+      yield* scene.expect(text("Loading activity…").in(activity)).toBeVisible
+      // Deferred, it starts beside the invoice's loader (500 ms, the sandbox's delay): 2 s from the click, 1.5 s from the commit.
+      // Settling does not wait for deferred data, so the clock is moved by hand.
+      yield* scene.advance("1499 millis")
+      yield* scene.expect(text("Loading activity…").in(activity)).toBeVisible
+      yield* scene.advance("1 millis")
+      yield* scene
+        .expect(role("listitem").in(activity))
+        .toHaveTexts([
+          "Invoice #4: reminder 1 sent",
+          "Invoice #4: reminder 2 sent",
+          "Invoice #4: reminder 3 sent",
+        ])
+    }).pipe(Effect.scoped),
 )
 
 it.effect("notes live in the URL", () =>

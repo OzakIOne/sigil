@@ -151,9 +151,9 @@ that waits, which a body must not), the component renders what the nearest `Erro
 `Cause`, and its siblings render as usual.
 With no boundary it renders nothing and the failure is logged as `[SIGIL_COMPONENT_FAILED]` with
 `in: component Name (file.ts:12)`: the component's declared `tag`, else its function's name, then where
-`component` was called; an arrow is named by that place alone (`in: component App.ts:12`). The fallback gets `{ cause, reset }`; `reset` builds the view again. A
-route's `errorComponent` is the boundary of its page and gets the same props (its `reset` reruns the
-navigation).
+`component` was called; an arrow is named by that place alone (`in: component App.ts:12`). The fallback gets `{ cause, reset }`; `reset` builds the view again. The
+root route's `errorComponent` is the routed app's boundary and gets the same props (its `reset` reruns the
+navigation); a page's typed failures go to its `error` ([Router](06-router.md#failures)).
 
 ```ts snippets/effects.test.ts
 ErrorBoundary(h.div(Broken()), ({ cause, reset }) =>

@@ -14,8 +14,8 @@ import {
 } from "./view.ts"
 
 /**
- * What an error fallback receives, for an `ErrorBoundary` and a route's
- * `errorComponent` alike: the `Cause` (`Cause.findErrorOption` for a typed
+ * What an error fallback receives, for an `ErrorBoundary` and the root
+ * route's `errorComponent` alike: the `Cause` (`Cause.findErrorOption` for a typed
  * failure, `Cause.hasDies` for a bug) and `reset`, which builds the failed
  * view again (a route's reruns its navigation).
  */

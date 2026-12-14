@@ -56,8 +56,8 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
    collected by `h`, `For`, `Show`: `ErrorsOf`); `render`, `renderTree`, `renderToString`, `hydrate`, pages
    and JSX take only views whose `E` is `never`. `recover(view, (error) => fallback)` replaces `view` with the
    fallback when a body inside fails, and removes `E`. A body that dies renders the nearest
-   `ErrorBoundary(view, ({ cause, reset }) => fallback)` (`reset` builds `view` again; a route's
-   `errorComponent` is its page's and gets the same props, its `reset` reruns the navigation); with none, it renders nothing and logs `[SIGIL_COMPONENT_FAILED]`
+   `ErrorBoundary(view, ({ cause, reset }) => fallback)` (`reset` builds `view` again; the root route's
+   `errorComponent` is the routed app's and gets the same props, its `reset` reruns the navigation); with none, it renders nothing and logs `[SIGIL_COMPONENT_FAILED]`
    with the component's name (its `tag` or function name) and where it was declared: `in: component Greeting (App.ts:12)`,
    or `in: component App.ts:12` for an arrow.
 9. **URLs come from routes** (`noteRoute.href({ params: { id: 1 } })`, `Link to={noteRoute}`,
@@ -90,7 +90,7 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
 | `sigil/dom` | `h`, `render`, `renderUnsafe`, `hydrate` (adopts `renderToString` HTML), `start` (`start(el)`: in a page `renderDocument` sent, settles the router on its state and hydrates `RouterView()`; elsewhere renders it), `normalize` (a binding as web props), `domEffects` (the browser's `HostEffects`), `keyPress`. Components and views come from `sigil/render`: one import path per name |
 | `sigil/tree` | `renderTree`, `renderTreeUnsafe`, `renderToString` (an Effect), `toHtml`, `textOf`, `findAll` |
 | `sigil/host` | for host and adapter authors, not apps: `view`, `element`, `nodes`, `isView`, `mount` (`mount(host, view, container)`), `mountUnsafe`, `makeRuntime`, `withHost`, `inertEffects`, the owner tree (`owner`, `getOwner`, `runWithOwner`), a handle's pieces for another renderer (`makeSenders`, `makeElements`), `domHost`, `treeHost`, `makeElement`, `makeRoot`; types `Host`, `HostNode`, `Props`, `Content`, `Owner`, `Handler`, `EventProp`, `TreeNode`, `TreeElement`, `TreeText`, `TreeMarker`, `TreeFragment`, `TreeParent` |
-| `sigil/router` | `Route` (`root`, `make`, `page`, `lazy`, `keys`, `withDefault`, `defer`, `redirect`, `notFound`, `Redirect`, `NotFound`; types `MatchHandle`, `Parsed`), `Router` (a service: `layer`, `block`), `RouterState`, `History` (a service: `layerBrowser`, `layerMemory`), `RouterView`, `Outlet`, `Link`; types `RouterShape`, `RouterOptions`, `Defaults`, `Location` |
+| `sigil/router` | `Route` (`root`, `make`, `page`, `lazy`, `keys`, `withDefault`, `redirect`, `notFound`, `Redirect`, `NotFound`; types `MatchHandle`, `Parsed`, `PageErrorProps`, `RouteError`), `Router` (a service: `layer`, `block`), `RouterState`, `History` (a service: `layerBrowser`, `layerMemory`), `RouterView`, `Outlet`, `Link`; types `RouterShape`, `RouterOptions`, `Defaults`, `Location` |
 | `sigil/machine` | `Machine` (`make`; the builder: `on`, `when`, `reenter`, `reenterWhen`, `onAny`, `immediate`, `spawn`, `task`, `timeout`, `background`, `postpone`, `final`), `State`, `Event` (Schema tagged unions with a constructor per variant), `Actor` (`make`: a machine run by a Scope, outside a component), `useMachine` (`Actor.make` in a component body; returns a `MachineHandle`: `state`, `select`, `project`, `send` (the senders), `can`, `matches`, `elements`; for a value machine `select` / `project` read the value, and it adds `value`, and with `task`: `run`, `running`, `result`, `error`, `reset`), `simulate` (`simulate(machine, events, { input } \| { from })`: transitions only), `valueMachine`, `anatomy`, `Elements`; types `MachineHandle`, `HandleOf`, `Handle`, `Can`, `Readers`, `Senders`, `EventFields`, `Tagged`, `Variant`, `Variants`, `Projected`, `KeyOf`, `UseMachineOptions`, `ValueMachine`, `ValueOptions`, `ValueEvents`, `ValueHandlers`, `ValueEvent`, `ValueTask`, `TaskContext`, `TaskEvent`, `ValueState`, `ValueIdle`, `ValueHandle`, `WorkingValueHandle`, `ValueHandleOf` |
 | `sigil/query` | `Query` (`make`: `get` for loaders, `use` for component bodies), `QueryClient` (a service: `layer`) |
 | `sigil/live` | `follow` (the browser side of the live channel), `Invalidation`, `origin`, `originHeader`, `layerCrossTab` (a `Reactivity` shared by the app's tabs) |
@@ -178,11 +178,15 @@ Layer.launch(App).pipe(BrowserRuntime.runMain) // from @effect/platform-browser:
 default, read when the value is missing or bad and left out of URLs; an optional last path param `:feed?`
 takes one too, and `href`, `navigate` and `Link` may leave it out), `loaderDeps`,
 `beforeLoad` (gets `params`, `search`, `context`, `preload` and `location`; redirect with `Route.redirect(route, { params, search })`, `Route.notFound()`, or return route context), `loader`,
-`schema` (the data's Schema, for server rendering; deferred fields resolved), a loader field `Route.defer(effect)`
-(not waited for: the page reads it as an accessor of `AsyncResult`; `renderPage` waits for it), `reactivityKeys` (`({ params, deps }) => [key("note", 1)]`: invalidating a key with Effect's `Reactivity` reloads
+`schema` (the data's Schema, for server rendering; deferred fields resolved), `defer` (`({ params, deps }) =>
+({ activity: effect })`: loads not waited for, started beside the loader; the page reads each field beside the
+loader's data as an accessor of `AsyncResult`; `renderPage` waits for them), `reactivityKeys` (`({ params, deps }) => [key("note", 1)]`: invalidating a key with Effect's `Reactivity` reloads
 that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gives live queries),
-`pendingComponent`, `errorComponent`, `notFoundComponent` (their only service may be `Router`, e.g. to show
-the missing path), `meta` (`title`, `breadcrumb`),
+`pendingComponent`, `notFoundComponent` (their only service may be `Router`, e.g. to show the missing path),
+`errorComponent` (the root's only: the app's fallback for defects and typed failures no page's `error` shows,
+given the `Cause`). A page's typed failures: `Route.page(route, page, { error: ({ error, cause, reset }) => … })`,
+`error` typed by the route's and its parents' `loader` / `beforeLoad` failures (a route without page passes them
+to the page below), `meta` (`title`, `breadcrumb`),
 `staleTime`, `preloadStaleTime`, `gcTime`, `pendingMs`, `pendingMinMs`. The router (`yield* Router`) has the
 accessors `location`, `matches`, `pending`, `pendingLocation`, `notFound`, `meta`; `parse(href)`; the Effects `navigate(route, {
 params, search, hash, replace })`, `preload(route, …)`, `cancelPreload(route, …)`, `invalidate`, `refresh`,

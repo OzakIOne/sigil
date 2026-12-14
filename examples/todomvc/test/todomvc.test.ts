@@ -14,7 +14,7 @@ import {
   type Todos,
   type Write,
 } from "../src/Todo.ts"
-import { WriteRefused } from "../src/api.ts"
+import { TodosUnavailable, WriteRefused } from "../src/api.ts"
 import { functions } from "../src/server/backend.ts"
 import { Store } from "../src/server/Store.ts"
 
@@ -25,13 +25,21 @@ import { Store } from "../src/server/Store.ts"
  * in it is refused.
  */
 const backend = (start: Todos = []) => {
-  const server = { todos: start, writes: [] as Array<string> }
+  const server = {
+    todos: start,
+    writes: [] as Array<string>,
+    down: false,
+  }
   const store = Layer.effect(
     Store,
     Effect.gen(function* () {
       const reactivity = yield* Reactivity.Reactivity
       return Store.of({
-        list: Effect.sync(() => server.todos).pipe(Effect.delay(50)),
+        list: Effect.suspend(() =>
+          server.down
+            ? Effect.fail(new TodosUnavailable({ reason: "disk full" }))
+            : Effect.succeed(server.todos),
+        ).pipe(Effect.delay(50)),
         apply: Effect.fnUntraced(
           function* (write: Write) {
             yield* Effect.sleep(100)
@@ -64,8 +72,13 @@ const todo = (id: string, title: string, completed = false) => ({
   completed,
 })
 
-const open = Effect.fnUntraced(function* (url: string, start: Todos = []) {
+const open = Effect.fnUntraced(function* (
+  url: string,
+  start: Todos = [],
+  down = false,
+) {
   const { server, layer } = backend(start)
+  server.down = down
   const scene = yield* Scene.make(RouterView(), {
     url,
     layers: [layer, Router.layer(app)],
@@ -312,6 +325,18 @@ it.effect(
       const next = yield* open("/", stored)
       yield* next.scene.expect(item).toHaveTexts(["✔kept"])
     }).pipe(Effect.scoped),
+)
+
+it.effect("a list that fails to load says why; Retry loads it", () =>
+  Effect.gen(function* () {
+    const { scene, server } = yield* open("/", [todo("a", "one")], true)
+    yield* scene
+      .expect(text(/^The todos could not be loaded/).in(role("alert")))
+      .toHaveText("The todos could not be loaded: disk full")
+    server.down = false
+    yield* scene.click(role("button", { name: "Retry" }))
+    yield* scene.expect(item).toHaveTexts(["○one"])
+  }).pipe(Effect.scoped),
 )
 
 it.effect("a refused write disappears and the user is told", () =>

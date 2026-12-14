@@ -5,8 +5,8 @@ import { listTodos } from "./api.ts"
 
 export const rootRoute = Route.root({
   notFoundComponent: () => h.p("Nothing here."),
-  errorComponent: () =>
-    h.p({ role: "alert" }, "The todos could not be loaded."),
+  // The app's fallback, for a bug: the list's failure is its page's `error`.
+  errorComponent: () => h.p({ role: "alert" }, "Something went wrong."),
 })
 
 /**

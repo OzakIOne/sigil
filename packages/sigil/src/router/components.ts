@@ -44,9 +44,7 @@ const routerFor = (caller: string): RouterShape => {
   return router.value
 }
 
-const nearest = <
-  K extends "pendingComponent" | "errorComponent" | "notFoundComponent",
->(
+const nearest = <K extends "pendingComponent" | "notFoundComponent">(
   route: AnyRoute,
   key: K,
 ): AnyRoute["options"][K] | undefined => {
@@ -70,24 +68,39 @@ const renderMatch = (
 ): FallbackChild => {
   const shownStatus = computed(() => current().status())
   const shownPage = computed(() => current().component())
+  const internal = internalsOf(router)
   return () => {
     const status = shownStatus()
     const match = untrack(current)
-    const ErrorComponent = nearest(match.route, "errorComponent")
-    const reset = internalsOf(router).reset
-    const showError = (cause: Cause.Cause<unknown>): Child =>
-      ErrorComponent === undefined
-        ? `Error: ${String(Cause.squash(cause))}`
-        : ErrorComponent({ cause, reset })
+    /**
+     * A failure: the page's `error` for a typed one; with no page, the match
+     * below shows it (it failed too); else the app's fallback.
+     */
+    const showError = (cause: Cause.Cause<unknown>): Child => {
+      const page = internal.pages.get(match.route)
+      const error = Cause.findErrorOption(cause)
+      if (
+        page?.error !== undefined &&
+        Option.isSome(error) &&
+        !Cause.hasDies(cause)
+      )
+        return component(
+          page.error as (props: {
+            readonly error: unknown
+            readonly cause: Cause.Cause<unknown>
+            readonly reset: () => void
+          }) => Child,
+        )({ error: error.value, cause, reset: internal.reset })
+      const below = untrack(router.matches)[depth + 1]
+      if (page === undefined && below?.status.peek() === "error")
+        return Outlet()
+      return fallback(internal, cause)
+    }
     return view(() =>
       withRuntime(
         (runtime) =>
           runtime.provide((context) =>
-            Context.add(
-              Context.add(context, OutletDepth, depth + 1),
-              ErrorBoundary,
-              ({ cause }) => showError(cause),
-            ),
+            Context.add(context, OutletDepth, depth + 1),
           ),
         () =>
           untrack(() => {
@@ -120,6 +133,17 @@ const renderMatch = (
       ),
     )
   }
+}
+
+/** The app's fallback for a failure no page shows: the root's `errorComponent`. */
+const fallback = (
+  internal: ReturnType<typeof internalsOf>,
+  cause: Cause.Cause<unknown>,
+): Child => {
+  const ErrorComponent = internal.root.options.errorComponent
+  return ErrorComponent === undefined
+    ? `Error: ${String(Cause.squash(cause))}`
+    : ErrorComponent({ cause, reset: internal.reset })
 }
 
 /**
@@ -176,10 +200,16 @@ export const RouterView = (): View<string, never, Router> =>
     const router = Context.getUnsafe(outer, Router)
     // Pages run on the router's runtime, with the renderer's host effects (`render` gives the browser's).
     const host = Context.getOption(outer, HostEffects)
+    const internal = internalsOf(router)
     return withRuntime(
       () =>
-        internalsOf(router).runtime.provide((context) => {
-          const routed = Context.add(context, Router, router)
+        internal.runtime.provide((context) => {
+          // A page body that dies shows the app's fallback, unless an `ErrorBoundary` is nearer.
+          const routed = Context.add(
+            Context.add(context, Router, router),
+            ErrorBoundary,
+            ({ cause }) => fallback(internal, cause),
+          )
           return host._tag === "Some"
             ? Context.add(routed, HostEffects, host.value)
             : routed

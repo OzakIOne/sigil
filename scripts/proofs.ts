@@ -609,6 +609,36 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "defer-field-read-as-loaded.ts",
+    line: 12,
+    errors: [
+      {
+        code: "TS2339",
+        text: "Property 'value' does not exist on type 'AsyncResult<string[], never>'.",
+      },
+    ],
+  },
+  {
+    file: "page-error-wrong-field.ts",
+    line: 15,
+    errors: [
+      {
+        code: "TS2339",
+        text: "Property 'status' does not exist on type 'Offline'.",
+      },
+    ],
+  },
+  {
+    file: "error-component-on-child.ts",
+    line: 8,
+    errors: [
+      {
+        code: "TS2353",
+        text: "'errorComponent' does not exist in type",
+      },
+    ],
+  },
+  {
     file: "schema-not-the-loader-data.ts",
     line: 9,
     errors: [

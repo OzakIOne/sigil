@@ -1,4 +1,4 @@
-import { Cause, Effect, Option, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Route } from "sigil/router"
 import { Feed, HackerNews, Item, Stories, User } from "./Hn.ts"
 import { styles } from "./styles.ts"
@@ -12,19 +12,6 @@ import { styles } from "./styles.ts"
  * the five feeds, `top` when the URL leaves it out.
  */
 
-/** What a failed loader shows: the API's failure by name, anything else as a bug. */
-const describe = (cause: Cause.Cause<unknown>): string =>
-  Option.match(Cause.findErrorOption(cause), {
-    onNone: () => "Something went wrong.",
-    onSome: (error) =>
-      typeof error === "object" &&
-      error !== null &&
-      "_tag" in error &&
-      error._tag === "HnUnavailable"
-        ? "Hacker News could not be reached."
-        : "Something went wrong.",
-  })
-
 export const rootRoute = Route.root({
   meta: () => ({ title: "Hacker News" }),
   // Shown in place of a page whose loaders take longer than `pendingMs`; the old page stays until then.
@@ -33,9 +20,10 @@ export const rootRoute = Route.root({
       Loading…
     </div>
   ),
-  errorComponent: ({ cause, reset }) => (
+  // The app's fallback: a bug. The API's failures are each page's `error` (app.tsx).
+  errorComponent: ({ reset }) => (
     <div class={styles.message} role="alert">
-      <p class={styles.error}>{describe(cause)}</p>
+      <p class={styles.error}>Something went wrong.</p>
       <button class={styles.button} onClick={reset}>
         Try again
       </button>

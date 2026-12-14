@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { Link, Outlet, Route, Router } from "sigil/router"
 import { FeedPage } from "./pages/FeedPage.tsx"
+import type { HnUnavailable } from "./Hn.ts"
 import { feedRoute, rootRoute, storyRoute, userRoute } from "./routes.tsx"
 import { styles } from "./styles.ts"
 
@@ -54,19 +55,39 @@ const Shell = Effect.fnUntraced(function* () {
   )
 })
 
+/** A page's `error`: the API's typed failure, with a retry that reruns the navigation. */
+const unavailable = ({
+  error,
+  reset,
+}: {
+  readonly error: HnUnavailable
+  readonly reset: () => void
+}) => (
+  <div class={styles.message} role="alert">
+    <p class={styles.error} title={error.reason}>
+      Hacker News could not be reached.
+    </p>
+    <button class={styles.button} onClick={reset}>
+      Try again
+    </button>
+  </div>
+)
+
 /**
- * What each route renders. The story and user pages are split into their
+ * What each route renders; a page's `error` shows its loader's typed failure. The story and user pages are split into their
  * own chunks; the router fetches a chunk with the route's data, on hover.
  */
 export const pages = [
   Route.page(rootRoute, Shell),
-  Route.page(feedRoute, FeedPage),
+  Route.page(feedRoute, FeedPage, { error: unavailable }),
   Route.page(
     storyRoute,
     Route.lazy(() => import("./pages/StoryPage.tsx")),
+    { error: unavailable },
   ),
   Route.page(
     userRoute,
     Route.lazy(() => import("./pages/UserPage.tsx")),
+    { error: unavailable },
   ),
 ] as const

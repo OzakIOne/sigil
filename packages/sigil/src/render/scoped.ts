@@ -32,7 +32,7 @@ import {
 
 /**
  * What a component renders when its body fails (or waits). Provide one for a
- * subtree with `provideService(ErrorBoundary, ...)`; a route's
+ * subtree with `provideService(ErrorBoundary, ...)`; the root route's
  * `errorComponent` is one. With none, the component renders nothing and the
  * failure is logged.
  */

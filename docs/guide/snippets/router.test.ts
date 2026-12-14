@@ -1,5 +1,6 @@
 import { it } from "@effect/vitest"
-import { Effect, Option, Schema } from "effect"
+import { Data, Effect, Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { expect } from "vitest"
 import { h } from "sigil/dom"
 import { Link, Outlet, Route, Router, RouterView } from "sigil/router"
@@ -31,6 +32,23 @@ const postRoute = Route.make(postsRoute, {
 
 const loginRoute = Route.make(rootRoute, { path: "login" })
 
+class Offline extends Data.TaggedError("Offline")<{
+  readonly retryIn: number
+}> {}
+
+let online = false
+const statsRoute = Route.make(rootRoute, {
+  path: "stats",
+  loader: () =>
+    online
+      ? Effect.succeed({ views: 12 })
+      : Effect.fail(new Offline({ retryIn: 5 })),
+  // Not waited for: starts beside the loader, read as an AsyncResult.
+  defer: () => ({
+    referrers: Effect.as(Effect.sleep(1000), ["search", "mail"]),
+  }),
+})
+
 const pages = [
   Route.page(rootRoute, () =>
     h.div(h.nav(Link({ to: postsRoute, children: "Posts" })), Outlet()),
@@ -45,6 +63,25 @@ const pages = [
     h.h1(() => `${match.data().title}, read by ${match.context().reader}`),
   ),
   Route.page(loginRoute, () => h.p("Sign in")),
+  Route.page(
+    statsRoute,
+    (match) =>
+      h.section(
+        h.p(() => `${match.data().views} views`),
+        h.p(() =>
+          AsyncResult.match(match.data().referrers(), {
+            onInitial: () => "referrers: loading",
+            onFailure: () => "referrers: failed",
+            onSuccess: ({ value }) => `referrers: ${value.join(", ")}`,
+          }),
+        ),
+      ),
+    {
+      // `error` is the route's typed failure: here `Offline`.
+      error: ({ error, reset }) =>
+        h.button({ onClick: reset }, `Offline, retry in ${error.retryIn}s`),
+    },
+  ),
 ]
 
 const app = (url: string, user?: string) =>
@@ -86,4 +123,21 @@ it.effect("navigate takes a route; a URL from outside is parsed first", () =>
     )
     yield* scene.expectUrl("/posts/7?page=2")
   }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "a page's error shows its route's typed failure; deferred data comes later",
+  () =>
+    Effect.gen(function* () {
+      online = false
+      const scene = yield* app("/stats")
+      online = true
+      yield* scene.click(role("button", { name: "Offline, retry in 5s" }))
+      yield* scene.expect(text("12 views")).toBeVisible
+      yield* scene.expect(text(/^referrers/)).toHaveText("referrers: loading")
+      yield* scene.advance(1000)
+      yield* scene
+        .expect(text(/^referrers/))
+        .toHaveText("referrers: search, mail")
+    }).pipe(Effect.scoped),
 )

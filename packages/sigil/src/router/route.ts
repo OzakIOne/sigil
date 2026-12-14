@@ -3,7 +3,7 @@ import type { AsyncResult } from "effect/reactivity"
 import type { ErrorProps } from "../render/errors.ts"
 import type { KeyOf, Projected } from "../machine/project.ts"
 import type { Accessor } from "../signal/core.ts"
-import { DeferTypeId, type HrefOptions, printHref } from "./url.ts"
+import { type HrefOptions, printHref } from "./url.ts"
 import type {
   Child,
   Content,
@@ -72,60 +72,45 @@ export const notFound = (message = "Not found"): NotFound =>
   new NotFound({ message })
 
 /**
- * A part of a loader's data that the navigation does not wait for. Made by
- * `Route.defer(effect)` as a field of what the loader returns; the page reads
- * that field as an accessor of `AsyncResult`.
+ * The deferred loads of a route (its `defer` option): a record of Effects
+ * the navigation does not wait for.
  */
-export interface Defer<A, E, R> {
-  readonly [DeferTypeId]: typeof DeferTypeId
-  readonly effect: Effect.Effect<A, E, R>
+export type DeferFields = Record<string, Effect.Effect<any, any, any>>
+
+/** Each deferred field as the page reads it: an accessor of its `AsyncResult`. */
+export type Deferred<Def> = {
+  readonly [K in keyof Def]: Def[K] extends Effect.Effect<infer A, infer E, any>
+    ? Accessor<AsyncResult.AsyncResult<A, E>>
+    : never
 }
 
 /**
- * A field of a loader's data that the router does not wait for: `loader: ()
- * => Effect.succeed({ title, comments: Route.defer(loadComments) })`. It
- * starts with the loader, so there is no waterfall; the page shows `title`
- * at once and reads `match.data().comments()`, an `AsyncResult`. A match
- * that leaves interrupts it. On the server, `renderPage` waits for it and
- * sends its value with the route's `schema` (which describes the resolved
- * data: `comments` as a plain value).
+ * A route's data as the page reads it: the loader's data, plus one
+ * `AsyncResult` accessor per deferred field. Without `defer`, the loader's data.
  */
-export const defer = <A, E = never, R = never>(
-  effect: Effect.Effect<A, E, R>,
-): Defer<A, E, R> => ({ [DeferTypeId]: DeferTypeId, effect })
+export type Shown<Data, Def> = [keyof Def] extends [never]
+  ? Data
+  : Simplify<([Data] extends [undefined] ? {} : Data) & Deferred<Def>>
 
-type HasDefer<D> = [Extract<D[keyof D], Defer<any, any, any>>] extends [never]
-  ? false
-  : true
-
-/** Loader data as the page reads it: each deferred field is an accessor of its `AsyncResult`. */
-export type Shown<D> = D extends object
-  ? HasDefer<D> extends true
-    ? {
-        readonly [K in keyof D]: D[K] extends Defer<infer A, infer E, any>
-          ? Accessor<AsyncResult.AsyncResult<A, E>>
-          : D[K]
-      }
-    : D
-  : D
-
-/** Loader data with each deferred field resolved: what the route's `schema` describes. */
-export type Resolved<D> = D extends object
-  ? HasDefer<D> extends true
-    ? {
-        readonly [K in keyof D]: D[K] extends Defer<infer A, any, any>
+/** The data with each deferred field resolved: what the route's `schema` describes. */
+export type Resolved<Data, Def> = [keyof Def] extends [never]
+  ? Data
+  : Simplify<
+      ([Data] extends [undefined] ? {} : Data) & {
+        readonly [K in keyof Def]: Def[K] extends Effect.Effect<
+          infer A,
+          any,
+          any
+        >
           ? A
-          : D[K]
+          : never
       }
-    : D
-  : D
+    >
 
-/** The services of the deferred fields of loader data. */
-export type DeferServices<D> = D extends object
-  ? D[keyof D] extends infer V
-    ? V extends Defer<any, any, infer R>
-      ? R
-      : never
+/** The services of a route's deferred loads. */
+export type DeferServices<Def> = Def[keyof Def] extends infer V
+  ? V extends Effect.Effect<any, any, infer R>
+    ? R
     : never
   : never
 
@@ -197,7 +182,17 @@ export interface LoadArgs<Params, Search, Ctx> {
   readonly preload: boolean
 }
 
-export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
+export interface RouteOptions<
+  Params,
+  Search,
+  Deps,
+  Ctx,
+  Own,
+  Data,
+  E,
+  R,
+  Def = {},
+> {
   /** Segment relative to the parent. Omit it for a pathless layout. */
   readonly path?: string
   /** Decodes the path params of this segment; they are merged with the parent's. */
@@ -225,11 +220,25 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
     },
   ) => Effect.Effect<Data, E | Redirect | NotFound, R>
   /**
-   * The Schema of the loader's data. A route with one can send its data from
+   * Loads the navigation does not wait for: `defer: ({ params }) => ({
+   * activity: api.activity(params.id) })`. They start with the loader, with
+   * the same arguments, so there is no waterfall; the page reads each field
+   * beside the loader's data as an accessor of its `AsyncResult`
+   * (`match.data().activity()`). A failed loader or a match that leaves
+   * interrupts them. On the server, `renderPage` waits for them and sends
+   * their values with the route's `schema`.
+   */
+  readonly defer?: (
+    args: LoadArgs<Params, Search, Simplify<Merge<Ctx, Own>>> & {
+      readonly deps: Deps
+    },
+  ) => Def
+  /**
+   * The Schema of the loader's data, deferred fields resolved. A route with one can send its data from
    * the server to the browser (`router.dehydrate`, `Router.layer({ state })`),
    * so the first load and single-flight writes do not run the loader again.
    */
-  readonly schema?: Schema.Codec<Resolved<Data>, unknown>
+  readonly schema?: Schema.Codec<Resolved<Data, NoInfer<Def>>, unknown>
   /**
    * The reactivity keys the loader reads, as in Effect's `Reactivity`.
    * Invalidating one (`Reactivity.invalidate`, `Reactivity.mutation`) reloads
@@ -244,9 +253,12 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
   /** Shown when the loader takes longer than `pendingMs`. Inherited from the parent. */
   readonly pendingComponent?: Component
   /**
-   * Shown when this route or a child fails. `cause` keeps the typed failure
-   * (`Cause.findErrorOption`) apart from defects (`Cause.hasDies`); its error
-   * type is `unknown` because a child route's errors reach it too.
+   * The root's only: the app's fallback for what no page's `error` shows. A
+   * defect (a loader, beforeLoad or page body that died: a bug), or a typed
+   * failure of a route whose page has no `error`. `cause` is the whole
+   * `Cause`, untyped (`Cause.hasDies` for a bug); `reset` reruns the
+   * navigation. A layout that wants its own fallback for its pages' defects
+   * wraps its `Outlet()` in `ErrorBoundary`.
    */
   readonly errorComponent?: (props: ErrorProps) => FallbackChild
   /** Shown when a `NotFound` is thrown here or below, or no child matches. */
@@ -259,7 +271,7 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
   /** Arbitrary typed metadata, such as a breadcrumb label. */
   readonly meta?: (args: {
     readonly params: Params
-    readonly data: Shown<NoInfer<Data>> | undefined
+    readonly data: Shown<NoInfer<Data>, NoInfer<Def>> | undefined
   }) => RouteMeta
 }
 
@@ -274,7 +286,7 @@ export interface AnyRoute {
   readonly parent: AnyRoute | undefined
   readonly depth: number
   readonly children: Array<AnyRoute>
-  readonly options: RouteOptions<any, any, any, any, any, any, any, any>
+  readonly options: RouteOptions<any, any, any, any, any, any, any, any, any>
   readonly decodeParams: (
     raw: Record<string, string | undefined>,
   ) => Option.Option<Record<string, unknown>>
@@ -350,6 +362,36 @@ export interface MatchHandle<T extends AnyTypedRoute> {
   ) => void
 }
 
+/** The typed failures of a route's loaders and beforeLoads, its parents' included; redirects and not found apart. */
+export type RouteError<T> = Exclude<ErrorOf<T>, Redirect | NotFound>
+
+/**
+ * What a page's `error` receives: the typed failure of its route's (or a
+ * parent's) `loader` or `beforeLoad`, its `Cause`, and `reset`, which reruns
+ * the navigation.
+ */
+export interface PageErrorProps<T extends AnyTypedRoute> {
+  readonly error: RouteError<T>
+  readonly cause: Cause.Cause<RouteError<T>>
+  readonly reset: () => void
+}
+
+/** A page's `error`: a view of the typed failure, or an Effect (its services) that builds one. */
+export type PageError<T extends AnyTypedRoute> = (
+  props: PageErrorProps<T>,
+) => Child | Effect.Effect<Child, never, any>
+
+/** What a page is given beside its body. */
+export interface PageOptions<Err> {
+  /**
+   * Shown in place of the page when its route's (or a parent's) `loader` or
+   * `beforeLoad` fails with a typed error, typed by the route:
+   * `error: ({ error, reset }) => …`. Defects go to the root's
+   * `errorComponent` (or an `ErrorBoundary` around a layout's `Outlet()`).
+   */
+  readonly error?: Err
+}
+
 /** A page body: a view, or an Effect (its services) that builds one. */
 export type PageComponent<T extends AnyTypedRoute> = (
   match: MatchHandle<T>,
@@ -374,6 +416,7 @@ export interface Page<out R> {
   readonly _tag: "Page"
   readonly route: AnyRoute
   readonly component: PageComponent<any> | Lazy<PageComponent<any>>
+  readonly error: PageError<any> | undefined
   readonly "~services"?: () => R
 }
 
@@ -382,14 +425,32 @@ export interface Page<out R> {
  * read its own route's data: `Route.page(noteRoute, (match) => h.h1(() =>
  * match.data().title))`, or a lazily loaded module whose default export has
  * that shape: `Route.page(noteRoute, Route.lazy(() => import("./NotePage.ts")))`.
+ * `error` shows its route's typed failures: `Route.page(noteRoute, NotePage,
+ * { error: ({ error }) => h.p(error.message) })`.
  */
-export const page = <T extends AnyTypedRoute, F extends PageComponent<T>>(
-  route: T,
-  component: F | Lazy<F>,
-): Page<PageServices<F> | ServicesOf<T>> => ({
+export const page: {
+  <T extends AnyTypedRoute, F extends PageComponent<T>>(
+    route: T,
+    component: F | Lazy<F>,
+  ): Page<PageServices<F> | ServicesOf<T>>
+  <
+    T extends AnyTypedRoute,
+    F extends PageComponent<T>,
+    Err extends PageError<T>,
+  >(
+    route: T,
+    component: F | Lazy<F>,
+    options: PageOptions<Err>,
+  ): Page<PageServices<F> | PageServices<Err> | ServicesOf<T>>
+} = (
+  route: AnyRoute,
+  component: PageComponent<any> | Lazy<PageComponent<any>>,
+  options?: PageOptions<PageError<any>>,
+): Page<never> => ({
   _tag: "Page",
   route,
-  component: component as PageComponent<any>,
+  component,
+  error: options?.error,
 })
 
 type IsEmpty<A> = [keyof A] extends [never] ? true : false
@@ -522,7 +583,7 @@ const positionOf = (route: AnyRoute): string =>
 
 const build = (
   parent: AnyRoute | undefined,
-  options: RouteOptions<any, any, any, any, any, any, any, any>,
+  options: RouteOptions<any, any, any, any, any, any, any, any, any>,
   id: string | undefined,
 ): AnyRoute => {
   const fullPath =
@@ -620,9 +681,10 @@ export const root = <
   Data = undefined,
   E = never,
   R = never,
+  Def extends DeferFields = {},
 >(
   options: Omit<
-    RouteOptions<{}, FieldsType<SF>, Deps, Ctx, Own, Data, E, R>,
+    RouteOptions<{}, FieldsType<SF>, Deps, Ctx, Own, Data, E, R, Def>,
     "path" | "params" | "search"
   > & {
     readonly search?: SF
@@ -631,13 +693,13 @@ export const root = <
   {},
   FieldsType<SF>,
   Simplify<Merge<Ctx, Own>>,
-  Shown<Data>,
+  Shown<Data, Def>,
   E,
-  R | DeferServices<Data>
+  R | DeferServices<Def>
 > =>
   build(
     undefined,
-    options as RouteOptions<any, any, any, any, any, any, any, any>,
+    options as RouteOptions<any, any, any, any, any, any, any, any, any>,
     "__root__",
   ) as never
 
@@ -651,6 +713,7 @@ export const make = <
   Data = undefined,
   E = never,
   R = never,
+  Def extends DeferFields = {},
 >(
   parent: P,
   options: Omit<
@@ -662,21 +725,32 @@ export const make = <
       Own,
       Data,
       E,
-      R
+      R,
+      Def
     >,
-    "params" | "search"
+    "params" | "search" | "errorComponent"
   > & { readonly params?: PF; readonly search?: SF; readonly id?: string },
 ): Route<
   Simplify<ParamsOf<P> & FieldsType<PF>>,
   Simplify<SearchOf<P> & FieldsType<SF>>,
   Simplify<Merge<ContextOf<P>, Own>>,
-  Shown<Data>,
+  Shown<Data, Def>,
   E | ErrorOf<P>,
-  R | ServicesOf<P> | DeferServices<Data>,
+  R | ServicesOf<P> | DeferServices<Def>,
   Simplify<ParamsInOf<P> & FieldsInput<PF>>
 > =>
   build(
     parent,
-    options as unknown as RouteOptions<any, any, any, any, any, any, any, any>,
+    options as unknown as RouteOptions<
+      any,
+      any,
+      any,
+      any,
+      any,
+      any,
+      any,
+      any,
+      any
+    >,
     options.id,
   ) as never

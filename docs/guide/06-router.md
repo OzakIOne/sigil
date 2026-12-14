@@ -98,10 +98,6 @@ Every fiber the router starts (navigations, loaders, preloads, background revali
 services and belongs to its Scope: closing it stops them all, and `TestClock`, loggers and tracers apply. A
 navigation is traced as `sigil.navigate`, with a `sigil.beforeLoad` and a `sigil.loader` span per route.
 
-A failed `beforeLoad` or `loader` renders the nearest `errorComponent`, which receives the `Cause`:
-`Cause.findErrorOption(cause)` is the typed failure, `Cause.hasDies(cause)` a bug. `Route.redirect` and
-`Route.notFound` are failures too, recognised by their tag.
-
 URLs are printed from routes, never by hand; params and search are encoded with their Schemas, so any codec
 round-trips:
 
@@ -119,11 +115,42 @@ and `aria-current="page"` on exactly its page.
 
 ## Deferred data
 
-A field of what a loader returns may be `Route.defer(effect)`: it starts with the loader, so there is no
-waterfall, but the navigation does not wait for it. The page reads it as an accessor of an `AsyncResult`
-(`match.data().comments()`); a match that leaves interrupts it. On the server, `renderPage` waits for it and
-sends its value with the route's `schema`, which describes the resolved data, so the browser shows it without
-loading. See [router-defer.test.tsx](../../packages/sigil/test/router-defer.test.tsx).
+A route's `defer` names loads the navigation does not wait for. It takes the loader's arguments and starts
+beside the loader, so a slow part never waits for the rest. The page reads each field next to the loader's
+data, as an accessor of an `AsyncResult` (`match.data().referrers()`):
+
+```ts snippets/router.test.ts
+  // Not waited for: starts beside the loader, read as an AsyncResult.
+  defer: () => ({
+    referrers: Effect.as(Effect.sleep(1000), ["search", "mail"]),
+  })
+```
+
+A loader that fails, or a match that leaves, interrupts them. On the server, `renderPage` waits for them and
+sends their values with the route's `schema`, which describes the data with each deferred field resolved, so
+the browser shows them without loading. See
+[router-defer.test.tsx](../../packages/sigil/test/router-defer.test.tsx).
+
+## Failures
+
+A `beforeLoad` or `loader` that fails with a typed error shows its page's `error`, given as the third
+argument of `Route.page`. `error` is typed by the route: the failures of its loader and `beforeLoad`, and
+its parents' (a route without a page passes its failure to the page below it). `reset` reruns the
+navigation.
+
+```ts snippets/router.test.ts
+    {
+      // `error` is the route's typed failure: here `Offline`.
+      error: ({ error, reset }) =>
+        h.button({ onClick: reset }, `Offline, retry in ${error.retryIn}s`),
+    }
+```
+
+What no page's `error` shows goes to the root's `errorComponent`, the app's fallback, which receives the
+whole `Cause` untyped: a defect (`Cause.hasDies(cause)`, a bug: a loader, `beforeLoad` or page body that
+died), or a typed failure of a page without `error`. Only the root has an `errorComponent`. A layout that
+keeps its pages' defects inside it wraps its `Outlet()` in `ErrorBoundary`. `Route.redirect` and
+`Route.notFound` are failures too, recognised by their tag, and never reach `error`.
 
 ## Blocking a navigation
 

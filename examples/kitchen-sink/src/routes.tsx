@@ -1,4 +1,4 @@
-import { Cause, Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Route } from "sigil/router"
 import { Api, SortBy } from "./Api.ts"
 import { Auth } from "./Auth.ts"
@@ -24,14 +24,11 @@ export const rootRoute = Route.root({
       <Spinner />
     </p>
   ),
-  errorComponent: ({ cause, reset }) => (
+  // The app's fallback: a bug (no loader here fails with a typed error; a
+  // missing invoice or user is a not found).
+  errorComponent: ({ reset }) => (
     <div role="alert" class={styles.error}>
-      <p>
-        {Option.match(Cause.findErrorOption(cause), {
-          onNone: () => "Something unexpected failed.",
-          onSome: (error) => `Failed: ${String(error)}`,
-        })}
-      </p>
+      <p>Something unexpected failed.</p>
       <button class={styles.button} onClick={reset}>
         Retry
       </button>
@@ -73,22 +70,19 @@ export const invoiceRoute = Route.make(invoicesRoute, {
     showNotes: Route.withDefault(Schema.Boolean, false),
     notes: Route.withDefault(Schema.String, ""),
   },
-  // The activity is slow: deferred, the page shows without waiting for it
-  // (TanStack's `defer` + `<Await>`). It starts when the loader returns, so
-  // after the invoice, not beside it (see FRICTION.md).
   loader: ({ params }) =>
     Api.use((api) =>
-      api.invoice(params.invoiceId).pipe(
-        Effect.map((invoice) => ({
-          invoice,
-          activity: Route.defer(api.activity(params.invoiceId)),
-        })),
-      ),
+      Effect.map(api.invoice(params.invoiceId), (invoice) => ({ invoice })),
     ).pipe(
       Effect.catchTag("InvoiceNotFound", () =>
         Effect.fail(Route.notFound(`No invoice #${params.invoiceId}`)),
       ),
     ),
+  // The activity is slow: deferred, the page shows without waiting for it
+  // (TanStack's `defer` + `<Await>`). It starts beside the loader.
+  defer: ({ params }) => ({
+    activity: Api.use((api) => api.activity(params.invoiceId)),
+  }),
   reactivityKeys: ({ params }) => [key("invoice", params.invoiceId)],
   pendingComponent: () => <Spinner />,
   notFoundComponent: () => <p role="alert">That invoice does not exist.</p>,

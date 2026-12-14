@@ -10,7 +10,8 @@ and the framework change that would remove it.
 - `useBlocker` → `Router.block((to) => …)` in the invoice page: the editor's `Leaving` state is the question,
   Back included (the left entry is pushed back on Stay). Was a capture `click` listener on `document` that
   missed Back.
-- `defer()` + `<Await>` → a `Route.defer(api.activity(id))` field of the invoice loader. Was a `Query` read
+- `defer()` + `<Await>` → the invoice route's `defer: ({ params }) => ({ activity })`, started beside the
+  loader (2 s from the click, not 300 ms + 2 s). Was a `Query` read
   by the page, which started only after the page mounted.
 - `<MatchRoute pending>` → the invoice row compares `router.pendingLocation()` with its href.
 - `activeOptions={{ exact }}` → `<Link exact>` on "Summary".
@@ -25,13 +26,12 @@ and the framework change that would remove it.
 
 ## Missing in sigil
 
-| TanStack                                      | Workaround here                                                                                                     | Framework change                                                                             |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `retainSearchParams([...])`                   | Each user `Link` spreads the current search in its `search` function.                                               | Search middlewares on the route (`retain`, `strip`), applied by `href`.                      |
-| `resetScroll={false}`, element scroll restore | Not ported. Window scroll restoration works (checked in Chrome).                                                    | `Link` `resetScroll`, `data-scroll-restoration-id`.                                          |
-| Route masks                                   | Not ported.                                                                                                         | —                                                                                            |
-| `defaultPendingMs` changed at runtime         | Not ported (the sandbox panel only has the loader delay).                                                           | Read router defaults from an accessor.                                                       |
-| A deferred load started beside the loader     | `Route.defer` starts when the loader returns, so the activity still waits for the invoice (300 + 2000 ms in tests). | Start a `Route.defer` field from `loader` args, or accept deferred fields beside the loader. |
+| TanStack                                      | Workaround here                                                       | Framework change                                                        |
+| --------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `retainSearchParams([...])`                   | Each user `Link` spreads the current search in its `search` function. | Search middlewares on the route (`retain`, `strip`), applied by `href`. |
+| `resetScroll={false}`, element scroll restore | Not ported. Window scroll restoration works (checked in Chrome).      | `Link` `resetScroll`, `data-scroll-restoration-id`.                     |
+| Route masks                                   | Not ported.                                                           | —                                                                       |
+| `defaultPendingMs` changed at runtime         | Not ported (the sandbox panel only has the loader delay).             | Read router defaults from an accessor.                                  |
 
 ## Surprises
 
