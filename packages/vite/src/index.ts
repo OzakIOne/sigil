@@ -4,6 +4,7 @@ import type { Css, Preset } from "@sigil/style"
 import type { CssFn } from "yumcss/css"
 import { yumcssExtractVite } from "yumcss/vite"
 import { mergeConfig, type Plugin, type UserConfig } from "vite"
+import { hmrPlugin } from "./hmr.ts"
 import { serverPlugin } from "./server.ts"
 
 const core: Plugin = {
@@ -80,7 +81,10 @@ const stylePlugin = <P extends Preset>(css: Css<P>): Plugin => {
  * - with `server`, the app's server entry (`"./src/server.ts"`, whose
  *   `export default` is a Layer of `HttpRouter` routes) answers page requests
  *   in `vite dev` and `vite preview`, and `vite build` builds it next to the
- *   client: `node dist/server/index.js` serves the app.
+ *   client: `node dist/server/index.js` serves the app;
+ * - in `vite dev`, hot updates: an edited component (or its machine) is
+ *   rebuilt in place, its actors keep their state and the page its route
+ *   data (`./hmr.ts`).
  *
  * Route code splitting needs nothing here: `Route.lazy(() => import(...))`
  * makes a chunk, and the router fetches it on hover with the route's data.
@@ -89,6 +93,7 @@ export const sigil = <P extends Preset>(
   options: { readonly style?: Css<P>; readonly server?: string } = {},
 ): Array<Plugin> => [
   core,
+  hmrPlugin(),
   ...(options.style === undefined ? [] : [stylePlugin(options.style)]),
   ...(options.server === undefined ? [] : [serverPlugin(options.server)]),
 ]
