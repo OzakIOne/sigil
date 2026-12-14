@@ -197,8 +197,8 @@ Back the left entry is pushed again. Router options (`Router.layer({ root, pages
 `defaults` (`preload`, `preloadDelay`, `staleTime`, …). `Link` takes `to`, `params` (or an accessor),
 `search` (fields, or a function of the target's current search: `(s) => ({ ...s, page: 2 })`), `hash`,
 `preload`, `exact`; it is `data-status="active"` on its path and below (`exact`: its path only; with `search`,
-those fields must match too), `"pending"` while the navigation to it loads, and `aria-current="page"` on
-exactly its page. `router.invalidate` keeps the shown matches, so a page body that read a service once does
+those fields must match too), `"pending"` while the navigation to it loads (the status follows the URL, in
+the frame it changes), and `aria-current="page"` on exactly the page shown. `router.invalidate` keeps the shown matches, so a page body that read a service once does
 not see new values: read what changes from `match.data()` or `match.context()`. Loader results are kept in a `Cache` keyed by match
 id. `Router.layer` needs a `Reactivity`
 (`Reactivity.layer` from `effect/reactivity`), shared with the services whose writes invalidate keys.

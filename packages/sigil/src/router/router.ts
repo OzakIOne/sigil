@@ -1212,7 +1212,11 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
           : serverRender
             ? yield* loadAll
             : yield* Effect.gen(function* () {
-                const loading = yield* Effect.forkChild(loadAll)
+                // Started now, not on a later task: a navigation with nothing to load commits
+                // in the same tick as the URL change, so no frame shows the new URL with the old page.
+                const loading = yield* Effect.forkChild(loadAll, {
+                  startImmediately: true,
+                })
                 const early = yield* Fiber.join(loading).pipe(
                   Effect.timeoutOption(optionOf(resolved.route, "pendingMs")),
                 )

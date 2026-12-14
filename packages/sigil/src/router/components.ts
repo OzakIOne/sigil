@@ -382,12 +382,18 @@ export const Link: <T extends AnyTypedRoute>(
   return element("a", {
     ...rest,
     href,
-    "data-status": () =>
-      at(router.pendingLocation(), true)
-        ? "pending"
-        : at(router.location(), exact === true)
-          ? "active"
-          : undefined,
+    // The status follows the URL, which moves before the new page shows: "pending" while
+    // the page it links to loads, "active" once shown; the old page's links lose it at once.
+    "data-status": () => {
+      const loading = router.pendingLocation()
+      if (loading !== undefined)
+        return at(loading, true)
+          ? "pending"
+          : at(loading, exact === true)
+            ? "active"
+            : undefined
+      return at(router.location(), exact === true) ? "active" : undefined
+    },
     "aria-current": () => (at(router.location(), true) ? "page" : undefined),
     onClick: (event: MouseEvent) => {
       if (

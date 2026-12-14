@@ -117,7 +117,9 @@ expect(postRoute.href({ params: { id: 7 }, search: { page: 1 } })).toBe(
 function of the target's current search (`(search) => ({ ...search, page: 2 })`), and the href follows them.
 It is `data-status="active"` on its path and the paths below (`exact` for its path only; a link with `search`
 also needs those fields to match), `"pending"` while the navigation to it loads (`router.pendingLocation()`),
-and `aria-current="page"` on exactly its page.
+and `aria-current="page"` on exactly its page. The status follows the URL: when the URL changes, the links
+of the page still shown lose `active` in the same frame, and a navigation with nothing to load commits in
+that frame too. `aria-current` stays on the page shown until the next one replaces it.
 
 A push goes to the top of the window, or to the element its `#hash` names. Back and forward put the window,
 and each element with a `data-scroll-restoration-id`, where they were on that entry. `resetScroll: false`
