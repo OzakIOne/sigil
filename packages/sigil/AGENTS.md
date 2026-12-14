@@ -178,9 +178,9 @@ Layer.launch(App).pipe(BrowserRuntime.runMain) // from @effect/platform-browser:
 default, read when the value is missing or bad and left out of URLs; an optional last path param `:feed?`
 takes one too, and `href`, `navigate` and `Link` may leave it out), `retain` (search fields a `Link`, `navigate` or redirect to the route or below keeps from the URL shown when it leaves them out; `route.href` keeps nothing), `loaderDeps`,
 `beforeLoad` (gets `params`, `search`, `context`, `preload` and `location`; redirect with `Route.redirect(route, { params, search })`, `Route.notFound()`, or return route context), `loader`,
-`schema` (the data's Schema, for server rendering; deferred fields resolved), `defer` (`({ params, deps }) =>
+`schema` (the data's Schema, for server rendering; deferred fields resolved; a struct to stream them), `defer` (`({ params, deps }) =>
 ({ activity: effect })`: loads not waited for, started beside the loader; the page reads each field beside the
-loader's data as an accessor of `AsyncResult`; `renderPage` waits for them), `reactivityKeys` (`({ params, deps }) => [key("note", 1)]`: invalidating a key with Effect's `Reactivity` reloads
+loader's data as an accessor of `AsyncResult`; `renderDocument` streams them, `renderPage` waits for them), `reactivityKeys` (`({ params, deps }) => [key("note", 1)]`: invalidating a key with Effect's `Reactivity` reloads
 that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gives live queries),
 `pendingComponent`, `notFoundComponent` (their only service may be `Router`, e.g. to show the missing path),
 `errorComponent` (the root's only: the app's fallback for defects and typed failures no page's `error` shows,
@@ -217,11 +217,14 @@ id. `Router.layer` needs a `Reactivity`
 - **Optimistic**: an item shown before its write finishes is machine state: the `Adding` state holds it, its
   `.task` runs the write and sends `Added` or `Failed` (`onFailure`), and `Failed`'s transition drops it.
 - **Server**: give routes a `schema` for their data (a route that loads without one logs `SIGIL_DATA_NOT_SENT`).
-  `renderDocument(href, { root, pages, template })` is the response to a page request: the page's HTML at the
-  template's `<!--app-->` marker, its state before `</body>`, its escaped title, a 302 for a redirect, the
-  not-found page with a 404. In the browser, `start(document.getElementById("app")!)` (with `Router.layer`) runs
-  no loader for that page and hydrates `RouterView()`, the view the server drew. `renderPage(href, { root, pages })`
-  is the same render as data (`status`, `location`, `html`, `title`, `state`; `stateScript(state)`). A raw HTML
+  `renderDocument(href, { root, pages, template })` is the response to a page request, streamed: status (302
+  redirect, 404 not found, 500) and escaped title decided before the first byte, then the page's HTML at the
+  template's `<!--app-->` marker with each `defer` field still loading drawn pending, and its state; each field
+  follows as it settles (value encoded with the route's struct `schema`, plus the HTML it changed). The
+  template's module scripts move after the page, `async`. The request's Scope owns the loads (a disconnect
+  interrupts them). In the browser, `start(document.getElementById("app")!)` (with `Router.layer`) runs no loader
+  for that page and hydrates `RouterView()` with the fields that arrived; later ones update the hydrated view.
+  `renderPage(href, { root, pages })` waits for every field: the same render as data (`status`, `location`, `html`, `title`, `state`; `stateScript(state)`). A raw HTML
   prop, `innerHTML`, is set by the DOM, printed as is by the server, and adopted without comparing.
 - **Server functions**: `const addNote = ServerFn.make("addNote", { payload: { title: Schema.String }, success: Note, error })`
   in a module both sides import. On the server, `serverFns([addNote.implement(({ title }) => …)], { root, pages })`

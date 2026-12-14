@@ -63,6 +63,14 @@ const pages = [
       )
     }),
   ),
+  Route.page(noteRoute, (note) =>
+    h.p(() => {
+      const views = note.data().views()
+      return AsyncResult.isSuccess(views)
+        ? `${views.value} views`
+        : "counting views"
+    }),
+  ),
 ]
 ```
 
@@ -163,8 +171,31 @@ export const browser = (container: HTMLElement) =>
   )
 ```
 
+## Streaming
+
+`renderDocument` streams the page. A route's `defer` loads do not hold it back:
+
+````ts snippets/server.test.ts
+const noteRoute = Route.make(rootRoute, {
+  path: "notes/:id",
+  params: { id: Schema.FiniteFromString },
+  loader: ({ params }) => Effect.succeed({ id: params.id }),
+  defer: () => ({ views: Effect.as(Effect.sleep("200 millis"), 42) }),
+  schema: Schema.Struct({ id: Schema.Number, views: Schema.Number }),
+})```
+
+The navigation settles first, so a redirect, a `404` or a failed loader is decided before the first byte. Then
+the first chunk goes out: the template with the route's title, the page drawn with what loaded (`counting
+views`), and the router state with `views` marked `pending`. When `views` resolves, a second chunk carries its
+value, encoded with the route's `schema` (a struct, so each field can be sent alone), and the HTML it changed.
+An inline script puts that HTML in the page until `start` runs; `start` hydrates with the values that arrived
+and gives the router the later ones, and the view draws them. The template's module scripts move after the page
+and become `async`, so the app starts while the rest still streams. A client that disconnects closes the
+request's Scope, which interrupts the loads still running. `renderPage` waits for every field instead.
+
 ## Raw HTML
 
 `innerHTML` sets an element's content from a string (give it no children): the browser sets it, the server
 prints it unescaped, and hydration adopts the nodes as drawn. Give it only HTML you trust or sanitized: it can
 run scripts.
+````

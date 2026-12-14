@@ -1,13 +1,13 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Exit, Layer, Logger, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { HttpServerResponse } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { report, SIGIL_DATA_NOT_SENT } from "sigil/diagnostics"
 import { start } from "sigil/dom"
 import { History, Outlet, Route, Router } from "sigil/router"
 import { renderDocument, renderPage } from "sigil/server"
+import { bodyOf, feed } from "./streamed.ts"
 
 /** A server render and the browser that takes it over, in one happy-dom. */
 
@@ -76,13 +76,8 @@ const logged = (logs: Array<string>) =>
 const server = (loads: Array<number> = []) =>
   Layer.mergeAll(Notes.layer(loads), Reactivity.layer)
 
-const body = (response: HttpServerResponse.HttpServerResponse) =>
-  response.body._tag === "Uint8Array"
-    ? new TextDecoder().decode(response.body.body)
-    : ""
-
 it.effect(
-  "renderDocument: the page in the template, its state before </body> and its title, escaped",
+  "renderDocument: the page in the template with its state, and its title, escaped",
   () =>
     Effect.gen(function* () {
       const response = yield* renderDocument("/notes/1", {
@@ -91,15 +86,16 @@ it.effect(
       })
       expect(response.status).toBe(200)
       expect(response.headers["content-type"]).toBe("text/html; charset=utf-8")
-      const html = body(response)
+      const html = yield* bodyOf(response)
       expect(html).toContain(
         "<title>note &lt;1&gt; &amp; $&amp;</title></head>",
       )
       expect(html).toContain(
         '<div id="app"><!--[--><!--[--><!--[--><main><!--[--><!--[--><!--[--><article><h1>note &lt;1&gt; &amp; $&amp;</h1>',
       )
+      // The state follows the page inside its container (an inline script moves it out), then the rest of the template.
       expect(html).toMatch(
-        /<\/div><script type="module" src="\/main.js"><\/script><script type="application\/json" id="sigil-state">\{"matches":\[\{"id":"[^"]+","data":"note \\u003c1> & \$&"\}\],"keys":\[\]\}<\/script><\/body><\/html>$/,
+        /<\/main><!--\]--><!--\]--><!--\]--><script type="application\/json" id="sigil-state">\{"matches":\[\{"id":"[^"]+","data":"note \\u003c1> & \$&"\}\],"keys":\[\]\}<\/script><script>.*<\/script><\/div><script type="module" src="\/main.js" async><\/script><\/body><\/html>$/,
       )
     }).pipe(Effect.provide(server())),
 )
@@ -116,7 +112,7 @@ it.effect(
         template,
       })
       expect(nowhere.status).toBe(404)
-      expect(body(nowhere)).toContain("<p>gone</p>")
+      expect(yield* bodyOf(nowhere)).toContain("<p>gone</p>")
       const exit = yield* Effect.exit(
         renderDocument("/notes/1", { ...options, template: "<body></body>" }),
       )
@@ -164,15 +160,19 @@ it.effect(
 const browse = Effect.fnUntraced(function* (html: string | undefined) {
   const loads: Array<number> = []
   const logs: Array<string> = []
-  document.body.innerHTML =
-    html === undefined
-      ? '<div id="app"></div>'
-      : html
-          .slice(html.indexOf("<body>") + 6, html.indexOf("</body>"))
-          .replace('<script type="module" src="/main.js"></script>', "")
+  if (html === undefined) document.body.innerHTML = '<div id="app"></div>'
+  else
+    feed(
+      document.body,
+      html
+        .slice(html.indexOf("<body>") + 6, html.indexOf("</body>"))
+        .replace('<script type="module" src="/main.js" async></script>', ""),
+    )
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       document.body.innerHTML = ""
+      document.getElementById("sigil-state")?.remove()
+      delete (globalThis as { $sigil?: unknown }).$sigil
     }),
   )
   const container = document.getElementById("app")!
@@ -192,7 +192,7 @@ it.effect(
   "start: in a page the server rendered, adopts every node without loading or redrawing",
   () =>
     Effect.gen(function* () {
-      const html = body(
+      const html = yield* bodyOf(
         yield* renderDocument("/notes/1", { ...options, template }).pipe(
           Effect.provide(server()),
         ),

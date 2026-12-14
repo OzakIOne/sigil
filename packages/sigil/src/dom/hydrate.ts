@@ -417,21 +417,33 @@ const claimingHost = (container: Node) => {
  * `render` would build. One `[SIGIL_HYDRATION_MISMATCH]` warning says where
  * the HTML first differed and how many nodes were drawn again.
  */
-export const hydrate = Effect.fnUntraced(function* <C extends Child>(
+export const hydrate = <C extends Child>(
   child: C,
   container: Node,
+): Effect.Effect<void, never, Scope.Scope | ServicesOf<C>> =>
+  hydrateAfter(child, container, () => {})
+
+/**
+ * `hydrate`, running `before` in the same synchronous step as the claim: no
+ * other task (a streamed chunk changing the page) can run between them.
+ */
+export const hydrateAfter = Effect.fnUntraced(function* <C extends Child>(
+  child: C,
+  container: Node,
+  before: () => void,
 ): Effect.fn.Return<void, never, Scope.Scope | ServicesOf<C>> {
   const runtime = yield* Effect.provideService(
     makeRuntime,
     HostEffects,
     domEffects,
   )
+  before()
   container.insertBefore(document.createComment("sigil"), container.firstChild)
   container.appendChild(document.createComment("/sigil"))
   const claiming = claimingHost(container)
   const dispose = mountUnsafe(claiming.host, child, n(container), runtime)
-  yield* Effect.addFinalizer(() => Effect.sync(dispose))
   const mismatch = claiming.finish()
+  yield* Effect.addFinalizer(() => Effect.sync(dispose))
   if (mismatch !== undefined)
     yield* diagnose(SIGIL_HYDRATION_MISMATCH, { where: mismatch })
 })

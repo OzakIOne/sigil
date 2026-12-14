@@ -1,7 +1,7 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Layer, Ref, Schema } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
-import { Reactivity } from "effect/reactivity"
+import { AsyncResult, Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { h, start } from "sigil/dom"
 import { For } from "sigil/render"
@@ -40,6 +40,15 @@ const notesRoute = Route.make(rootRoute, {
   reactivityKeys: () => [key("notes")],
 })
 
+// A slow part: the page goes out without waiting for it, and it follows in the same response.
+const noteRoute = Route.make(rootRoute, {
+  path: "notes/:id",
+  params: { id: Schema.FiniteFromString },
+  loader: ({ params }) => Effect.succeed({ id: params.id }),
+  defer: () => ({ views: Effect.as(Effect.sleep("200 millis"), 42) }),
+  schema: Schema.Struct({ id: Schema.Number, views: Schema.Number }),
+})
+
 // The page: a form that posts without JavaScript, and runs the machine's task with it.
 const adder = valueMachine({
   name: "add-note",
@@ -63,6 +72,14 @@ const pages = [
           h.button({ type: "submit" }, "Add"),
         ),
       )
+    }),
+  ),
+  Route.page(noteRoute, (note) =>
+    h.p(() => {
+      const views = note.data().views()
+      return AsyncResult.isSuccess(views)
+        ? `${views.value} views`
+        : "counting views"
     }),
   ),
 ]
@@ -236,5 +253,29 @@ it.effect(
         .expect(role("button", { name: "Delete" }))
         .toHaveAttribute("formaction", "/_sigil/fn/removeNote")
       expect(calls).toEqual(["pin 1 false", "pin 1 true", "remove 1"])
+    }).pipe(Effect.scoped),
+)
+
+it.live(
+  "a streamed page: the slow part follows the page in the same response",
+  () =>
+    Effect.gen(function* () {
+      const { fetch, dispose } = serve()
+      yield* Effect.addFinalizer(() => Effect.promise(dispose))
+      const response = yield* Effect.promise(() => fetch("/notes/1"))
+      const reader = response
+        .body!.pipeThrough(new TextDecoderStream())
+        .getReader()
+      const first = yield* Effect.promise(() => reader.read())
+      expect(first.value).toContain("<p>counting views</p>")
+      expect(first.value).not.toContain("42 views")
+      let rest = ""
+      for (;;) {
+        const read = yield* Effect.promise(() => reader.read())
+        if (read.done) break
+        rest += read.value
+      }
+      expect(rest).toContain("42 views")
+      expect(rest.endsWith("</body></html>")).toBe(true)
     }).pipe(Effect.scoped),
 )
