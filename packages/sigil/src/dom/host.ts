@@ -81,6 +81,29 @@ const setEvent = (el: Element, type: string, value: unknown): void => {
   slot[key] = value ?? undefined
 }
 
+/**
+ * A `<select>`'s `value` names one of its options: set on a select whose
+ * options are not in yet (it is built before its children), the browser drops
+ * it. The select keeps the value it was given and sets it again whenever its
+ * options change: one inserted or removed, an option's value or text set.
+ */
+const selectValue = "$$selectValue"
+
+const selectOf = (node: Node | null): HTMLSelectElement | null => {
+  for (let at = node; at !== null && at.nodeType === 1; at = at.parentNode) {
+    const name = (at as Element).localName
+    if (name === "select") return at as HTMLSelectElement
+    if (name !== "option" && name !== "optgroup") return null
+  }
+  return null
+}
+
+const syncSelect = (node: Node | null): void => {
+  const select = selectOf(node)
+  if (select === null || !(selectValue in select)) return
+  select.value = (select as unknown as Record<string, string>)[selectValue]!
+}
+
 const setProp = (node: HostNode, key: string, value: unknown): void => {
   const el = node as unknown as HTMLElement
   if (key.startsWith("on") && key.length > 2) {
@@ -106,17 +129,21 @@ const setProp = (node: HostNode, key: string, value: unknown): void => {
     return
   }
   const name = key === "htmlFor" ? "for" : key
+  if (name === "value" && el.localName === "select") {
+    const slot = el as unknown as Record<string, unknown>
+    if (value === undefined || value === null) delete slot[selectValue]
+    else slot[selectValue] = String(value)
+  }
   if (propertyKeys.has(name)) {
     ;(el as unknown as Record<string, unknown>)[name] = value
-    return
-  }
-  if (value === undefined || value === null || value === false) {
+  } else if (value === undefined || value === null || value === false) {
     el.removeAttribute(name)
   } else if (value === true || booleanAttributes.has(name)) {
     el.setAttribute(name, "")
   } else {
     el.setAttribute(name, String(value))
   }
+  if (name === "value" && el.localName === "option") syncSelect(el)
 }
 
 /** The browser host: real DOM nodes, comment markers, delegated per element. */
@@ -126,6 +153,8 @@ export const domHost: Host = {
   isText: (node) => d(node).nodeType === 3,
   setText: (node, text) => {
     d(node).textContent = text
+    // An option without a `value` is worth its text.
+    syncSelect(d(node).parentNode)
   },
   createMarker: (label) => n(document.createComment(label)),
   createFragment: () => n(document.createDocumentFragment()),
@@ -139,9 +168,12 @@ export const domHost: Host = {
   },
   insert: (parent, node, before) => {
     d(parent).insertBefore(d(node), before === null ? null : d(before))
+    syncSelect(d(parent))
   },
   remove: (node) => {
-    d(node).parentNode?.removeChild(d(node))
+    const parent = d(node).parentNode
+    parent?.removeChild(d(node))
+    syncSelect(parent)
   },
   clearBetween: (start, end) => {
     if (d(start).nextSibling === d(end)) return
@@ -149,6 +181,7 @@ export const domHost: Host = {
     range.setStartAfter(d(start))
     range.setEndBefore(d(end))
     range.deleteContents()
+    syncSelect(d(start).parentNode)
   },
   setProp,
   normalize,
