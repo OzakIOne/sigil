@@ -164,6 +164,20 @@ describe("hot updates in vite dev", () => {
     expect(page!.getAttribute("data-runs")).toBe("1")
   })
 
+  it("a second edit right after the first (a formatter's rewrite) shows too", async () => {
+    write("Counter.ts", counter("Saved"))
+    // The save is shown; the rewrite comes within the watcher's 50 ms throttle of its change.
+    await vi.waitFor(() => expect(shown("h1")).toBe("Saved"), {
+      timeout: 5000,
+      interval: 1,
+    })
+    write("Counter.ts", counter("Formatted"))
+    await vi.waitFor(() => expect(shown("h1")).toBe("Formatted"), {
+      timeout: 5000,
+    })
+    expect(shown("output")).toBe("2")
+  })
+
   it("an edited machine is made again, from its old state while the Schema decodes it", async () => {
     write("machine.ts", machine("Schema.Number.check(Schema.isInt())"))
     // The component module that imports the machine runs again: its view is rebuilt.

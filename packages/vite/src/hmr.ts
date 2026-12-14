@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- a Vite plugin reads what the watcher saw
+import fs from "node:fs"
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- a Vite plugin resolves paths
 import path from "node:path"
 import { parseSync } from "oxc-parser"
@@ -161,6 +163,19 @@ export const transform = (code: string, id: string): string | undefined => {
 
 const script = /\.[cm]?[jt]sx?$/
 
+/** What tells two versions of a file apart without reading it; `undefined` when it is gone. */
+const versionOf = (file: string) => {
+  try {
+    const stat = fs.statSync(file)
+    return `${stat.ino}:${stat.size}:${stat.mtimeMs}`
+  } catch {
+    return undefined
+  }
+}
+
+/** Longer than the watcher's throttle of `change` events per file (50 ms). */
+const recheckMs = 60
+
 /**
  * The hot update plugin: in `vite dev` only, for the modules under the
  * app's root (not its dependencies). It turns on Vite's
@@ -180,6 +195,24 @@ export const hmrPlugin = (): Plugin => {
         : undefined,
     configResolved: (config) => {
       root = config.root
+    },
+    // Vite's watcher (chokidar) drops a file's `change` that comes within
+    // 50 ms of the one before: a save followed by a formatter's rewrite, or
+    // two quick saves, and the page keeps the first version for good. So
+    // each change is looked at again once that window passed, and reported
+    // again when the file moved since.
+    configureServer: (server) => {
+      server.watcher.on("change", (file) => {
+        const seen = versionOf(file)
+        if (seen === undefined) return
+        // A closed watcher has no listeners left: a late emit reaches nobody.
+        // @effect-diagnostics-next-line globalTimers:off -- the watcher's callbacks are plain Node
+        setTimeout(() => {
+          const now = versionOf(file)
+          if (now !== undefined && now !== seen)
+            server.watcher.emit("change", file)
+        }, recheckMs).unref()
+      })
     },
     transform(code, id) {
       if (
