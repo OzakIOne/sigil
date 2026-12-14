@@ -7,7 +7,7 @@ follow the [glossary](../glossary.md).
 1. [State](01-state.md): machines hold app state; `valueMachine`, `select`, `project`, and the
    read-only inputs
 2. [Effects](02-effects.md): component bodies as Effects, services, queries, work in a state's `.task`
-3. [Views](03-views.md): the `h` builder, typed children, component, Show, For
+3. [Views](03-views.md): the `h` builder, typed children, component, Show, For, hot updates in `vite dev`
 4. [Hosts](04-hosts.md): one view, any host
 5. [Machines](05-machines.md): hand-written statecharts, state work, actors, handles, connect, bind
 6. [Router](06-router.md): route tree, pages, params and search, beforeLoad, loader, Outlet

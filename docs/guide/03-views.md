@@ -194,3 +194,20 @@ accessor: a change within the tag (`Retrying` with the next `attempt`) reaches o
           Retrying: (state) => h.span("retry ", () => `${state().attempt}`),
         })
 ```
+
+## Hot updates
+
+In `vite dev`, `sigil()` (from `@sigil/vite`) makes component edits show without a reload. A module's components
+are its top-level bindings with a capitalized name (or its default export) whose value is a function, a
+`component(…)` or an `Effect.fn(…)`. When such a module is edited, or a module only it imports (its machine),
+Vite runs it again and every view of its components on the page is rebuilt in place: the router, the services
+and the components around them are not touched, so route data and query results stay and no loader runs.
+
+What the rebuilt components run again keeps its state. Each actor started in them starts from the state of the
+actor it replaces, matched by machine name and start order, as the replay matches them. An edited machine is a
+new machine: its old state is encoded with the old state Schema and decoded with the new one, and when that
+fails it starts from its initial state and `SIGIL_HOT_STATE_DROPPED` is reported. Inputs, textareas and selects
+keep what was typed in them, and the focused one its focus and selection.
+
+An edit to anything else a module exports (a route, a service, a Layer, a value another module reads) goes up
+to the modules that import it, and reloads the page when nothing above takes it.

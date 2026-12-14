@@ -108,7 +108,7 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 | Event log for AI agents (MCP)                    |    ✅     |       ❌       |         ❌         |  ✅   |
 | WebMCP tools                                     |   ✅¹⁴    |       ❌       |         ❌         |  ✅   |
 | In-page devtools                                 |    ✅     |       ✅       |         ✅         |  ❌   |
-| Hot module replacement                           |   ✅¹⁵    |       ✅       |         ✅         |  ❌   |
+| Hot module replacement                           |   ✅¹⁵    |       ✅       |         ✅         |  ✅   |
 
 1. Async reads under a `<Loading>` boundary render as they arrive; no loader-level defer.
 2. No server functions; its router turns a GET form into a navigation.
