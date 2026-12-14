@@ -147,6 +147,14 @@ export const SIGIL_PORT_REJECTED: Diagnostic = {
   fix: "Send what the port's `incoming` Schema decodes (the Schema's issue follows `in:`), or change the Schema.",
 }
 
+export const SIGIL_HOT_STATE_DROPPED: Diagnostic = {
+  code: "SIGIL_HOT_STATE_DROPPED",
+  kind: "warning",
+  shows: "[SIGIL_HOT_STATE_DROPPED]",
+  what: "A hot update in `vite dev` changed a machine whose new state Schema does not decode the state its actor had, so the new actor started from its initial state.",
+  fix: "Nothing, if the state's shape was meant to change; else keep the new Schema able to decode the old state (an optional field, a default).",
+}
+
 /** The report of `diagnostic`: `[CODE] what`, then where it happened, then what to do. */
 export const report = (diagnostic: Diagnostic, where?: string): string =>
   [
