@@ -1,7 +1,6 @@
 import { Context, Effect, Layer } from "effect"
 import {
-  extend,
-  Instrumentation,
+  contribute,
   type Json,
   type Recorded,
   type Starting,
@@ -130,12 +129,11 @@ export const layerOf = <E, R>(store: Effect.Effect<Store, E, R>) =>
   Layer.effectContext(
     Effect.gen(function* () {
       const made = yield* store
-      const instrumentation = yield* extend(
+      const hooks = yield* contribute(
+        "sigil/log",
         Effect.succeed({ record: made.record, actor: actorHooks(made) }),
       )
-      return Context.make(EventLog, EventLog.of(shapeOf(made))).pipe(
-        Context.add(Instrumentation, instrumentation),
-      )
+      return Context.add(hooks, EventLog, EventLog.of(shapeOf(made)))
     }),
   )
 

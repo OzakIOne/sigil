@@ -44,12 +44,14 @@ reads the handle with `useSyncExternalStore`, effect/ui into a Model.
 ### What watches the app
 
 The core (actors, the router, queries, ports, diagnostics) imports none of the features that watch it. It
-calls one Reference, `Instrumentation`
+reads one Effect, `Instrumentation`
 ([instrumentation.ts](../packages/sigil/src/instrumentation/instrumentation.ts)): an actor about to start
 (its id, the state it starts from, its inspections, what runs once it started), the router once it runs, work
 still going on, an entry recorded, and whether the user's sends and navigations are paused. `EventLog.layer`,
-`Replay.layer`, `WebMcp.layer` and a scene each provide it, adding their hooks to the ones provided around
-them (`Layer.provide` one after the other, as an app does). By default every hook is absent and the core
+`Replay.layer`, `WebMcp.layer` and a scene each provide their hooks under their own key (`part`) and pass on
+the keys they were given; `Instrumentation` combines every key it finds. So their Layers compose in any order:
+chained with `Layer.provide` or `Layer.provideMerge` either way, or merged side by side with `Layer.mergeAll`.
+By default every hook is absent and the core
 checks before it allocates: an actor started with nothing watching costs no finalizer, closure or Effect for
 them, and an app without the replay or WebMCP bundles none of their code.
 

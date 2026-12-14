@@ -2,8 +2,7 @@ import { Context, Effect, Option } from "effect"
 import { diagnose } from "../diagnostics/index.ts"
 import { SIGIL_HOT_STATE_DROPPED } from "../diagnostics/codes.ts"
 import {
-  extend,
-  Instrumentation,
+  nested,
   type InstrumentationShape,
   type Started,
   type Starting,
@@ -145,15 +144,12 @@ const instanceOf = (
         instance = makeInstance(
           Option.getOrUndefined(Context.getOption(runtime.context, Within)),
         )
-        const instrumentation = Effect.runSync(
-          Effect.provideContext(
-            extend(Effect.succeed(hooksOf(instance))),
-            runtime.context,
-          ),
-        )
+        // Its hooks under its own key, after an outer boundary's: the other features' are kept.
         return runtime.merge(
-          Context.make(Instrumentation, instrumentation).pipe(
-            Context.add(Within, instance),
+          Context.add(
+            nested(runtime.context, "sigil/hmr", hooksOf(instance)),
+            Within,
+            instance,
           ),
         )
       },

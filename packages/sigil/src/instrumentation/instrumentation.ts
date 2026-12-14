@@ -4,6 +4,7 @@ import {
   Context,
   Effect,
   Exit,
+  Layer,
   Option,
   type Scope,
   Tracer,
@@ -18,10 +19,12 @@ import type { RouterShape } from "../router/router.ts"
  * What the core tells the features that watch an app: the event log
  * (`sigil/log`), the replay (`sigil/replay`), WebMCP (`sigil/webmcp`) and a
  * scene (`sigil/test`). The core (actors, the router, queries, ports,
- * diagnostics) calls this one Reference and imports none of them; each
- * provides it with its Layer, adding its hooks to the ones it is given
- * (`extend`). By default nothing watches: every hook is absent, and the core
- * checks for that before it allocates anything.
+ * diagnostics) reads `Instrumentation` and imports none of them. Each
+ * feature provides its hooks under its own key (`part`), so their Layers
+ * compose in any order, chained or merged side by side: `Instrumentation` is
+ * every part found in the services, combined. By default nothing watches:
+ * every hook is absent, and the core checks for that before it allocates
+ * anything.
  */
 
 /** What an entry records. */
@@ -125,11 +128,73 @@ export interface InstrumentationShape {
 /** Nothing watches. */
 const none: InstrumentationShape = {}
 
-/** The hooks of the features provided; by default none. */
-export const Instrumentation = Context.Reference<InstrumentationShape>(
-  "sigil/Instrumentation",
-  { defaultValue: () => none },
-)
+/** Every feature's key, by name: one Reference per name, however often its module is evaluated. */
+const parts = new Map<string, Context.Reference<InstrumentationShape>>()
+
+/**
+ * The key a feature provides its hooks under (`sigil/log`, `sigil/replay`,
+ * …). Each feature has its own, so features provided side by side
+ * (`Layer.mergeAll`) or one inside the other all watch.
+ */
+export const part = (key: string): Context.Reference<InstrumentationShape> => {
+  let found = parts.get(key)
+  if (found === undefined)
+    parts.set(
+      key,
+      (found = Context.Reference<InstrumentationShape>(key, {
+        defaultValue: () => none,
+      })),
+    )
+  return found
+}
+
+/** The parts found in `context`, to pass on. */
+const carried = (context: Context.Context<never>): Context.Context<never> => {
+  let out = Context.empty() as Context.Context<never>
+  for (const key of parts.values()) {
+    const hooks = Context.get(context, key)
+    if (hooks !== none) out = Context.add(out, key, hooks)
+  }
+  return out
+}
+
+/**
+ * What a feature's Layer provides: `hooks` under its `key`, and the parts it
+ * was given, passed on. So features compose in any order: merged side by
+ * side, or chained with `Layer.provide` (which keeps only the last Layer's
+ * services) as well as `Layer.provideMerge`.
+ */
+export const contribute = <E, R>(
+  key: string,
+  hooks: Effect.Effect<InstrumentationShape, E, R>,
+): Effect.Effect<Context.Context<never>, E, R> =>
+  Effect.flatMap(Effect.context<never>(), (context) =>
+    Effect.map(hooks, (own) => Context.add(carried(context), part(key), own)),
+  )
+
+/**
+ * `hooks` under `key`, after the ones `context` already holds under it: a
+ * feature provided again inside itself (a hot boundary inside another) adds
+ * to the outer one instead of replacing it.
+ */
+export const nested = (
+  context: Context.Context<never>,
+  key: string,
+  hooks: InstrumentationShape,
+): Context.Context<never> => {
+  const reference = part(key)
+  const outer = Context.get(context, reference)
+  return Context.make(
+    reference,
+    outer === none ? hooks : combine(outer, hooks),
+  ) as Context.Context<never>
+}
+
+/** A Layer that provides `hooks` under the feature `key` (see `contribute`). */
+export const layer = <E, R>(
+  key: string,
+  hooks: Effect.Effect<InstrumentationShape, E, R>,
+): Layer.Layer<never, E, R> => Layer.effectContext(contribute(key, hooks))
 
 const both = <A extends ReadonlyArray<unknown>>(
   first: ((...args: A) => void) | undefined,
@@ -192,7 +257,6 @@ const combine = (
   outer: InstrumentationShape,
   inner: InstrumentationShape,
 ): InstrumentationShape => {
-  if (outer === none) return inner
   const record = both(outer.record, inner.record)
   const paused =
     outer.paused === undefined
@@ -241,18 +305,41 @@ const combine = (
   }
 }
 
+/** Combinations already made, so an actor start with features provided allocates no hooks. */
+const combined = new WeakMap<
+  InstrumentationShape,
+  WeakMap<InstrumentationShape, InstrumentationShape>
+>()
+
+const combineCached = (
+  outer: InstrumentationShape,
+  inner: InstrumentationShape,
+): InstrumentationShape => {
+  let inners = combined.get(outer)
+  if (inners === undefined) combined.set(outer, (inners = new WeakMap()))
+  let pair = inners.get(inner)
+  if (pair === undefined) inners.set(inner, (pair = combine(outer, inner)))
+  return pair
+}
+
+/** The hooks of every part in `context`, combined in the order the parts were declared. */
+const read = (context: Context.Context<never>): InstrumentationShape => {
+  let all = none
+  for (const key of parts.values()) {
+    const hooks = Context.get(context, key)
+    if (hooks !== none) all = all === none ? hooks : combineCached(all, hooks)
+  }
+  return all
+}
+
 /**
- * The Instrumentation in scope with `hooks` added after its own: what a
- * feature's Layer provides. Features chained with `Layer.provide` (or
- * `provideMerge`) each see the ones provided around them, so all of them
- * watch; merged side by side, only one would.
+ * What watches the app: the hooks of every feature provided, combined (in
+ * the order their keys were declared). With none, an empty shape.
  */
-export const extend = <E, R>(
-  hooks: Effect.Effect<InstrumentationShape, E, R>,
-): Effect.Effect<InstrumentationShape, E, R> =>
-  Effect.flatMap(Effect.service(Instrumentation), (outer) =>
-    Effect.map(hooks, (inner) => combine(outer, inner)),
-  )
+export const Instrumentation: Effect.Effect<InstrumentationShape> = Effect.map(
+  Effect.context<never>(),
+  read,
+)
 
 const write = (
   record: (entry: Recorded) => void,
@@ -277,14 +364,25 @@ const write = (
     ),
   )
 
+/** Records an entry with `hooks` (captured where a Layer was built), with the current span's ids. */
+export const noteWith = (
+  hooks: InstrumentationShape,
+  kind: Kind,
+  name: string,
+  detail: Json = null,
+): Effect.Effect<void> =>
+  hooks.record === undefined
+    ? Effect.void
+    : write(hooks.record, kind, name, detail)
+
 /** Records an entry in the event log, with the current span's ids; nothing without one. */
 export const note = (
   kind: Kind,
   name: string,
   detail: Json = null,
 ): Effect.Effect<void> =>
-  Effect.flatMap(Effect.service(Instrumentation), ({ record }) =>
-    record === undefined ? Effect.void : write(record, kind, name, detail),
+  Effect.flatMap(Instrumentation, (hooks) =>
+    noteWith(hooks, kind, name, detail),
   )
 
 const outcomeOf = (exit: Exit.Exit<unknown, unknown>) =>
@@ -301,7 +399,7 @@ export const timed = <A, E, R>(
   name: string,
   detail: { readonly [key: string]: Json },
 ): Effect.Effect<A, E, R> =>
-  Effect.flatMap(Effect.service(Instrumentation), ({ record }) =>
+  Effect.flatMap(Instrumentation, ({ record }) =>
     record === undefined
       ? self
       : Effect.flatMap(Clock.currentTimeMillis, (start) =>
@@ -322,7 +420,7 @@ export const reporting = <A, E, R>(
   busy: Busy,
   self: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> =>
-  Effect.flatMap(Effect.service(Instrumentation), (instrumentation) =>
+  Effect.flatMap(Instrumentation, (instrumentation) =>
     instrumentation.busy === undefined
       ? self
       : Effect.acquireUseRelease(
@@ -336,7 +434,7 @@ export const reporting = <A, E, R>(
 export const watchBusy = (
   probe: () => Busy | undefined,
 ): Effect.Effect<void, never, Scope.Scope> =>
-  Effect.flatMap(Effect.service(Instrumentation), ({ busy }) =>
+  Effect.flatMap(Instrumentation, ({ busy }) =>
     busy === undefined
       ? Effect.void
       : Effect.acquireRelease(

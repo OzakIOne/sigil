@@ -14,7 +14,7 @@ import {
   valueMachine,
 } from "sigil/machine"
 import { watch } from "sigil/signal"
-import { Instrumentation } from "../src/instrumentation/instrumentation.ts"
+import { part } from "../src/instrumentation/instrumentation.ts"
 import { check, role, Scene } from "sigil/test"
 import { WebMcp } from "sigil/webmcp"
 
@@ -83,7 +83,7 @@ it.effect("an inspector that throws is reported, and the machine goes on", () =>
   Effect.gen(function* () {
     const reported: Array<unknown> = []
     const handle = yield* Actor.make(door).pipe(
-      Effect.provideService(Instrumentation, {
+      Effect.provideService(part("test/runtime"), {
         actor: () =>
           Effect.succeed({
             inspect: (event) => {

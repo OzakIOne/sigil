@@ -12,8 +12,11 @@ import { Socket } from "effect/socket"
 import { SIGIL_PORT_REJECTED, diagnose } from "../diagnostics/index.ts"
 import {
   Instrumentation,
+  type InstrumentationShape,
   type Json,
   note,
+  noteWith,
+  part,
 } from "../instrumentation/instrumentation.ts"
 import {
   lost,
@@ -208,10 +211,10 @@ export const make = <
   }
 }
 
-/** A port's connection, run with the services it was built with (its `Instrumentation`). */
+/** A port's connection, watched by what watched the app where its Layer was built. */
 const connect = <In, InE extends Json, OutE extends Json>(
   port: { readonly name: string; readonly incoming: Schema.Codec<In, InE> },
-  services: Context.Context<never>,
+  hooks: InstrumentationShape,
   whenLive: (deliver: () => void) => void,
   initial: Status,
 ): Channel<In, InE, OutE> => {
@@ -222,7 +225,9 @@ const connect = <In, InE extends Json, OutE extends Json>(
   const watchers = new Set<(status: Status) => void>()
   const listening = new Set<(listening: boolean) => void>()
   let status = initial
-  const run = Effect.runSyncWith(services)
+  const run = Effect.runSyncWith(
+    Context.make(captured, hooks) as Context.Context<never>,
+  )
   const reject = (why: string) =>
     run(diagnose(SIGIL_PORT_REJECTED, { where: `port "${port.name}": ${why}` }))
   return {
@@ -278,21 +283,21 @@ const connect = <In, InE extends Json, OutE extends Json>(
     send: (message) =>
       Effect.andThen(
         // Recorded in the sender's span, in the log the port was connected with.
-        Effect.provide(
-          note("port", port.name, { direction: "out", message }),
-          services,
-        ),
+        noteWith(hooks, "port", port.name, { direction: "out", message }),
         Effect.forEach([...sinks], (sink) => sink(message), { discard: true }),
       ),
     encodeIn,
   }
 }
 
+/** What watches the app where a connection's Layer is built, kept for the connection's own work. */
+const captured = part("sigil/port")
+
 /** The services a connection records with, read where its Layer is built. */
 const now = (deliver: () => void) => deliver()
 
-const servicesOf = Effect.map(Effect.service(Instrumentation), (hooks) => ({
-  services: Context.make(Instrumentation, hooks) as Context.Context<never>,
+const servicesOf = Effect.map(Instrumentation, (hooks) => ({
+  hooks,
   whenLive: hooks.deliver ?? now,
 }))
 
@@ -326,8 +331,8 @@ export const app = <const Ports extends ReadonlyArray<AnyPort>>(
       },
     }
     const open = Effect.gen(function* () {
-      const { services, whenLive } = yield* servicesOf
-      const connected = connect(port, services, whenLive, "Open")
+      const { hooks, whenLive } = yield* servicesOf
+      const connected = connect(port, hooks, whenLive, "Open")
       const unsink = connected.sink((message) =>
         Effect.sync(() => {
           for (const subscriber of Array.from(subscribers)) subscriber(message)
@@ -413,11 +418,11 @@ export const layerSocket = <
   Layer.effect(
     port.key,
     Effect.gen(function* () {
-      const { services, whenLive } = yield* servicesOf
+      const { hooks, whenLive } = yield* servicesOf
       const socket = yield* Socket.Socket
       const channel = connect<In, InE, OutE>(
         port,
-        services,
+        hooks,
         whenLive,
         "Connecting",
       )
@@ -499,9 +504,9 @@ export const layerEventSource = <
         readonly lastEventId?: string
         readonly post?: string
       } = options ?? {}
-      const { services, whenLive } = yield* servicesOf
+      const { hooks, whenLive } = yield* servicesOf
       const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
-      const channel = connect<In, InE, OutE>(port, services, whenLive, "Closed")
+      const channel = connect<In, InE, OutE>(port, hooks, whenLive, "Closed")
       const post = settings.post
       if (post !== undefined)
         channel.sink((message) =>

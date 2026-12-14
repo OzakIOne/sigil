@@ -1,5 +1,5 @@
 import { Effect, Layer } from "effect"
-import { extend, Instrumentation } from "../instrumentation/instrumentation.ts"
+import { layer as hooks } from "../instrumentation/instrumentation.ts"
 import type { ToolsOptions } from "../machine/signal.ts"
 import { navigateTool } from "./navigate.ts"
 import type { ModelContext } from "./service.ts"
@@ -14,28 +14,25 @@ export type { ModelContext } from "./service.ts"
  * router's `navigate`.
  */
 export const layerFor = (modelContext: ModelContext): Layer.Layer<never> =>
-  Layer.effect(
-    Instrumentation,
-    extend(
-      Effect.sync(() => {
-        const registry = makeRegistry(modelContext)
-        return {
-          actor: ({ machine, name, tools }) =>
-            Effect.succeed({
-              started: ({ actor }) =>
-                machineTools(
-                  registry,
-                  machine,
-                  actor,
-                  name,
-                  tools as ToolsOptions | false | undefined,
-                ),
-            }),
-          router: ({ router, routes }) =>
-            navigateTool(registry, routes, router),
-        }
-      }),
-    ),
+  hooks(
+    "sigil/webmcp",
+    Effect.sync(() => {
+      const registry = makeRegistry(modelContext)
+      return {
+        actor: ({ machine, name, tools }) =>
+          Effect.succeed({
+            started: ({ actor }) =>
+              machineTools(
+                registry,
+                machine,
+                actor,
+                name,
+                tools as ToolsOptions | false | undefined,
+              ),
+          }),
+        router: ({ router, routes }) => navigateTool(registry, routes, router),
+      }
+    }),
   )
 
 /**

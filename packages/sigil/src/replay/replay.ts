@@ -1,7 +1,6 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import {
-  extend,
-  Instrumentation,
+  contribute,
   type Json,
   type Routing,
   type Started,
@@ -338,10 +337,11 @@ export class Replay extends Context.Service<Replay, ReplayShape>()(
     Layer.effectContext(
       Effect.gen(function* () {
         const { replay, hooks } = make(yield* EventLog)
-        const instrumentation = yield* extend(Effect.succeed(hooks))
-        return Context.make(Replay, replay).pipe(
-          Context.add(Instrumentation, instrumentation),
+        const watching = yield* contribute(
+          "sigil/replay",
+          Effect.succeed(hooks),
         )
+        return Context.add(watching, Replay, replay)
       }),
     )
 }

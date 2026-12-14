@@ -281,8 +281,9 @@ Async work stops when what started it goes away, down to the server:
   `where`). An entry is `{ seq, at, kind, name, detail, traceId, spanId }`; the ids are the Effect span's, so a
   navigation's loaders share its `traceId`. Read `(yield* EventLog).entries()`; record your own with
   `yield* note(kind, name, detail)`. Without the layer nothing is recorded.
-- `EventLog.layer`, `Replay.layer` and `WebMcp.layer` each add their hooks to the ones provided around them: provide
-  them one after the other (`Layer.provide`, `Layer.provideMerge`), not merged side by side (only one would watch).
+- `EventLog.layer`, `Replay.layer` and `WebMcp.layer` each provide their hooks under their own key and pass on the
+  ones they are given, so their order does not matter: chained (`Layer.provide`, `Layer.provideMerge`) either way or
+  merged side by side (`Layer.mergeAll(Replay.layer, WebMcp.layer)`), all of them watch.
 - **Time travel**: provide `Replay.layer` (it needs the `EventLog`) to the router and `render`. `const replay = yield* Replay`;
   `replay.goTo(seq)`, `replay.back`, `replay.forward` show each live actor in its recorded state through its handle (views update
   fine-grained) and move the router to the recorded location; the actors are not touched, so no `.task` runs again.

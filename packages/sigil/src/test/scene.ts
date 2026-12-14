@@ -17,8 +17,7 @@ import { Reactivity } from "effect/reactivity"
 import { render } from "../dom/host.ts"
 import {
   type Busy,
-  extend,
-  Instrumentation,
+  layer as hooksLayer,
   type Json,
   type Kind,
 } from "../instrumentation/instrumentation.ts"
@@ -394,15 +393,13 @@ export function make(
         probes.delete(probe)
       }
     }
-    const watching = Layer.effect(
-      Instrumentation,
-      extend(
-        Effect.succeed({
-          actor: ({ name }: { readonly name: string }) =>
-            Effect.succeed({ inspect: inspect(name) }),
-          busy: watchWork,
-        }),
-      ),
+    const watching = hooksLayer(
+      "sigil/test",
+      Effect.succeed({
+        actor: ({ name }: { readonly name: string }) =>
+          Effect.succeed({ inspect: inspect(name) }),
+        busy: watchWork,
+      }),
     )
 
     const base = Layer.mergeAll(

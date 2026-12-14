@@ -3,18 +3,22 @@ import { Effect, Layer } from "effect"
 import { expect } from "vitest"
 import { Actor, Event, Machine, State } from "sigil/machine"
 import {
-  extend,
   Instrumentation,
   type InstrumentationShape,
+  layer,
+  part,
   reporting,
 } from "../src/instrumentation/instrumentation.ts"
 
 /**
  * The one seam between the core and the features that watch it: each
- * feature's Layer adds its hooks to the ones around it, and the core calls
- * them for every actor (start, inspections, started), for work going on,
- * and for nothing when none is provided.
+ * feature's Layer provides its hooks under its own key, and the core calls
+ * every one of them for every actor (start, inspections, started), for work
+ * going on, and for nothing when none is provided.
  */
+
+// Declared first, so they combine in this order whatever the Layers' order.
+const declared = [part("test/outer"), part("test/inner")]
 
 const LampState = State({ Off: {}, On: {} })
 const LampEvent = Event({ Switch: {} })
@@ -33,66 +37,81 @@ const feature = (
   seen: Array<string>,
   hooks: Partial<InstrumentationShape> = {},
 ) =>
-  Layer.effect(
-    Instrumentation,
-    extend(
-      Effect.succeed<InstrumentationShape>({
-        actor: ({ name }) =>
-          Effect.succeed({
-            id: `${who}:${name}`,
-            inspect: (event) =>
-              void seen.push(`${who} ${event.type} ${event.actorId}`),
-            started: ({ actor }) =>
-              Effect.acquireRelease(
-                Effect.sync(
-                  () =>
-                    void seen.push(
-                      `${who} started ${actor.getSnapshot()._tag}`,
-                    ),
-                ),
-                () => Effect.sync(() => void seen.push(`${who} released`)),
+  layer(
+    `test/${who}`,
+    Effect.succeed<InstrumentationShape>({
+      actor: ({ name }) =>
+        Effect.succeed({
+          id: `${who}:${name}`,
+          inspect: (event) =>
+            void seen.push(`${who} ${event.type} ${event.actorId}`),
+          started: ({ actor }) =>
+            Effect.acquireRelease(
+              Effect.sync(
+                () =>
+                  void seen.push(`${who} started ${actor.getSnapshot()._tag}`),
               ),
-          }),
-        busy: (probe) => {
-          seen.push(`${who} busy ${probe()?.what}`)
-          return () => void seen.push(`${who} idle`)
-        },
-        ...hooks,
-      }),
-    ),
+              () => Effect.sync(() => void seen.push(`${who} released`)),
+            ),
+        }),
+      busy: (probe) => {
+        seen.push(`${who} busy ${probe()?.what}`)
+        return () => void seen.push(`${who} idle`)
+      },
+      ...hooks,
+    }),
   )
 
+/** What both features see of one actor that switches once. */
+const watched = Effect.fnUntraced(function* (
+  features: (seen: Array<string>) => Layer.Layer<never>,
+) {
+  const seen: Array<string> = []
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const handle = yield* Actor.make(lamp)
+      handle.send.Switch()
+    }),
+  ).pipe(Effect.provide(features(seen)))
+  return seen
+})
+
+const both = [
+  // The id of the feature declared first wins; both see the same one.
+  "outer @machine.spawn outer:lamp",
+  "inner @machine.spawn outer:lamp",
+  "outer started Off",
+  "inner started Off",
+  "outer @machine.event outer:lamp",
+  "inner @machine.event outer:lamp",
+  "outer @machine.transition outer:lamp",
+  "inner @machine.transition outer:lamp",
+  // What `started` acquired is released first (last in, first out), then the actor stops.
+  "inner released",
+  "outer released",
+  "outer @machine.stop outer:lamp",
+  "inner @machine.stop outer:lamp",
+]
+
 it.effect(
-  "features chained with Layer.provide each watch every actor, outer first",
+  "features watch every actor however their Layers are composed: chained either way, or merged",
   () =>
     Effect.gen(function* () {
-      const seen: Array<string> = []
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const handle = yield* Actor.make(lamp)
-          handle.send.Switch()
-        }),
-      ).pipe(
-        Effect.provide(
+      expect(
+        yield* watched((seen) =>
           feature("inner", seen).pipe(Layer.provide(feature("outer", seen))),
         ),
-      )
-      expect(seen).toEqual([
-        // The outer feature's id wins; both see the same one.
-        "outer @machine.spawn outer:lamp",
-        "inner @machine.spawn outer:lamp",
-        "outer started Off",
-        "inner started Off",
-        "outer @machine.event outer:lamp",
-        "inner @machine.event outer:lamp",
-        "outer @machine.transition outer:lamp",
-        "inner @machine.transition outer:lamp",
-        // What `started` acquired is released first (last in, first out), then the actor stops.
-        "inner released",
-        "outer released",
-        "outer @machine.stop outer:lamp",
-        "inner @machine.stop outer:lamp",
-      ])
+      ).toEqual(both)
+      expect(
+        yield* watched((seen) =>
+          feature("outer", seen).pipe(Layer.provide(feature("inner", seen))),
+        ),
+      ).toEqual(both)
+      expect(
+        yield* watched((seen) =>
+          Layer.mergeAll(feature("inner", seen), feature("outer", seen)),
+        ),
+      ).toEqual(both)
     }),
 )
 
@@ -142,7 +161,7 @@ it.effect(
       handle.send.Switch()
       expect(handle.state()._tag).toBe("On")
       yield* Effect.scoped(Actor.make(lamp)).pipe(
-        Effect.provideService(Instrumentation, {
+        Effect.provideService(declared[1]!, {
           actor: () =>
             Effect.succeed({
               inspect: (event) => void ids.push(event.actorId),
