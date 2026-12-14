@@ -1,4 +1,13 @@
-import { Context, Effect, Layer, Option, Schema, Scope } from "effect"
+import {
+  Context,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Schema,
+  SchemaAST,
+  Scope,
+} from "effect"
 import { HttpClient, HttpClientRequest, UrlParams } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import {
@@ -43,6 +52,17 @@ export interface FormProps {
 }
 
 /**
+ * The props `fn.button(send)` spreads on a submit `<button>`: it posts its
+ * form to its own function, so one form holds the buttons of several.
+ */
+export interface ButtonProps {
+  readonly type: "submit"
+  readonly formaction: string
+  readonly formmethod: "post"
+  readonly onClick: (event: MouseEvent) => void
+}
+
+/**
  * A server function. Call it like a function: `createNote({ title })` is an
  * Effect that needs `ServerFns` (the server's handlers, or the browser's
  * client), so a machine's task runs it as it runs any Effect.
@@ -69,11 +89,18 @@ export interface ServerFn<
   >
   /**
    * The props of a `<form>` that calls it: `method` and `action` post its
-   * fields to the server without JavaScript (decoded with `payload`, then a
-   * `303` back to the page); with JavaScript, a submit whose fields `payload`
-   * decodes is not posted but given to `send` (a machine's sender).
+   * fields to the server without JavaScript (decoded with `payload`'s form
+   * encoding, then a `303` back to the page); with JavaScript, a submit whose
+   * fields decode is not posted but given to `send` (a machine's sender).
    */
   readonly form: (send: (input: Payload["Type"]) => void) => FormProps
+  /**
+   * The props of a submit `<button>` that calls it with its form's fields
+   * (`formaction`): a form with buttons of several functions posts to the one
+   * whose button was pressed, and with JavaScript gives that one's decoded
+   * fields to its `send`.
+   */
+  readonly button: (send: (input: Payload["Type"]) => void) => ButtonProps
   /** Its handler, for `serverFns` on the server. */
   readonly implement: <R>(
     handler: (
@@ -107,11 +134,68 @@ export class ServerFns extends Context.Service<
 >()("sigil/fn/ServerFns") {}
 
 /**
- * A form's fields as a record, the same in the browser and on the server: a
- * name given once is a string, more than once an array.
+ * A payload's form encoding: what a `<form>` posts, decoded the same in the
+ * browser and on the server. Each field is a string (`Schema.toCodecStringTree`:
+ * a number input decodes to a `Schema.Number`, `"true"` to a `Schema.Boolean`),
+ * a name posted more than once is an array, and once is an array of one
+ * where the field is one. A `Schema.Boolean` field is a checkbox: `"on"` (a
+ * checkbox's default value) or `"true"` is `true`, absent or `"false"` is
+ * `false`, anything else is refused. An array field
+ * nothing posted is empty, and an optional field posted empty is absent.
  */
-export const formFields = (params: UrlParams.UrlParams) =>
-  UrlParams.toRecord(params)
+const formDecoders = new WeakMap<
+  Schema.Top,
+  (params: UrlParams.UrlParams) => Exit.Exit<unknown, Schema.SchemaError>
+>()
+
+const formDecoder = (payload: Schema.Struct<Schema.Struct.Fields>) => {
+  const made = formDecoders.get(payload)
+  if (made !== undefined) return made
+  const decode = Schema.decodeUnknownExit(
+    // A payload's Schemas decode without services (a server function's are sent).
+    Schema.toCodecArrayFromSingle(
+      Schema.toCodecStringTree(payload),
+    ) as unknown as Schema.Decoder<unknown>,
+  )
+  const fields = payload.ast.propertySignatures
+  const decoder = (params: UrlParams.UrlParams) => {
+    const record: Record<string, unknown> = UrlParams.toRecord(params)
+    for (const { name, type } of fields) {
+      const key = String(name)
+      const value = record[key]
+      if (SchemaAST.isBoolean(type)) {
+        if (value === undefined) record[key] = "false"
+        else if (value === "on") record[key] = "true"
+      } else if (value === undefined && SchemaAST.isArrays(type))
+        record[key] = []
+      else if (value === "" && SchemaAST.isOptional(type)) delete record[key]
+    }
+    return decode(record) as Exit.Exit<unknown, Schema.SchemaError>
+  }
+  formDecoders.set(payload, decoder)
+  return decoder
+}
+
+/** A form's fields decoded with the function's payload (its form encoding, above). */
+export const decodeForm = (
+  fn: AnyServerFn,
+  params: UrlParams.UrlParams,
+): Effect.Effect<unknown, Schema.SchemaError> =>
+  Effect.suspend(() => formDecoder(fn.payload)(params))
+
+/**
+ * The fields of the form `submitter` submits, with its own `name=value` as a
+ * post sends them (Enter in a field has no submitter); files are left out.
+ */
+const submitted = (
+  form: HTMLFormElement,
+  submitter: HTMLElement | null,
+): UrlParams.UrlParams =>
+  UrlParams.fromInput(
+    [...new FormData(form, submitter)].flatMap(([key, value]) =>
+      typeof value === "string" ? [[key, value] as const] : [],
+    ),
+  )
 
 export const make = <
   const Name extends string,
@@ -129,9 +213,20 @@ export const make = <
   const payload = Schema.Struct(options.payload)
   const success = (options.success ?? Schema.Void) as Success
   const error = (options.error ?? Schema.Never) as Error
-  const decodeFields = Schema.decodeUnknownOption(
-    payload as unknown as Schema.Decoder<Schema.Struct<Fields>["Type"]>,
-  )
+  const action = `${fnPath}/${name}`
+  /** Gives the decoded fields to `send` and cancels the post; fields the Schema refuses are posted: the server answers what is wrong. */
+  const submit = (
+    event: Event,
+    form: HTMLFormElement | null,
+    submitter: HTMLElement | null,
+    send: (input: Schema.Struct<Fields>["Type"]) => void,
+  ) => {
+    if (form === null) return
+    const decoded = formDecoder(payload)(submitted(form, submitter))
+    if (Exit.isFailure(decoded)) return
+    event.preventDefault()
+    send(decoded.value as Schema.Struct<Fields>["Type"])
+  }
   const call = (input: Schema.Struct<Fields>["Type"]) =>
     ServerFns.use((fns) =>
       fns.call(fn as unknown as AnyServerFn, input),
@@ -149,32 +244,35 @@ export const make = <
       send: (input: Schema.Struct<Fields>["Type"]) => void,
     ): FormProps => ({
       method: "post",
-      action: `${fnPath}/${name}`,
+      action,
       onSubmit: (event) => {
-        const form = event.currentTarget as HTMLFormElement
         // The button's own `name=value` counts, as in a post; Enter in a field has none.
-        const submitter = event.submitter
-        const fields = new FormData(
-          form,
-          (submitter instanceof HTMLButtonElement ||
-            submitter instanceof HTMLInputElement) &&
-            submitter.type === "submit"
-            ? submitter
-            : null,
+        const submitter =
+          (event.submitter instanceof HTMLButtonElement ||
+            event.submitter instanceof HTMLInputElement) &&
+          event.submitter.type === "submit"
+            ? event.submitter
+            : null
+        // A button of another function (`fn.button`) handled its own click.
+        if (
+          submitter !== null &&
+          submitter.hasAttribute("formaction") &&
+          submitter.getAttribute("formaction") !== action
         )
-        const decoded = decodeFields(
-          formFields(
-            UrlParams.fromInput(
-              [...fields].flatMap(([key, value]) =>
-                typeof value === "string" ? [[key, value] as const] : [],
-              ),
-            ),
-          ),
-        )
-        // Fields the Schema refuses are posted: the server answers what is wrong.
-        if (Option.isNone(decoded)) return
-        event.preventDefault()
-        send(decoded.value)
+          return
+        submit(event, event.currentTarget as HTMLFormElement, submitter, send)
+      },
+    }),
+    button: (
+      send: (input: Schema.Struct<Fields>["Type"]) => void,
+    ): ButtonProps => ({
+      type: "submit",
+      formaction: action,
+      formmethod: "post",
+      // Enter in a field clicks the form's first submit button, so this runs for it too.
+      onClick: (event) => {
+        const button = event.currentTarget as HTMLButtonElement
+        submit(event, button.form, button, send)
       },
     }),
     implement: <R>(

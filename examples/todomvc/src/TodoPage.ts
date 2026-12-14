@@ -50,18 +50,16 @@ const TodoItem = component(
       },
       h.div(
         { class: "view" },
+        // One form, two functions: each button posts it to its own (`formaction`).
         h.form(
-          {
-            style: inline,
-            ...toggleTodo.form((input) =>
-              send.Write({ write: { _tag: "Toggle", ...input } }),
-            ),
-          },
+          { style: inline },
           hidden("id", id),
           hidden("completed", () => String(!todo.completed)),
           h.button(
             {
-              type: "submit",
+              ...toggleTodo.button((input) =>
+                send.Write({ write: { _tag: "Toggle", ...input } }),
+              ),
               class: "toggle",
               "aria-label": () =>
                 `Mark ${todo.title} as ${todo.completed ? "active" : "complete"}`,
@@ -69,18 +67,11 @@ const TodoItem = component(
             },
             () => (todo.completed ? "✔" : "○"),
           ),
-        ),
-        h.label({ onDblClick: () => send.Edit({ id }) }, () => todo.title),
-        h.form(
-          {
-            style: inline,
-            ...removeTodo.form((input) =>
-              send.Write({ write: { _tag: "Remove", ...input } }),
-            ),
-          },
-          hidden("id", id),
+          h.label({ onDblClick: () => send.Edit({ id }) }, () => todo.title),
           h.button({
-            type: "submit",
+            ...removeTodo.button((input) =>
+              send.Write({ write: { _tag: "Remove", id: input.id } }),
+            ),
             class: "destroy",
             "aria-label": () => `Delete ${todo.title}`,
           }),

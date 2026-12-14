@@ -23,7 +23,7 @@ const request = (path: string, init?: RequestInit) =>
   )
 
 it.effect(
-  "without JavaScript, the new-todo form posts to addTodo and the page the server renders shows it",
+  "without JavaScript, the new-todo form posts to addTodo, a row's buttons to toggleTodo and removeTodo, and the page the server renders shows it",
   () =>
     Effect.gen(function* () {
       const page = yield* request("/")
@@ -41,5 +41,26 @@ it.effect(
       const after = yield* Effect.promise(() => reloaded.text())
       expect(after).toContain(">buy milk</label>")
       expect(after).toContain("<strong>1</strong> item left")
+      // A row is one form: its toggle and delete buttons post it to their own function.
+      expect(after).toContain('formaction="/_sigil/fn/toggleTodo"')
+      expect(after).toContain('formaction="/_sigil/fn/removeTodo"')
+      const post = (path: string, body: string) =>
+        request(path, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body,
+        }).pipe(Effect.map((response) => response.status))
+      expect(yield* post("/_sigil/fn/toggleTodo", "id=1")).toBe(303)
+      const toggled = yield* request("/")
+      expect(yield* Effect.promise(() => toggled.text())).toContain(
+        "<strong>0</strong> items left",
+      )
+      // The id is a `Schema.Number`: a field that is not one is refused.
+      expect(yield* post("/_sigil/fn/removeTodo", "id=one")).toBe(400)
+      expect(yield* post("/_sigil/fn/removeTodo", "id=1")).toBe(303)
+      const removed = yield* request("/")
+      expect(yield* Effect.promise(() => removed.text())).not.toContain(
+        ">buy milk</label>",
+      )
     }).pipe(Effect.ensuring(Effect.promise(() => app.dispose()))),
 )

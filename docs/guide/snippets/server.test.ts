@@ -67,6 +67,26 @@ const pages = [
   ),
 ]
 
+// One form, two functions: each button posts the row's fields to its own.
+const pinNote = ServerFn.make("pinNote", {
+  payload: { id: Schema.Number, pinned: Schema.Boolean },
+})
+const removeNote = ServerFn.make("removeNote", {
+  payload: { id: Schema.Number },
+})
+
+const noteRow = (
+  note: typeof Note.Type,
+  pin: (input: typeof pinNote.payload.Type) => void,
+  remove: (input: typeof removeNote.payload.Type) => void,
+) =>
+  h.form(
+    h.input({ type: "hidden", name: "id", value: String(note.id) }),
+    h.label(h.input({ type: "checkbox", name: "pinned" }), note.title),
+    h.button({ ...pinNote.button(pin) }, "Save"),
+    h.button({ ...removeNote.button(remove) }, "Delete"),
+  )
+
 // server.ts: the handlers, then the server entry's routes.
 class Db extends Context.Service<
   Db,
@@ -192,5 +212,29 @@ it.effect(
       yield* scene.type(label("Title"), "two")
       yield* scene.click(role("button", { name: "Add" }))
       yield* scene.expect(role("listitem")).toHaveTexts(["one", "two"])
+    }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "one form, two functions: the pressed button's gets the fields, decoded",
+  () =>
+    Effect.gen(function* () {
+      const calls: Array<string> = []
+      const scene = yield* Scene.make(
+        noteRow(
+          { id: 1, title: "one" },
+          (input) => calls.push(`pin ${input.id} ${input.pinned}`),
+          (input) => calls.push(`remove ${input.id}`),
+        ),
+      )
+      yield* scene.click(role("button", { name: "Save" }))
+      yield* scene.click(role("checkbox", { name: "one" }))
+      yield* scene.click(role("button", { name: "Save" }))
+      yield* scene.click(role("button", { name: "Delete" }))
+      // Without JavaScript each button posts the form to its own function.
+      yield* scene
+        .expect(role("button", { name: "Delete" }))
+        .toHaveAttribute("formaction", "/_sigil/fn/removeNote")
+      expect(calls).toEqual(["pin 1 false", "pin 1 true", "remove 1"])
     }).pipe(Effect.scoped),
 )

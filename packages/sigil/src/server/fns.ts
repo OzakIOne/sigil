@@ -1,9 +1,9 @@
-import { Cause, Effect, Layer, Schema } from "effect"
+import { Cause, Effect, Layer } from "effect"
 import { type Headers, HttpRouter, HttpServerResponse } from "effect/http"
 import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
 import {
+  decodeForm,
   fnPath,
-  formFields,
   hrefHeader,
   type Implementation,
   ServerFns,
@@ -113,8 +113,7 @@ export const serverFns = <
       for (const { fn } of implementations)
         yield* router.add("POST", `${fnPath}/${fn.name}`, (request) =>
           Effect.gen(function* () {
-            const fields = formFields(yield* request.urlParamsBody)
-            const input = yield* Schema.decodeEffect(fn.payload)(fields)
+            const input = yield* decodeForm(fn, yield* request.urlParamsBody)
             yield* fns.call(fn, input)
             return HttpServerResponse.redirect(
               backTo(request.headers.referer),

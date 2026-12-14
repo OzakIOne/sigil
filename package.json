@@ -27,6 +27,7 @@
     "browser:replay": "node bench/replay-notes.ts",
     "browser:style": "node bench/style-check.ts",
     "browser:webmcp": "node bench/webmcp.ts",
+    "browser:forms": "node bench/forms-check.ts",
     "bench:machines": "node bench/machines.ts"
   },
   "devDependencies": {

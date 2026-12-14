@@ -1,4 +1,5 @@
 export {
+  type ButtonProps,
   type FormProps,
   type Implementation,
   layerClient,

@@ -42,7 +42,7 @@ it.live("adds, completes and filters todos through the URL", () =>
     type(input, "ship adapters")
     expect(container.querySelectorAll(".todo-list li")).toHaveLength(2)
     container
-      .querySelector<HTMLInputElement>(".todo-list li input[type=checkbox]")!
+      .querySelector<HTMLButtonElement>(".todo-list li button[aria-pressed]")!
       .click()
     expect(container.querySelector(".todo-count")!.textContent).toBe(
       "1 item left",
@@ -73,10 +73,14 @@ it.live(
           type(input, "   ")
           const rows = [...container.querySelectorAll(".todo-list li")]
           expect(rows).toHaveLength(3)
-          rows[1]!.querySelector<HTMLInputElement>("input")!.click()
+          rows[1]!
+            .querySelector<HTMLButtonElement>("button[aria-pressed]")!
+            .click()
           // The same row elements: For kept them, the projection rewrote the label's class.
           expect([...container.querySelectorAll(".todo-list li")]).toEqual(rows)
-          rows[0]!.querySelector<HTMLButtonElement>("button")!.click()
+          rows[0]!
+            .querySelector<HTMLButtonElement>("button[aria-label^=Delete]")!
+            .click()
           expect(labels(container)).toEqual(["two", "three"])
           // The save runs in the machine's spawned fiber.
           yield* Effect.sleep(10)
@@ -87,9 +91,10 @@ it.live(
       const { container } = yield* mountApp
       expect(labels(container)).toEqual(["two", "three"])
       expect(
-        container.querySelector<HTMLInputElement>(".todo-list li input")!
-          .checked,
-      ).toBe(true)
+        container
+          .querySelector(".todo-list li button[aria-pressed]")!
+          .getAttribute("aria-pressed"),
+      ).toBe("true")
     }).pipe(
       Effect.scoped,
       Effect.provide(Layer.merge(server, History.layerMemory("/"))),

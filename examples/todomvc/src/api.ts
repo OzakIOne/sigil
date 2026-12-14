@@ -1,4 +1,4 @@
-import { Schema, SchemaTransformation } from "effect"
+import { Schema } from "effect"
 import { ServerFn } from "sigil/fn"
 import { Todos, type Write } from "./Todo.ts"
 
@@ -18,17 +18,6 @@ export class WriteRefused extends Schema.TaggedError<WriteRefused>()(
   { reason: Schema.String },
 ) {}
 
-/** A form field holding `"true"` or `"false"`: a boolean, in a form and over the wire. */
-const BooleanField = Schema.Literals(["true", "false"]).pipe(
-  Schema.decodeTo(
-    Schema.Boolean,
-    SchemaTransformation.transform({
-      decode: (text) => text === "true",
-      encode: (bool) => (bool ? "true" : "false"),
-    }),
-  ),
-)
-
 export const listTodos = ServerFn.make("listTodos", {
   payload: {},
   success: Todos,
@@ -43,7 +32,7 @@ export const addTodo = ServerFn.make("addTodo", {
   ...write,
 })
 export const toggleTodo = ServerFn.make("toggleTodo", {
-  payload: { id: Schema.String, completed: BooleanField },
+  payload: { id: Schema.String, completed: Schema.Boolean },
   ...write,
 })
 export const renameTodo = ServerFn.make("renameTodo", {
@@ -55,7 +44,7 @@ export const removeTodo = ServerFn.make("removeTodo", {
   ...write,
 })
 export const toggleAll = ServerFn.make("toggleAll", {
-  payload: { completed: BooleanField },
+  payload: { completed: Schema.Boolean },
   ...write,
 })
 export const clearCompleted = ServerFn.make("clearCompleted", {

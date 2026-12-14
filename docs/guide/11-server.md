@@ -71,6 +71,36 @@ new data of the page's loaders whose reactivity keys the write invalidated (a si
 shows the new note without loading it again. The form posts to `/_sigil/fn/addNote`, is decoded with the same
 `payload`, and is answered with a `303` back to the page; fields the Schema refuses answer `400`.
 
+Fields decode through the payload's form encoding, with and without JavaScript: a number input is a
+`Schema.Number`, a checkbox a `Schema.Boolean` (unchecked posts nothing: `false`), a name posted several times a
+`Schema.Array`, and an optional field left empty is absent. One form can call several functions: each submit
+button spreads `fn.button(send)`, which posts the form to its own function (`formaction`) and, with JavaScript,
+gives that function's decoded fields to its `send`:
+
+```ts snippets/server.test.ts
+const pinNote = ServerFn.make("pinNote", {
+  payload: { id: Schema.Number, pinned: Schema.Boolean },
+})
+const removeNote = ServerFn.make("removeNote", {
+  payload: { id: Schema.Number },
+})
+
+const noteRow = (
+  note: typeof Note.Type,
+  pin: (input: typeof pinNote.payload.Type) => void,
+  remove: (input: typeof removeNote.payload.Type) => void,
+) =>
+  h.form(
+    h.input({ type: "hidden", name: "id", value: String(note.id) }),
+    h.label(h.input({ type: "checkbox", name: "pinned" }), note.title),
+    h.button({ ...pinNote.button(pin) }, "Save"),
+    h.button({ ...removeNote.button(remove) }, "Delete"),
+  )
+```
+
+Save posts `id=1&pinned=on` to `pinNote`, which gets `{ id: 1, pinned: true }`; Delete posts the same fields to
+`removeNote`, which gets `{ id: 1 }`. A TodoMVC row is one such form, with a toggle and a delete button.
+
 ## The server
 
 `serverFns` takes each function's handler (`fn.implement`) and serves them. During a server render, a loader

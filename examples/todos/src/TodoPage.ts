@@ -6,14 +6,16 @@ import { type Projected, type Senders, useMachine } from "sigil/machine"
 import { Link, type Route } from "sigil/router"
 import { type Accessor, computed, selector } from "sigil/signal"
 import { type Filter, todosRoute } from "./routes.ts"
-import { addTodo, type Todo } from "./api.ts"
+import { addTodo, removeTodo, type Todo, toggleAll, toggleTodo } from "./api.ts"
 import { type TodosEvent, todosMachine } from "./Todos.ts"
 
 /**
  * TodoMVC with the builder: no JSX, no compiler. Lists only take `li` (the
  * builder checks it), every binding updates one node, and the filter is a
  * typed search param. The list is a machine's state, read through a
- * projection: toggling one todo rewrites that row's checkbox and label.
+ * projection: toggling one todo rewrites that row's toggle and label. Each
+ * row is one form whose toggle and delete buttons post it to their own server
+ * function, so the page works without JavaScript.
  */
 
 const field = {
@@ -56,7 +58,7 @@ const styles = {
   newTodo: `new-todo ${css.class(field, { paddingInline: "2xl" })}`,
   edit: `edit ${css.class(field)}`,
   main: css.class({ position: "relative" }),
-  toggleAll: css.class({
+  toggleAll: css.class(plainButton, {
     position: "absolute",
     left: "edge",
     $raw: { top: "-36px" },
@@ -80,6 +82,7 @@ const styles = {
     textDecoration: "line-through",
     color: "muted",
   }),
+  toggle: css.class(plainButton, { fontSize: "lead", color: "brand" }),
   destroy: css.class(plainButton, {
     fontSize: "title",
     color: "brand",
@@ -131,13 +134,20 @@ const TodoItem = component(
       { class: styles.item },
       Show({
         when: props.editing,
-        fallback: h.div(
+        // One form, two functions: each button posts it to its own (`formaction`).
+        fallback: h.form(
           { class: styles.view },
-          h.input({
-            type: "checkbox",
-            checked: () => todo.done,
-            onChange: () => send.Toggle({ id }),
-          }),
+          h.input({ type: "hidden", name: "id", value: String(id) }),
+          h.button(
+            {
+              ...toggleTodo.button(send.Toggle),
+              class: styles.toggle,
+              "aria-label": () =>
+                `Mark ${todo.title} as ${todo.done ? "not done" : "done"}`,
+              "aria-pressed": () => String(todo.done),
+            },
+            () => (todo.done ? "✔" : "○"),
+          ),
           h.label(
             {
               class: () => (todo.done ? styles.doneLabel : styles.label),
@@ -147,9 +157,9 @@ const TodoItem = component(
           ),
           h.button(
             {
+              ...removeTodo.button(send.Remove),
               class: styles.destroy,
               "aria-label": () => `Delete ${todo.title}`,
-              onClick: () => send.Remove({ id }),
             },
             "×",
           ),
@@ -225,14 +235,23 @@ export const TodoPage = Effect.fnUntraced(function* (
       children: [
         h.section(
           { class: styles.main },
-          h.input({
-            class: styles.toggleAll,
-            type: "checkbox",
-            "aria-label": "Mark all as complete",
-            checked: () => left() === 0,
-            onChange: (event) =>
-              send.ToggleAll({ done: event.currentTarget.checked }),
-          }),
+          h.form(
+            { ...toggleAll.form(send.ToggleAll) },
+            h.input({
+              type: "hidden",
+              name: "done",
+              value: () => String(left() > 0),
+            }),
+            h.button(
+              {
+                type: "submit",
+                class: styles.toggleAll,
+                "aria-label": "Mark all as done",
+                "aria-pressed": () => String(left() === 0),
+              },
+              "❯",
+            ),
+          ),
           h.ul(
             { class: styles.list },
             For({

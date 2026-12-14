@@ -26,3 +26,18 @@ export const saveTodos = ServerFn.make("saveTodos", {
 export const addTodo = ServerFn.make("addTodo", {
   payload: { title: Schema.String },
 })
+
+/** Toggles one: its row's toggle button posts the row's form here. */
+export const toggleTodo = ServerFn.make("toggleTodo", {
+  payload: { id: Schema.Number },
+})
+
+/** Removes one: its row's delete button posts the same form here. */
+export const removeTodo = ServerFn.make("removeTodo", {
+  payload: { id: Schema.Number },
+})
+
+/** Marks every todo done or not done. */
+export const toggleAll = ServerFn.make("toggleAll", {
+  payload: { done: Schema.Boolean },
+})

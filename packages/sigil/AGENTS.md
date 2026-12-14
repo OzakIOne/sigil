@@ -94,7 +94,7 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
 | `sigil/machine` | `Machine` (`make`; the builder: `on`, `when`, `reenter`, `reenterWhen`, `onAny`, `immediate`, `spawn`, `task`, `timeout`, `background`, `postpone`, `final`), `State`, `Event` (Schema tagged unions with a constructor per variant), `Actor` (`make`: a machine run by a Scope, outside a component), `useMachine` (`Actor.make` in a component body; returns a `MachineHandle`: `state`, `select`, `project`, `send` (the senders), `can`, `matches`, `elements`; for a value machine `select` / `project` read the value, and it adds `value`, and with `task`: `run`, `running`, `result`, `error`, `reset`), `simulate` (`simulate(machine, events, { input } \| { from })`: transitions only), `valueMachine`, `anatomy`, `Elements`; types `MachineHandle`, `HandleOf`, `Handle`, `Can`, `Readers`, `Senders`, `EventFields`, `Tagged`, `Variant`, `Variants`, `Projected`, `KeyOf`, `UseMachineOptions`, `ValueMachine`, `ValueOptions`, `ValueEvents`, `ValueHandlers`, `ValueEvent`, `ValueTask`, `TaskContext`, `TaskEvent`, `ValueState`, `ValueIdle`, `ValueHandle`, `WorkingValueHandle`, `ValueHandleOf` |
 | `sigil/query` | `Query` (`make`: `get` for loaders, `use` for component bodies), `QueryClient` (a service: `layer`) |
 | `sigil/live` | `follow` (the browser side of the live channel), `Invalidation`, `origin`, `originHeader`, `layerCrossTab` (a `Reactivity` shared by the app's tabs) |
-| `sigil/fn` | `ServerFn` (`make`: a server function, `ServerFn.make(name, { payload, success, error })`, called as `fn(input)`, with `fn.form(send)` and `fn.implement(handler)`; `layerClient`: the browser calls it over Effect RPC; types `ServerFn.ServerFn`, `ServerFn.FormProps`, `ServerFn.Implementation`), `ServerFns` (the service calls go through), `ServerFnError` |
+| `sigil/fn` | `ServerFn` (`make`: a server function, `ServerFn.make(name, { payload, success, error })`, called as `fn(input)`, with `fn.form(send)` (a `<form>`'s props), `fn.button(send)` (a submit button's: posts its form to this function, so one form holds several) and `fn.implement(handler)`; `layerClient`: the browser calls it over Effect RPC; types `ServerFn.ServerFn`, `ServerFn.FormProps`, `ServerFn.ButtonProps`, `ServerFn.Implementation`), `ServerFns` (the service calls go through), `ServerFnError` |
 | `sigil/server` | `renderDocument` (a page request's response), `renderPage`, `stateScript`, `singleFlight`, `serverFns` (the handlers and routes of server functions), `Live` (`layer`, `route`, `withOrigin`), `LiveOrigin` |
 | `sigil/diagnostics` | each code (`SIGIL_NO_ROUTER`, …), `report`, `SigilError`, `diagnose`; type `Diagnostic` |
 | `sigil/outbox` | `Outbox` (`make`: writes saved first, sent in order, retried while `Online` says offline); types `DeadLetter`, `Entry`, `OutboxOptions` |
@@ -227,7 +227,9 @@ id. `Router.layer` needs a `Reactivity`
   answer carries the new data of the page's loaders whose keys the write invalidated (single flight). A form:
   `h.form({ ...addNote.form((input) => add.run(input)) }, h.input({ name: "title" }), …)` posts its fields to
   `/_sigil/fn/addNote` without JavaScript (decoded with `payload`, then a 303 back), and with JavaScript gives
-  the decoded fields to the machine instead.
+  the decoded fields to the machine instead. Fields decode through the payload's form encoding: a checkbox is a
+  `Schema.Boolean` (absent: `false`), a number input a `Schema.Number`, a repeated name a `Schema.Array`. Several
+  functions in one form: each submit button spreads `fn.button(send)` and posts the form to its own function.
 - **Live channel**: `Live.layer()` on the server provides the `Reactivity` whose invalidations go to browsers;
   `Live.route("/live")` serves them. In the browser, `follow("/live", { lastEventId: state.live })` forked in
   the app's Scope; a lost connection reconnects (`{ reconnect }`, a `Schedule`) and replays what it missed, or

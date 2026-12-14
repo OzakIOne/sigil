@@ -1,6 +1,15 @@
 import { Effect, Layer, Ref } from "effect"
 import { Live, serverFns } from "sigil/server"
-import { addTodo, loadTodos, saveTodos, Todo, type Todos } from "./api.ts"
+import {
+  addTodo,
+  loadTodos,
+  removeTodo,
+  saveTodos,
+  Todo,
+  type Todos,
+  toggleAll,
+  toggleTodo,
+} from "./api.ts"
 import { pages, rootRoute } from "./pages.ts"
 
 /**
@@ -26,6 +35,21 @@ export const backend = Layer.unwrap(
                     done: false,
                   }),
                 ],
+          ),
+        ),
+        toggleTodo.implement(({ id }) =>
+          Ref.update(saved, (todos) =>
+            todos.map((todo) =>
+              todo.id === id ? new Todo({ ...todo, done: !todo.done }) : todo,
+            ),
+          ),
+        ),
+        removeTodo.implement(({ id }) =>
+          Ref.update(saved, (todos) => todos.filter((todo) => todo.id !== id)),
+        ),
+        toggleAll.implement(({ done }) =>
+          Ref.update(saved, (todos) =>
+            todos.map((todo) => new Todo({ ...todo, done })),
           ),
         ),
       ],

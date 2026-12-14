@@ -60,6 +60,18 @@ it.effect(
         call("/_sigil/fn/toggleTodo", form({ id, completed: "maybe" })),
       )
       expect(refused.status).toBe(400)
+      // One form per row: its delete button posts the same fields to removeTodo.
+      yield* Effect.promise(() =>
+        call("/_sigil/fn/addTodo", form({ title: "run" })),
+      )
+      const two = yield* text("/")
+      expect(two).toContain('formaction="/_sigil/fn/removeTodo"')
+      const runId = [...two.matchAll(/name="id" value="([^"]+)"/g)][1]![1]!
+      const removed = yield* Effect.promise(() =>
+        call("/_sigil/fn/removeTodo", form({ id: runId, completed: "true" })),
+      )
+      expect(removed.status).toBe(303)
+      expect(yield* text("/")).not.toContain("<label>run</label>")
       yield* Effect.promise(() =>
         call("/_sigil/fn/toggleAll", form({ completed: "true" })),
       )
