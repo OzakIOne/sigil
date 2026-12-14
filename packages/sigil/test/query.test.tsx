@@ -10,6 +10,7 @@ import {
   Stream,
 } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
+import { TestClock } from "effect/testing"
 import { expect } from "vitest"
 import { h, render } from "sigil/dom"
 import { component, provideService } from "sigil/render"
@@ -82,9 +83,9 @@ const services = QueryClient.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(Reactivity.layer, Notes.layer)),
 )
 
-const wait = (ms: number) => Effect.sleep(ms)
+const wait = (ms: number) => TestClock.adjust(ms)
 
-it.live(
+it.effect(
   "a component's query loads once, then reloads in place when its key is invalidated",
   () =>
     Effect.gen(function* () {
@@ -109,7 +110,7 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(services)),
 )
 
-it.live(
+it.effect(
   "components reading the same argument share one lookup and one result",
   () =>
     Effect.gen(function* () {
@@ -126,7 +127,7 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(services)),
 )
 
-it.live("a component follows its argument", () =>
+it.effect("a component follows its argument", () =>
   Effect.gen(function* () {
     reset()
     const id = signal(1)
@@ -144,7 +145,7 @@ it.live("a component follows its argument", () =>
   }).pipe(Effect.scoped, Effect.provide(services)),
 )
 
-it.live(
+it.effect(
   "a new argument with nothing cached shows the previous result, waiting",
   () =>
     Effect.gen(function* () {
@@ -173,7 +174,7 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(services)),
 )
 
-it.live("a result nobody shows is not reloaded, but its next read is", () =>
+it.effect("a result nobody shows is not reloaded, but its next read is", () =>
   Effect.gen(function* () {
     reset()
     const id = signal(1)
@@ -193,7 +194,7 @@ it.live("a result nobody shows is not reloaded, but its next read is", () =>
   }).pipe(Effect.scoped, Effect.provide(services)),
 )
 
-it.live(
+it.effect(
   "a failed lookup is a Failure; an unused result is collected after gcTime",
   () =>
     Effect.gen(function* () {
@@ -221,7 +222,7 @@ const noteRoute = Route.make(rootRoute, {
   staleTime: 60_000,
 })
 
-it.live(
+it.effect(
   "a loader and a component on its page share the result; one key reloads both",
   () =>
     Effect.gen(function* () {
@@ -261,7 +262,7 @@ it.live(
     ),
 )
 
-it.live(
+it.effect(
   "an invalidation during a load reloads once that load lands; its old answer is never shown",
   () =>
     Effect.gen(function* () {
@@ -285,7 +286,7 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(services)),
 )
 
-it.live(
+it.effect(
   "a loader waiting on a load that was invalidated gets the new answer",
   () =>
     Effect.gen(function* () {
@@ -295,6 +296,7 @@ it.live(
       yield* wait(5)
       db.set(1, "uno")
       yield* Reactivity.invalidate([key("note", 1)])
+      yield* wait(100)
       expect(yield* Fiber.join(fiber)).toBe("uno")
     }).pipe(Effect.scoped, Effect.provide(services)),
 )
@@ -370,7 +372,7 @@ const staleQuery = Query.make({
   staleTime: 30,
 })
 
-it.live(
+it.effect(
   "a shown result that went stale looks up again when the tab comes back",
   () =>
     Effect.gen(function* () {
@@ -399,7 +401,7 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(services)),
 )
 
-it.live(
+it.effect(
   "back online, every shown result looks up again, even a fresh one",
   () =>
     Effect.gen(function* () {
@@ -415,7 +417,7 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(services)),
 )
 
-it.live(
+it.effect(
   "a reconnect reported by the Online service looks shown results up again",
   () =>
     Effect.gen(function* () {
