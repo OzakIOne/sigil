@@ -189,7 +189,7 @@ given the `Cause`). A page's typed failures: `Route.page(route, page, { error: (
 to the page below), `meta` (`title`, `breadcrumb`),
 `staleTime`, `preloadStaleTime`, `gcTime`, `pendingMs`, `pendingMinMs`. The router (`yield* Router`) has the
 accessors `location`, `matches`, `pending`, `pendingLocation`, `notFound`, `meta`; `parse(href)`; the Effects `navigate(route, {
-params, search, hash, replace })`, `preload(route, …)`, `cancelPreload(route, …)`, `invalidate`, `refresh`,
+params, search, hash, replace, resetScroll })` (`resetScroll: false`, also on `Link` and `setSearch`, keeps the window's scroll on a push; Back and forward restore the window and each element with a `data-scroll-restoration-id`), `preload(route, …)`, `cancelPreload(route, …)`, `invalidate`, `refresh`,
 `back` and `settled`. `yield* Router.block((to) => Effect<boolean>)` in a component body asks before every
 navigation while it is mounted (links, `navigate`, `setSearch`, Back; before `beforeLoad`): `true` stays. It
 may wait for a machine's answer (a `Leaving` state with `Stay` / `Discard`); `navigate` waits for it, and on

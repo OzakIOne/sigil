@@ -80,6 +80,7 @@ export interface Defaults {
   readonly pendingMs: number
   /** Once shown, keep the pending component at least this long (no flash). */
   readonly pendingMinMs: number
+  /** Put the window and the elements with a `data-scroll-restoration-id` back on Back and forward; a push goes to the top. */
   readonly scrollRestoration: boolean
   /** Invalidations within this window reload each match once. */
   readonly reloadDelay: number
@@ -132,6 +133,23 @@ interface CacheEntry {
   readonly preload: boolean
 }
 
+/** How a navigation goes: `replace` the history entry, and `resetScroll: false` to keep the window's scroll on a push. */
+export interface GoOptions {
+  readonly replace?: boolean | undefined
+  readonly resetScroll?: boolean | undefined
+}
+
+/** Where a page was scrolled: the window, and each element with a `data-scroll-restoration-id`. */
+interface ScrollState {
+  readonly x: number
+  readonly y: number
+  readonly elements: ReadonlyArray<
+    readonly [id: string, left: number, top: number]
+  >
+}
+
+const scrollIdAttribute = "data-scroll-restoration-id"
+
 /** A cache key: equal by match id; it carries the load to run on a miss. */
 class LoadKey implements Equal.Equal {
   readonly id: string
@@ -173,11 +191,7 @@ export interface RouterShape {
    */
   readonly navigate: <T extends AnyTypedRoute>(
     route: T,
-    ...options: HrefArgs<
-      ParamsInOf<T>,
-      SearchOf<T>,
-      { readonly replace?: boolean | undefined }
-    >
+    ...options: HrefArgs<ParamsInOf<T>, SearchOf<T>, GoOptions>
   ) => Effect.Effect<void>
   /**
    * Reads a URL from outside the app (a `redirect` search param, an agent's
@@ -235,7 +249,7 @@ export interface RouterShape {
 interface Internals {
   /** Runs page bodies with the services the router was given, in its Scope. */
   readonly runtime: Runtime
-  readonly go: (href: string, replace: boolean) => void
+  readonly go: (href: string, options?: GoOptions) => void
   readonly preload: (href: string) => void
   readonly cancelPreload: (href: string) => void
   /** `invalidate`, for a route's error component's `reset`. */
@@ -1249,8 +1263,35 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       idle.openUnsafe()
     }
 
-    const scrollPositions = new Map<string, number>()
+    const scrollStates = new Map<string, ScrollState>()
     const hasWindow = typeof window !== "undefined"
+    /** Set by a push with `resetScroll: false`, read by the navigation it starts. */
+    let keepScroll = false
+    const saveScroll = (key: string) =>
+      scrollStates.set(key, {
+        x: window.scrollX,
+        y: window.scrollY,
+        elements: Array.from(
+          document.querySelectorAll(`[${scrollIdAttribute}]`),
+          (element) =>
+            [
+              element.getAttribute(scrollIdAttribute)!,
+              element.scrollLeft,
+              element.scrollTop,
+            ] as const,
+        ),
+      })
+    const restoreScroll = (state: ScrollState) => {
+      window.scrollTo(state.x, state.y)
+      for (const [id, left, top] of state.elements) {
+        const element = document.querySelector(
+          `[${scrollIdAttribute}="${CSS.escape(id)}"]`,
+        )
+        if (element === null) continue
+        element.scrollLeft = left
+        element.scrollTop = top
+      }
+    }
 
     /** Starts a navigation; a newer one interrupts it, so a superseded one never commits or scrolls. */
     const start = (loc: Location, action: HistoryAction, force = false) => {
@@ -1258,8 +1299,10 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       pending.set(true)
       pendingLocation.set(loc)
       idle.closeUnsafe()
+      const resetScroll = !keepScroll
+      keepScroll = false
       if (config.scrollRestoration && hasWindow && action !== "replace")
-        scrollPositions.set(location.peek().key, window.scrollY)
+        saveScroll(location.peek().key)
       runNavigation(
         navigation(loc, force).pipe(
           Effect.catchCause((cause) => {
@@ -1293,16 +1336,16 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
                     hasWindow &&
                     typeof window.scrollTo === "function"
                   ) {
-                    if (loc.hash !== "")
+                    // Back and forward put the window and the marked elements where they were.
+                    const saved =
+                      action === "pop" ? scrollStates.get(loc.key) : undefined
+                    if (saved !== undefined) restoreScroll(saved)
+                    else if (loc.hash !== "")
                       document
                         .getElementById(loc.hash.slice(1))
                         ?.scrollIntoView()
-                    else if (action !== "replace")
-                      window.scrollTo(
-                        0,
-                        (action === "pop" ? scrollPositions.get(loc.key) : 0) ??
-                          0,
-                      )
+                    else if (action !== "replace" && resetScroll)
+                      window.scrollTo(0, 0)
                   }
                   finish()
                 }),
@@ -1448,24 +1491,28 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     const instrumentation = yield* Instrumentation
     const paused = instrumentation.paused ?? never
 
-    const goNow = (href: string, replace: boolean) => {
+    const goNow = (href: string, options: GoOptions | undefined) => {
       if (paused()) return
-      if (replace) history.replace(href)
+      keepScroll = options?.resetScroll === false
+      if (options?.replace === true) history.replace(href)
       else history.push(href)
     }
     /** Goes to `href` unless a blocker keeps the user here; checked before any `beforeLoad`. */
-    const goChecked = (href: string, replace: boolean): Effect.Effect<void> =>
+    const goChecked = (
+      href: string,
+      options: GoOptions | undefined,
+    ): Effect.Effect<void> =>
       Effect.suspend(() =>
         blockers.size === 0 || paused()
-          ? Effect.sync(() => goNow(href, replace))
+          ? Effect.sync(() => goNow(href, options))
           : Effect.flatMap(blocked(locationOf(href)), (stay) =>
-              stay ? Effect.void : Effect.sync(() => goNow(href, replace)),
+              stay ? Effect.void : Effect.sync(() => goNow(href, options)),
             ),
       )
     /** For event handlers: synchronous when nothing blocks, else run in the router's Scope. */
-    const go = (href: string, replace: boolean) => {
-      if (blockers.size === 0) goNow(href, replace)
-      else runTask(goChecked(href, replace))
+    const go = (href: string, options?: GoOptions) => {
+      if (blockers.size === 0) goNow(href, options)
+      else runTask(goChecked(href, options))
     }
     const schedulePreload = (href: string) => {
       if (config.preload === false) return
@@ -1520,9 +1567,7 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       pendingLocation,
       notFound: notFoundSignal,
       navigate: (route, ...[to]) =>
-        Effect.suspend(() =>
-          goChecked(hrefOf(route, to), to?.replace === true),
-        ),
+        Effect.suspend(() => goChecked(hrefOf(route, to), to)),
       parse: (href) => {
         const url = new URL(href, origin)
         if (url.origin !== origin) return Option.none()

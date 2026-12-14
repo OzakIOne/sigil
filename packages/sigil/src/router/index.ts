@@ -1,6 +1,7 @@
 export * as Route from "./route.ts"
 export {
   type Defaults,
+  type GoOptions,
   type MatchStatus,
   Router,
   type RouterOptions,

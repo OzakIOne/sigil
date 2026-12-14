@@ -119,6 +119,11 @@ It is `data-status="active"` on its path and the paths below (`exact` for its pa
 also needs those fields to match), `"pending"` while the navigation to it loads (`router.pendingLocation()`),
 and `aria-current="page"` on exactly its page.
 
+A push goes to the top of the window, or to the element its `#hash` names. Back and forward put the window,
+and each element with a `data-scroll-restoration-id`, where they were on that entry. `resetScroll: false`
+(on `Link`, `navigate` and `setSearch`) keeps the window where it is, for a link that opens a panel or
+changes a page of a list. `Router.layer({ defaults: { scrollRestoration: false } })` leaves scrolling to the app.
+
 ## Deferred data
 
 A route's `defer` names loads the navigation does not wait for. It takes the loader's arguments and starts

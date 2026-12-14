@@ -61,11 +61,22 @@ export const pages = [
     <section>
       <h2>Long page</h2>
       <p class={styles.muted}>
-        Scroll down, open another page, then go back: the scroll position is
-        restored.
+        Scroll down, or scroll the box, open another page, then go back: both
+        scroll positions are restored.
       </p>
+      {/* An element's scroll is restored by its `data-scroll-restoration-id`. */}
+      <div
+        role="region"
+        aria-label="Items"
+        data-scroll-restoration-id="long-items"
+        style={{ "max-height": "12rem", overflow: "auto" }}
+      >
+        {Array.from({ length: 40 }, (_, i) => (
+          <div class={styles.item}>{`Item ${i + 1}`}</div>
+        ))}
+      </div>
       {Array.from({ length: 40 }, (_, i) => (
-        <div class={styles.item}>{`Item ${i + 1}`}</div>
+        <div class={styles.item}>{`Row ${i + 1}`}</div>
       ))}
     </section>
   )),

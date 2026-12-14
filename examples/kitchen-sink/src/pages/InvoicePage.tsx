@@ -146,6 +146,8 @@ export default Effect.fnUntraced(function* (
           to={invoiceRoute}
           params={match.params}
           search={(search) => ({ ...search, showNotes: !search.showNotes })}
+          // Opening the notes keeps the page where it is.
+          resetScroll={false}
         >
           {() => (match.search().showNotes ? "Close notes" : "Show notes")}
         </Link>

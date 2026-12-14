@@ -1,6 +1,7 @@
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { expect } from "vitest"
+import { Router } from "sigil/router"
 import { role, text } from "sigil/test"
 import { app } from "./app.ts"
 
@@ -158,5 +159,35 @@ it.effect(
       )
       yield* scene.expect(role("list", { name: "Users" })).toBeVisible
       expect(loads()).toBe(1)
+    }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "Back restores the window's and the item box's scroll; opening the notes keeps it",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* app("/long")
+      const box = document.querySelector<HTMLElement>(
+        "[data-scroll-restoration-id=long-items]",
+      )!
+      window.scrollTo(0, 500)
+      box.scrollTop = 90
+      yield* scene.click(link("Dashboard"))
+      yield* scene.expectUrl("/dashboard")
+      expect(window.scrollY).toBe(0)
+      const router = yield* scene.run(Effect.service(Router))
+      yield* scene.run(router.back)
+      yield* scene.expectUrl("/long")
+      expect(window.scrollY).toBe(500)
+      expect(
+        document.querySelector<HTMLElement>(
+          "[data-scroll-restoration-id=long-items]",
+        )!.scrollTop,
+      ).toBe(90)
+      yield* scene.navigate("/dashboard/invoices/1")
+      window.scrollTo(0, 250)
+      yield* scene.click(role("link", { name: "Show notes" }))
+      yield* scene.expectUrl("/dashboard/invoices/1?showNotes=true")
+      expect(window.scrollY).toBe(250)
     }).pipe(Effect.scoped),
 )

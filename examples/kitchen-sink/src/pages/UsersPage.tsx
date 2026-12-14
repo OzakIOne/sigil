@@ -95,7 +95,9 @@ export const UsersLayout = (match: Route.MatchHandle<typeof usersRoute>) => {
           <button
             class={styles.button}
             disabled={() => page() <= 1}
-            onClick={() => match.setSearch({ page: page() - 1 })}
+            onClick={() =>
+              match.setSearch({ page: page() - 1 }, { resetScroll: false })
+            }
           >
             Previous
           </button>
@@ -103,7 +105,9 @@ export const UsersLayout = (match: Route.MatchHandle<typeof usersRoute>) => {
           <button
             class={styles.button}
             disabled={() => page() >= pages()}
-            onClick={() => match.setSearch({ page: page() + 1 })}
+            onClick={() =>
+              match.setSearch({ page: page() + 1 }, { resetScroll: false })
+            }
           >
             Next
           </button>

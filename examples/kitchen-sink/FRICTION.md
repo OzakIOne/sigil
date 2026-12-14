@@ -20,6 +20,9 @@ and the framework change that would remove it.
 - `retainSearchParams([...])` → `retain: ["sortBy", "filterBy", "page"]` on the users route: each user link
   sets only `userId` (was a `search` function spreading the current search in every link). `stripSearchParams`
   is `Route.withDefault`: a value equal to its default is left out of every URL.
+- `resetScroll={false}` → on the notes toggle and the users pager (`setSearch(…, { resetScroll: false })`);
+  element scroll restoration → the long page's box has a `data-scroll-restoration-id`, restored on Back with
+  the window (was not ported).
 - `location` in `beforeLoad` → the guard redirects to login with `location.href`; the login task reads it
   back with `router.parse` (a URL that is not a page of the app goes home).
 - Search defaults → `Route.withDefault(schema, value)` (was a local `optionalDefault` helper).

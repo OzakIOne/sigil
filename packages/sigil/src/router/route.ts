@@ -366,7 +366,11 @@ export interface MatchHandle<T extends AnyTypedRoute> {
    */
   readonly setSearch: (
     fields: Partial<SearchOf<T>>,
-    options?: { readonly replace?: boolean },
+    options?: {
+      readonly replace?: boolean
+      /** `false` keeps the window's scroll where it is. */
+      readonly resetScroll?: boolean
+    },
   ) => void
 }
 

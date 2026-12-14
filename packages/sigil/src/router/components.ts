@@ -261,7 +261,7 @@ const handleOf = (
         search,
         hash: untrack(router.location).hash.slice(1) || undefined,
       }),
-      options?.replace === true,
+      options,
     )
   },
 })
@@ -291,6 +291,8 @@ export type LinkProps<T extends AnyTypedRoute> = {
   readonly children?: ServiceFreeChild
   readonly class?: string
   readonly preload?: "intent" | false
+  /** `false` keeps the window's scroll where it is (it goes to the top by default). */
+  readonly resetScroll?: boolean
   /**
    * Active only on its own path: `/dashboard` is not active on
    * `/dashboard/invoices`. Without it, a link is active on the paths below it.
@@ -334,12 +336,21 @@ export const Link: <T extends AnyTypedRoute>(
   T extends AnyTypedRoute,
 >(props: LinkProps<T>): View<"a", never, Scope.Scope> {
   const router = routerFor("Link")
-  const { to, params, search, hash, preload, exact, children, ...rest } =
-    props as LinkProps<T> & {
-      readonly params?: unknown
-      readonly search?: unknown
-      readonly hash?: string
-    }
+  const {
+    to,
+    params,
+    search,
+    hash,
+    preload,
+    exact,
+    resetScroll,
+    children,
+    ...rest
+  } = props as LinkProps<T> & {
+    readonly params?: unknown
+    readonly search?: unknown
+    readonly hash?: string
+  }
   const paramsOf = (): Record<string, unknown> | undefined =>
     typeof params === "function"
       ? (params as () => Record<string, unknown>)()
@@ -389,7 +400,7 @@ export const Link: <T extends AnyTypedRoute>(
       )
         return
       event.preventDefault()
-      internal.go(untrack(href), false)
+      internal.go(untrack(href), { resetScroll })
     },
     onMouseEnter: intent,
     onFocus: intent,
