@@ -21,10 +21,14 @@ const answer = (form: MachineHandle<EditorState, typeof EditorEvent.Type>) =>
     return Effect.sync(() => stop())
   })
 
-/** Closing the tab with unsaved changes: the browser asks (the router's blocker covers the app's own navigations). */
+/**
+ * Closing the tab with unsaved changes: the browser asks (the router's blocker
+ * covers the app's own navigations). The server render has no window.
+ */
 const blockUnload = (isDirty: () => boolean) =>
   Effect.acquireRelease(
     Effect.sync(() => {
+      if (typeof window === "undefined") return () => {}
       const onUnload = (event: BeforeUnloadEvent) => {
         if (untrack(isDirty)) event.preventDefault()
       }

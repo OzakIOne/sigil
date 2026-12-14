@@ -77,7 +77,7 @@ const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
 | ------------------------------------------------ | :-------: | :------------: | :----------------: | :---: |
 | Fine-grained updates                             |    ❌     |       ❌       |         ✅         |  ✅   |
 | SSR + hydration                                  |    ✅     |       ✅       |         ✅         |  ✅   |
-| Streaming SSR                                    |    ❌     |       ✅       |         ✅         |  ❌   |
+| Streaming SSR                                    |    ❌     |       ✅       |         ✅         |  ✅   |
 | Layout router                                    |    ❌     |       ✅       |         ✅         |  ✅   |
 | Loaders before render                            |    ❌     |       ✅       |         ✅         |  ✅   |
 | Deferred loader data                             |    ❌     |       ✅       |        🟡¹         |  ✅   |

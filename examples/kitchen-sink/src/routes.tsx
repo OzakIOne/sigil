@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import { Route } from "sigil/router"
-import { Api, SortBy } from "./Api.ts"
+import { Activity, Api, Invoice, SortBy, User } from "./Api.ts"
 import { Auth } from "./Auth.ts"
 import { key } from "./keys.ts"
 import { styles } from "./styles.ts"
@@ -48,12 +48,14 @@ export const dashboardRoute = Route.make(rootRoute, {
 export const dashboardIndexRoute = Route.make(dashboardRoute, {
   path: "/",
   loader: () => Api.use((api) => api.invoices),
+  schema: Schema.Array(Invoice),
   reactivityKeys: () => [key("invoices")],
 })
 
 export const invoicesRoute = Route.make(dashboardRoute, {
   path: "invoices",
   loader: () => Api.use((api) => api.invoices),
+  schema: Schema.Array(Invoice),
   reactivityKeys: () => [key("invoices")],
   meta: () => ({ breadcrumb: "Invoices", title: "Invoices" }),
 })
@@ -79,10 +81,13 @@ export const invoiceRoute = Route.make(invoicesRoute, {
       ),
     ),
   // The activity is slow: deferred, the page shows without waiting for it
-  // (TanStack's `defer` + `<Await>`). It starts beside the loader.
+  // (TanStack's `defer` + `<Await>`), and a server render streams it after
+  // the page. It starts beside the loader.
   defer: ({ params }) => ({
     activity: Api.use((api) => api.activity(params.invoiceId)),
   }),
+  // What the server sends the browser: the activity follows the page.
+  schema: Schema.Struct({ invoice: Invoice, activity: Schema.Array(Activity) }),
   reactivityKeys: ({ params }) => [key("invoice", params.invoiceId)],
   pendingComponent: () => <Spinner />,
   notFoundComponent: () => <p role="alert">That invoice does not exist.</p>,
@@ -110,6 +115,7 @@ export const usersRoute = Route.make(dashboardRoute, {
   retain: ["sortBy", "filterBy", "page"],
   loaderDeps: ({ search }) => ({ sortBy: search.sortBy }),
   loader: ({ deps }) => Api.use((api) => api.users(deps)),
+  schema: Schema.Array(User),
   reactivityKeys: () => [key("users")],
   meta: () => ({ breadcrumb: "Users", title: "Users" }),
 })
@@ -126,6 +132,7 @@ export const userRoute = Route.make(usersRoute, {
         Effect.fail(Route.notFound(`No user ${deps.userId}`)),
       ),
     ),
+  schema: User,
   meta: ({ data }) => (data === undefined ? {} : { breadcrumb: data.name }),
 })
 
@@ -134,6 +141,7 @@ export const expensiveRoute = Route.make(rootRoute, { path: "expensive" })
 export const longRoute = Route.make(rootRoute, {
   path: "long",
   loader: () => Effect.sleep(200),
+  schema: Schema.Void,
   meta: () => ({ title: "Long page" }),
 })
 
