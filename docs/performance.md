@@ -87,8 +87,8 @@ ratio to Dunky exceeds the one measured when it was set +20% (`allowed` in the s
 
 | App                                                            | What it uses                                                    |     Size |
 | -------------------------------------------------------------- | --------------------------------------------------------------- | -------: |
-| counter ([counter.sigil.ts](../bench/vs/counter.sigil.ts))     | a machine, `select`, `h`, `render`                              |  44.3 kB |
-| two-route app ([router.sigil.ts](../bench/vs/router.sigil.ts)) | + router, a loader, a lazy page                                 |  61.6 kB |
+| counter ([counter.sigil.ts](../bench/vs/counter.sigil.ts))     | a machine, `select`, `h`, `render`                              |  41.0 kB |
+| two-route app ([router.sigil.ts](../bench/vs/router.sigil.ts)) | + router, a loader, a lazy page                                 |  59.8 kB |
 | dashboard                                                      | + a task per search, a port over SSE, Schedule                  |  71.8 kB |
 | board                                                          | + a port, optimistic writes, kit                                |  75.1 kB |
 | kitchen-sink                                                   | + router, lazy pages, deferred data, blocking                   |  77.0 kB |
@@ -110,8 +110,15 @@ actor are a few kB on top. A server-rendered app also carries the Effect RPC cli
 and hydration: todos went from 77.8 kB (2026-12-13, client-only, with effect-machine's runtime) to 101.7 kB,
 notes from 85.1 kB to 122.3 kB. Before sigil defined and ran its own machines (2026-12-13), every app also
 carried effect-machine's actor runtime: the counter was 66.0 kB. Solid's counter is 11.4 kB.
-[bundle.test.ts](../packages/sigil/test/bundle.test.ts) fails if the counter passes 45,689 B (its measured
-size, 44,358 B, +3%).
+[bundle.test.ts](../packages/sigil/test/bundle.test.ts) fails if the counter passes 43,283 B (its measured
+size, 42,022 B, +3%).
+
+Where the counter's bytes go (2026-12-14, minified, from the source map): 90 kB of Effect (the runtime, Schema's
+AST, the logger that reports a failing component: 3 kB gzip of it) and 33 kB of sigil, 19 kB of which is the
+machine (actor, projections, the definition). Effect plus one decoded tagged union is already 24.3 kB gzip.
+Tree-shaking with `propertyReadSideEffects: false` would save 2.6 kB (dead `DateTime` and `BigDecimal` code
+Effect keeps for its object spreads) but also drops reads kept for tracking, such as `For`'s `void
+items.length`: sigil leaves it on.
 
 ## HttpRouter size
 
@@ -175,8 +182,8 @@ either build's scripts run; hovering a link fetches the page's chunk before the 
 1. **Create is the slowest of the four** (49.5 ms for 1k rows against vanilla's 39.4) and heap is 2.2×
    vanilla (3.7 vs 1.7 MB). Projections cost a `Proxy` and a signal per property read; compile known row
    shapes to plain getters, and give rows without reactive bindings no owner.
-2. **Bundle floor.** A machine counter is 44.3 kB. Measure what Schema adds on top of the Effect runtime, and
-   what a machine without Schema states would cost.
+2. **Bundle floor.** A machine counter is 41.0 kB; Effect with Schema is 24.3 kB of it. A handle carries
+   every reader (`project` too), so a counter ships projections it never uses.
 3. **Hot module replacement for components.** Today an edited view reloads the page (state is lost). A
    `@sigil/vite` transform that wraps `component(...)` exports and swaps them in place, as solid-refresh does,
    would keep machine and router state across edits.
