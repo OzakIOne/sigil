@@ -311,6 +311,21 @@ load keeps running to warm the cache, and a navigation that needs the same entry
 | matching                     | case-sensitive, trailing slash ignored                | case-insensitive       | different spellings are different URLs                                                    |
 | scroll                       | restore on back/forward, top on push, `#hash` scrolls | same                   |                                                                                           |
 
+### No route masks
+
+TanStack's route masks show one URL and run another: the real location is kept in `history.state`. sigil
+does not have them, because the URL is the router's location everywhere:
+
+- The server only sees the URL shown. `history.state` survives a reload, so a reloaded masked entry would make
+  the browser build another branch than the server rendered (a hydration mismatch), unless the mask is
+  dropped on reload, and then the page changes under the user.
+- Every reader of the location would have to pick one of two: a `Link`'s status (which follows the URL),
+  `retain` (which reads the URL shown), scroll keys, `router.parse`, the live channel's resume, and agents
+  that read the URL. That is a second path through each of them.
+- What masks are used for is written another way. A modal over a list at the list's URL is a machine state
+  of the list's page (`Dialog`); one that must survive a reload or be shared is a route with its own URL. A
+  search field that should not show in the URL has a default (`Route.withDefault`), which is left out of URLs.
+
 ### Why not HttpRouter itself
 
 It runs in the browser (proved in [effect-primitives.md §1](research/effect-primitives.md)), but it picks one

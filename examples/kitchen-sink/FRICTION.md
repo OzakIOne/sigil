@@ -32,11 +32,11 @@ and the framework change that would remove it.
 
 ## Missing in sigil
 
-| TanStack                                      | Workaround here                                                  | Framework change                                    |
-| --------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------- |
-| `resetScroll={false}`, element scroll restore | Not ported. Window scroll restoration works (checked in Chrome). | `Link` `resetScroll`, `data-scroll-restoration-id`. |
-| Route masks                                   | Not ported.                                                      | —                                                   |
-| `defaultPendingMs` changed at runtime         | Not ported (the sandbox panel only has the loader delay).        | Read router defaults from an accessor.              |
+| TanStack                                      | Workaround here                                                  | Framework change                                                                                                                       |
+| --------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `resetScroll={false}`, element scroll restore | Not ported. Window scroll restoration works (checked in Chrome). | `Link` `resetScroll`, `data-scroll-restoration-id`.                                                                                    |
+| Route masks                                   | Not ported.                                                      | None: a mask keeps a second location in `history.state` that the server never sees ([design.md](../../docs/design.md#no-route-masks)). |
+| `defaultPendingMs` changed at runtime         | Not ported (the sandbox panel only has the loader delay).        | Read router defaults from an accessor.                                                                                                 |
 
 ## Surprises
 
