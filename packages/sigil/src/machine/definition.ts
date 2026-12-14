@@ -70,6 +70,38 @@ export interface WorkContext<S, Whole, E> {
   readonly self: Self<Whole, E>
 }
 
+/** What one item's work reads: the item, the state when it joined the list, and the machine. */
+export interface ItemContext<S, Whole, E, Item> extends WorkContext<
+  S,
+  Whole,
+  E
+> {
+  readonly item: Item
+}
+
+/**
+ * Work for each item of a list the state holds (`.each`): `items` picks the
+ * list from the state, `key` tells its items apart. An item that joins the
+ * list starts its `run`; one that leaves it is interrupted; one that stays
+ * keeps running (or stays done). What `run` returns is an event (nothing:
+ * none), `onFailure` of what it fails with.
+ */
+export interface EachOptions<S, Whole, E, Item, Err, R> {
+  /** The items that get work, in the order they start. */
+  readonly items: (state: S) => ReadonlyArray<Item>
+  /** What tells items apart: an item whose key stays in the list keeps its work. */
+  readonly key: (item: Item) => string | number
+  readonly run: (
+    context: ItemContext<S, Whole, E, Item>,
+  ) => Effect.Effect<E | void, Err, R>
+  /** Names its work in inspection (the scene's report of running work). */
+  readonly name?: string
+  readonly onFailure?: (
+    error: Err,
+    context: ItemContext<S, Whole, E, Item>,
+  ) => E
+}
+
 /**
  * A task's handlers, from what it returned or failed with to the event it
  * sends. `onSuccess` is required unless the task returns an event,
@@ -120,6 +152,11 @@ export interface Work {
           | undefined
       }
     | undefined
+  /** `.each`: the state's list, and what tells its items apart; `run` runs once per item. */
+  readonly each?: {
+    readonly items: (state: any) => ReadonlyArray<unknown>
+    readonly key: (item: any) => string | number
+  }
 }
 
 const none: ReadonlyArray<never> = []
@@ -154,6 +191,8 @@ export class Machine<S extends Tagged, E extends Tagged, R = never, I = void> {
   /** @internal Events postponed, by state tag. */
   readonly _postponed = new Map<string, Set<string>>()
   /** @internal */ readonly _final = new Set<string>()
+  /** @internal The states with `.each` work: a transition that stays in one updates its items. */
+  _each: Set<string> | undefined = undefined
 
   constructor(
     name: string,
@@ -376,6 +415,41 @@ export class Machine<S extends Tagged, E extends Tagged, R = never, I = void> {
         onSuccess: options.onSuccess,
         onFailure: options.onFailure,
       },
+    })
+  }
+
+  /**
+   * Work for each item of a list the state holds, kept in step with it like
+   * a keyed `For`: after every transition, an item that joined `items(state)`
+   * starts its `run`, one that left is interrupted, and one that stays (same
+   * `key`) keeps running; a run that ended does not start again while its
+   * item stays. So the state says what runs: "cancel one" is a transition
+   * that takes the item out (or marks it so `items` skips it), "cancel all"
+   * one that takes them all out, and a queue is `items` returning its first
+   * item. Leaving the state interrupts them all. What a run returns is an
+   * event (nothing: none), `onFailure` of what it fails with; both are
+   * dropped once the item has left.
+   */
+  each<const N extends Refs<S["_tag"]>, Item, Err, R1 = never>(
+    states: N,
+    options: With<EachOptions<Named<S, N>, S, E, Item, Err, R1>, "onFailure">,
+  ): Machine<S, E, R | Exclude<R1, Scope.Scope>, I>
+  /** The run cannot fail: no `onFailure`. */
+  each<const N extends Refs<S["_tag"]>, Item, R1 = never>(
+    states: N,
+    options: EachOptions<Named<S, N>, S, E, Item, never, R1>,
+  ): Machine<S, E, R | Exclude<R1, Scope.Scope>, I>
+  each(states: Refs<string>, options: any): any {
+    for (const state of refs(states)) (this._each ??= new Set()).add(state._tag)
+    return this.own(states, {
+      run: erase(options.run),
+      task: {
+        name: options.name,
+        timer: false,
+        onSuccess: undefined,
+        onFailure: options.onFailure,
+      },
+      each: { items: options.items, key: options.key },
     })
   }
 

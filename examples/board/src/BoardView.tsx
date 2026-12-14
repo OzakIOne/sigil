@@ -48,7 +48,12 @@ export const BoardView = component((props: { readonly me: Member }) =>
       input: props.me,
       tools: {
         description: "The shared board: lists of cards.",
-        events: { Received: false, Sent: false, Refused: false, Link: false },
+        events: {
+          Received: false,
+          Refused: false,
+          Unconfirmed: false,
+          Link: false,
+        },
       },
     })
     const drag = yield* useMachine(dragMachine, { tools: false })

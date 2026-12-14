@@ -10,7 +10,8 @@
   that submits it, `task`), and `Machine.make` when states carry different data (a dialog, a wizard, a
   connection that retries); both from `sigil/machine`, each with a `name`. A component runs one with
   `useMachine`, a service with `Actor.make` in its Layer: the same actor and handle either way.
-- Effect runs async work. Work the user causes is a machine state's `.task`; other fibers started from the UI
+- Effect runs async work. Work the user causes is a machine state's `.task` (the same work per item of a list the
+  state holds: `.each`); other fibers started from the UI
   are tied to a component (`query.use`, `Effect.forkScoped`) or a state Scope, never left running.
 - Component behaviour goes in a machine with `connect` in `packages/kit`; markup only spreads its parts with
   `bind`.

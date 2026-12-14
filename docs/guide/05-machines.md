@@ -2,7 +2,7 @@
 
 Machines are the only writers of app state. `sigil/machine` defines them (`Machine.make`, `State`, `Event`)
 and runs them: states and events are Schema tagged unions, and work that belongs to a state (`.spawn`,
-`.task`, `.timeout`) is interrupted when the state is left. sigil adds what a UI needs around them: element ids, an anatomy, and a handle every renderer can read.
+`.task`, `.timeout`, `.each`) is interrupted when the state is left. sigil adds what a UI needs around them: element ids, an anatomy, and a handle every renderer can read.
 
 There are two ways to write one. One value, with or without the work that submits it, is a `valueMachine` (see
 [State](01-state.md)). States that carry different data, such as a dialog, a wizard or a connection that
@@ -42,6 +42,29 @@ Machine work reads services like any Effect. sigil provides two: `Elements`, the
 parts, and `HostEffects`, the platform work of the host it runs on (moving focus, a focus trap, key presses,
 a press outside, a scroll lock), named by those ids. A machine that uses only them runs unchanged on every
 host: the DOM, a terminal, React.
+
+## Work per item
+
+When one state runs many pieces of the same work, such as uploads each cancellable on its own, or writes sent
+one at a time, the state holds the list and `.each` runs one `run` per item, keyed by `key`, like a keyed
+`For`. After every transition, an item that joined the list starts its run, one that left it is interrupted,
+and one that stays keeps running (a run that ended does not start again while its item stays). So the state
+says what runs: cancelling one is a transition that takes it out, cancelling all one that empties the list,
+and a queue is `items` returning its first item only. What a run returns is its event, as a task's
+(`onFailure` turns a failure into one); a run's event is dropped once its item has left, and leaving the state
+interrupts every run.
+
+```ts snippets/machines.test.ts
+// One run per upload not done yet: one that leaves the list is interrupted.
+.each(UploadsState.Ready, {
+  items: (state) => state.uploads.filter((upload) => !upload.done),
+  key: (upload) => upload.id,
+  run: ({ item }) =>
+    Effect.sleep(item.ms).pipe(
+      Effect.as(UploadsEvent.Finished({ id: item.id })),
+    ),
+})
+```
 
 ## Testing
 

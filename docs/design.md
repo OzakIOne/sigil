@@ -176,8 +176,12 @@ the API. What the definition gives:
 
 - a `name`, which the event log, the replay, element ids and WebMCP tools use for its actors;
 - states and events are Schema tagged unions, with data in the state that has it;
-- work owned by a state (`.spawn`, `.task`, `.timeout`) is interrupted when the state is left, and a task's
-  result or a timeout event that belongs to an entry that already ended is dropped;
+- work owned by a state (`.spawn`, `.task`, `.timeout`, `.each`) is interrupted when the state is left, and a
+  task's result or a timeout event that belongs to an entry that already ended is dropped;
+- the same work for many items (uploads, a write queue) is a list in the state and `.each`: the actor keeps one
+  run per key in step with the list after every transition, each in its own Scope inside the entry's, so
+  cancelling one, cancelling all or queueing are transitions on the list, not child actors (which the actor
+  does not have);
 - services flow through `R`, so machine work reads services like any Effect;
 - `simulate` checks transition paths without running work or needing services; actors are tested with
   `TestClock`.

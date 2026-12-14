@@ -1,15 +1,23 @@
 import { it } from "@effect/vitest"
-import { Effect } from "effect"
-import { simulate } from "sigil/machine"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
+import { Actor, simulate } from "sigil/machine"
+import { Port } from "sigil/port"
 import { expect } from "vitest"
 import { check, label, role, Scene, text } from "sigil/test"
-import { BoardEvent, BoardState, boardMachine, shown } from "../src/board.ts"
+import {
+  BoardEvent,
+  BoardState,
+  boardMachine,
+  CONFIRM_MS,
+  shown,
+} from "../src/board.ts"
 import { BoardView } from "../src/BoardView.tsx"
 import { LIST_LIMIT, makeDb, seed } from "../src/db.ts"
 import { boardRoutes } from "../src/server.ts"
 import { between } from "../src/order.ts"
-import type { Board } from "../src/types.ts"
-import { layerBoard } from "../src/wire.ts"
+import { Board } from "../src/types.ts"
+import { boardPort, layerBoard } from "../src/wire.ts"
 import { inProcess } from "./wire.ts"
 
 const me = { id: "quickotter1", name: "quick-otter" }
@@ -139,82 +147,146 @@ it.effect("another person's move and arrival show without a reload", () =>
   }).pipe(Effect.scoped),
 )
 
+it.effect(
+  "a write the board does not confirm in time goes back, and the list says why",
+  () =>
+    Effect.gen(function* () {
+      // The server takes longer than CONFIRM_MS to commit anything.
+      const db = makeDb()
+      const { scene } = yield* Scene.make(BoardView({ me }), {
+        layers: [inProcess(boardRoutes(db, CONFIRM_MS * 2)), layerBoard(me)],
+      }).pipe(Effect.map((scene) => ({ scene })))
+      const card = role("listitem", { name: /^Drag me to another list/ })
+      yield* scene.press("Alt+ArrowRight", card, { running: ["board"] })
+      yield* scene.expect(
+        role("button", { name: "Drag me to another list" }).in(list("Doing")),
+      ).toBeVisible
+      yield* scene.advance(CONFIRM_MS)
+      yield* scene.expect(
+        role("button", { name: "Drag me to another list" }).in(list("To do")),
+      ).toBeVisible
+      yield* scene
+        .expect(role("alert").in(list("Doing")))
+        .toHaveText("Not saved: the board did not answer")
+    }).pipe(Effect.scoped),
+)
+
 // The machine alone: transitions, no work.
 const board = (patch: Partial<Board> = {}): Board => ({ ...seed(), ...patch })
 
+const moveOf = (mutation: string, id = "seedtodocard0") => ({
+  _tag: "MoveCard" as const,
+  mutation,
+  id,
+  listId: "seeddone",
+  pos: between(),
+})
+
 it.effect("a write stays shown until the board lists it as applied", () =>
   Effect.gen(function* () {
-    const move = {
-      _tag: "MoveCard" as const,
-      mutation: "mymove0001",
-      id: "seedtodocard0",
-      listId: "seeddone",
-      pos: between(),
-    }
+    const move = moveOf("mymove0001")
     const result = yield* simulate(
       boardMachine,
       [
         BoardEvent.Received({ board: board() }),
         BoardEvent.Change({ write: move }),
-        BoardEvent.Sent({ mutation: move.mutation }),
         BoardEvent.Received({ board: board({ applied: [move.mutation] }) }),
       ],
       { input: me },
     )
     expect(result.states.map((s) => s._tag)).toEqual([
       "Loading",
-      "Synced",
-      "Syncing",
-      "Synced",
-      "Synced",
+      "Live",
+      "Live",
+      "Live",
     ])
-    // Sent but not yet carried: still shown in its new list.
+    // Not carried yet: shown in its new list.
     expect(
-      shown(result.states[3]!).cards.find((c) => c.id === move.id)?.listId,
+      shown(result.states[2]!).cards.find((c) => c.id === move.id)?.listId,
     ).toBe("seeddone")
     // Carried: the overlay is gone, and the server's board (unchanged here) shows.
-    const last = result.states[4]!
-    expect(last._tag === "Synced" && last.pending).toEqual([])
+    const last = result.finalState
+    expect(last._tag === "Live" && last.pending).toEqual([])
   }),
 )
 
+// The machine with its work, on a port JS land answers (`Port.app`: always open).
+const running = Effect.gen(function* () {
+  const app = Port.app(boardPort)
+  const sent: Array<string> = []
+  app.ports.board.subscribe((message) => {
+    sent.push((message as { write: { mutation: string } }).write.mutation)
+  })
+  const connected = yield* Layer.build(app.layer)
+  const handle = yield* Actor.make(boardMachine, { input: me }).pipe(
+    Effect.provide(connected),
+  )
+  const confirm = (...applied: ReadonlyArray<string>) =>
+    app.ports.board.send({
+      _tag: "Board",
+      board: Schema.encodeSync(Board)(board({ applied: [...applied] })),
+    })
+  confirm()
+  return { handle, sent, confirm }
+})
+
 it.effect(
-  "after a cut, the writes not confirmed yet are sent again when it opens",
+  "writes are sent one at a time, in order: the next once the board confirms the first",
   () =>
     Effect.gen(function* () {
-      const move = {
-        _tag: "MoveCard" as const,
-        mutation: "mymove0002",
-        id: "seedtodocard0",
-        listId: "seeddone",
-        pos: between(),
-      }
-      const result = yield* simulate(
-        boardMachine,
-        [
-          BoardEvent.Link({ status: "Open" }),
-          BoardEvent.Received({ board: board() }),
-          BoardEvent.Change({ write: move }),
-          BoardEvent.Sent({ mutation: move.mutation }),
-          BoardEvent.Link({ status: "Reconnecting" }),
-          BoardEvent.Link({ status: "Open" }),
-        ],
-        { input: me },
-      )
-      expect(result.states.map((s) => s._tag)).toEqual([
-        "Loading",
-        "Loading",
-        "Synced",
-        "Syncing",
-        "Synced",
-        "Synced",
-        "Syncing",
-      ])
-      const last = result.finalState
-      expect(last._tag === "Syncing" && last.pending).toEqual([
-        { write: move, sent: false },
-      ])
-    }),
+      const { handle, sent, confirm } = yield* running
+      handle.send.Change({ write: moveOf("first00001") })
+      handle.send.Change({ write: moveOf("second0001", "seedtodocard1") })
+      expect(sent).toEqual(["first00001"])
+      confirm("first00001")
+      expect(sent).toEqual(["first00001", "second0001"])
+      confirm("first00001", "second0001")
+      expect(handle.select((s) => s._tag === "Live" && s.pending)()).toEqual([])
+    }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "each write has its own confirm timeout: the next one gets a full one",
+  () =>
+    Effect.gen(function* () {
+      const { handle, sent } = yield* running
+      handle.send.Change({ write: moveOf("first00001") })
+      yield* TestClock.adjust(CONFIRM_MS / 2)
+      handle.send.Change({ write: moveOf("second0001", "seedtodocard1") })
+      yield* TestClock.adjust(CONFIRM_MS / 2)
+      // The first timed out and went; the second was sent then, not when it was made.
+      expect(sent).toEqual(["first00001", "second0001"])
+      const errors = handle.select((s) => s._tag === "Live" && s.errors)
+      expect(errors()).toEqual({
+        seeddone: "Not saved: the board did not answer",
+      })
+      yield* TestClock.adjust(CONFIRM_MS - 1)
+      expect(
+        handle.select((s) => s._tag === "Live" && s.pending.length)(),
+      ).toBe(1)
+      yield* TestClock.adjust(1)
+      expect(
+        handle.select((s) => s._tag === "Live" && s.pending.length)(),
+      ).toBe(0)
+    }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "after a cut, the write not confirmed yet is sent again when it opens",
+  () =>
+    Effect.gen(function* () {
+      const { handle, sent } = yield* running
+      handle.send.Change({ write: moveOf("mymove0002") })
+      handle.send.Link({ status: "Reconnecting" })
+      // While cut, its confirm timeout does not run.
+      yield* TestClock.adjust(CONFIRM_MS * 2)
+      expect(sent).toEqual(["mymove0002"])
+      handle.send.Link({ status: "Open" })
+      expect(sent).toEqual(["mymove0002", "mymove0002"])
+      expect(
+        handle.select((s) => s._tag === "Live" && s.pending.length)(),
+      ).toBe(1)
+    }).pipe(Effect.scoped),
 )
 
 it.effect("the status shows only while the board is not connected", () =>
@@ -225,11 +297,13 @@ it.effect("the status shows only while the board is not connected", () =>
   }).pipe(Effect.scoped),
 )
 
-it.effect("Synced means every write has been sent", () =>
+it.effect("a pending write is pending once: the key its work runs under", () =>
   check(
     boardMachine,
     (state: BoardState) =>
-      state._tag !== "Synced" || state.pending.every((p) => p.sent),
+      state._tag !== "Live" ||
+      new Set(state.pending.map((write) => write.mutation)).size ===
+        state.pending.length,
     { runs: 100, input: me },
   ),
 )

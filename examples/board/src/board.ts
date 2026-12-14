@@ -15,36 +15,34 @@ import { boardPort } from "./wire.ts"
  * The board's state, one machine. The server's board is `server`, exactly as
  * the stream last sent it. A write the user makes is added to `pending` and
  * shown at once: what the page shows is `server` with every pending write
- * applied on top (`shown`). Writes go to the server one at a time, from
- * `Syncing`'s task. A write leaves `pending` when the server's board lists
- * its id in `applied` (it landed: the server's board already shows it, so
- * nothing moves) or when the server refuses it (the overlay goes, and the
- * card slides back). The port is the machine's background work: it lives
- * as long as the actor, through every state, so the connection stays open.
- * `link` is where the connection is; when it opens again after a cut, the
- * writes it has not confirmed are sent again (the board ignores a write it
- * already applied), so a write POSTed while it was down is not lost.
+ * applied on top (`shown`). Writes go to the server one at a time, in order:
+ * `.each` runs the first pending write while the connection is open. A
+ * write leaves `pending` when the server's board lists its id in `applied`
+ * (it landed: the server's board already shows it, so nothing moves), when
+ * the server refuses it, or when neither came within `CONFIRM_MS` of sending
+ * it (the overlay goes, and the card slides back, with the list saying why);
+ * then the next one is sent. A cut interrupts the write on its way, and the
+ * reopened connection sends it again (the board ignores a write it already
+ * applied). The port is the machine's background work: it lives as long as
+ * the actor, through every state, so the connection stays open.
  */
 
-const Pending = Schema.Struct({ write: Write, sent: Schema.Boolean })
-type Pending = typeof Pending.Type
-const Errors = Schema.Record(Schema.String, Schema.String)
+/** How long a sent write may wait for the board to apply or refuse it. */
+export const CONFIRM_MS = 10_000
 
-const fields = {
-  me: Member,
-  server: Board,
-  pending: Schema.Array(Pending),
-  /** The last refusal, per list (or `"board"`). */
-  errors: Errors,
-  link: Port.Status,
-}
+const Errors = Schema.Record(Schema.String, Schema.String)
 
 export const BoardState = State({
   Loading: { me: Member, link: Port.Status },
-  /** Every write is sent (some may wait for the board to carry them). */
-  Synced: fields,
-  /** The first unsent write is on its way. */
-  Syncing: fields,
+  Live: {
+    me: Member,
+    server: Board,
+    /** The writes the board has not confirmed yet, in the order they were made. */
+    pending: Schema.Array(Write),
+    /** The last refusal, per list (or `"board"`). */
+    errors: Errors,
+    link: Port.Status,
+  },
 })
 export type BoardState = typeof BoardState.Type
 
@@ -53,29 +51,28 @@ export const BoardEvent = Event({
   Received: { board: Board },
   /** The user changed something. */
   Change: { write: Write },
-  /** The server took the write (its effect arrives on the stream). */
-  Sent: { mutation: Schema.String },
   /** The server refused the write. */
   Refused: { mutation: Schema.String, message: Schema.String },
+  /** The write was sent, and the board did not apply or refuse it in time. */
+  Unconfirmed: { mutation: Schema.String },
   /** Where the connection is. */
   Link: { status: Port.Status },
 })
 
-type Shown = Extract<BoardState, { readonly _tag: "Synced" | "Syncing" }>
-type Fields = Omit<Shown, "_tag">
+type Live = Extract<BoardState, { readonly _tag: "Live" }>
 
-/** Syncing while a write is still unsent, Synced once every one is. */
-const next = (state: Fields): BoardState =>
-  state.pending.some((p) => !p.sent)
-    ? BoardState.Syncing(state)
-    : BoardState.Synced(state)
+/** The pending write `mutation` goes, and its list (or the board) says why. */
+const drop = (state: Live, mutation: string, message: string): BoardState => {
+  const dropped = state.pending.find((write) => write.mutation === mutation)
+  if (dropped === undefined) return state
+  return BoardState.Live({
+    ...state,
+    pending: state.pending.filter((write) => write !== dropped),
+    errors: { ...state.errors, [whereOf(dropped)]: message },
+  })
+}
 
-const same = (state: Shown, fields: Fields): BoardState =>
-  state._tag === "Syncing"
-    ? BoardState.Syncing(fields)
-    : BoardState.Synced(fields)
-
-const withoutError = (errors: Fields["errors"], where: string) => {
+const withoutError = (errors: Live["errors"], where: string) => {
   if (!(where in errors)) return errors
   const { [where]: _, ...rest } = errors
   return rest
@@ -85,13 +82,7 @@ const withoutError = (errors: Fields["errors"], where: string) => {
 export const shown = (state: BoardState): Board =>
   state._tag === "Loading"
     ? emptyBoard
-    : state.pending.reduce(
-        (board, pending) => applyWrite(board, pending.write),
-        state.server,
-      )
-
-const firstUnsent = (pending: ReadonlyArray<Pending>) =>
-  pending.find((p) => !p.sent)!.write
+    : state.pending.reduce(applyWrite, state.server)
 
 export const boardMachine = Machine.make({
   name: "board",
@@ -112,21 +103,11 @@ export const boardMachine = Machine.make({
   .on(BoardState.Loading, BoardEvent.Link, ({ state, event }) =>
     BoardState.Loading({ ...state, link: event.status }),
   )
-  // Open again after a cut: the writes not confirmed yet are sent again.
-  .on(
-    [BoardState.Synced, BoardState.Syncing],
-    BoardEvent.Link,
-    ({ state, event }) =>
-      event.status === "Open" && state.link !== "Open"
-        ? next({
-            ...state,
-            link: event.status,
-            pending: state.pending.map((p) => ({ ...p, sent: false })),
-          })
-        : same(state, { ...state, link: event.status }),
+  .on(BoardState.Live, BoardEvent.Link, ({ state, event }) =>
+    BoardState.Live({ ...state, link: event.status }),
   )
   .on(BoardState.Loading, BoardEvent.Received, ({ state, event }) =>
-    BoardState.Synced({
+    BoardState.Live({
       me: state.me,
       server: event.board,
       pending: [],
@@ -135,64 +116,45 @@ export const boardMachine = Machine.make({
     }),
   )
   // A write the board carries is confirmed, sent or not: its effect is in `server` now.
-  .on(
-    [BoardState.Synced, BoardState.Syncing],
-    BoardEvent.Received,
-    ({ state, event }) =>
-      same(state, {
-        ...state,
-        server: event.board,
-        pending: state.pending.filter(
-          (p) => !event.board.applied.includes(p.write.mutation),
-        ),
-      }),
-  )
-  .on(BoardState.Synced, BoardEvent.Change, ({ state, event }) =>
-    BoardState.Syncing({
+  .on(BoardState.Live, BoardEvent.Received, ({ state, event }) =>
+    BoardState.Live({
       ...state,
-      pending: [...state.pending, { write: event.write, sent: false }],
-      errors: withoutError(state.errors, whereOf(event.write)),
-    }),
-  )
-  .on(BoardState.Syncing, BoardEvent.Change, ({ state, event }) =>
-    BoardState.Syncing({
-      ...state,
-      pending: [...state.pending, { write: event.write, sent: false }],
-      errors: withoutError(state.errors, whereOf(event.write)),
-    }),
-  )
-  // Reenter: the task starts again, on the next unsent write.
-  .reenter(BoardState.Syncing, BoardEvent.Sent, ({ state, event }) =>
-    next({
-      ...state,
-      pending: state.pending.map((p) =>
-        p.write.mutation === event.mutation ? { ...p, sent: true } : p,
+      server: event.board,
+      pending: state.pending.filter(
+        (write) => !event.board.applied.includes(write.mutation),
       ),
     }),
   )
+  // A write already pending (same id) is not added twice.
+  .on(BoardState.Live, BoardEvent.Change, ({ state, event }) =>
+    state.pending.some((write) => write.mutation === event.write.mutation)
+      ? state
+      : BoardState.Live({
+          ...state,
+          pending: [...state.pending, event.write],
+          errors: withoutError(state.errors, whereOf(event.write)),
+        }),
+  )
   // A refusal comes on the board's stream: the write goes, the list says why.
-  .on(
-    [BoardState.Synced, BoardState.Syncing],
-    BoardEvent.Refused,
-    ({ state, event }) => {
-      const refused = state.pending.find(
-        (p) => p.write.mutation === event.mutation,
+  .on(BoardState.Live, BoardEvent.Refused, ({ state, event }) =>
+    drop(state, event.mutation, event.message),
+  )
+  .on(BoardState.Live, BoardEvent.Unconfirmed, ({ state, event }) =>
+    drop(state, event.mutation, "Not saved: the board did not answer"),
+  )
+  // The first pending write, while the connection is open: it leaves the
+  // list once confirmed, refused or unconfirmed (interrupting its wait), and
+  // the next one starts. A cut empties the list; opening again sends it anew.
+  .each(BoardState.Live, {
+    name: "send-write",
+    items: (state) => (state.link === "Open" ? state.pending.slice(0, 1) : []),
+    key: (write) => write.mutation,
+    run: Effect.fnUntraced(function* ({ state, item }) {
+      yield* Effect.forkScoped(
+        boardPort.send({ client: state.me.id, write: item }),
+        { startImmediately: true },
       )
-      if (refused === undefined) return state
-      return same(state, {
-        ...state,
-        pending: state.pending.filter((p) => p !== refused),
-        errors: { ...state.errors, [whereOf(refused.write)]: event.message },
-      })
-    },
-  )
-  .task(
-    BoardState.Syncing,
-    ({ state }) => {
-      const write = firstUnsent(state.pending)
-      return boardPort
-        .send({ client: state.me.id, write })
-        .pipe(Effect.as(write.mutation))
-    },
-    { onSuccess: (mutation) => BoardEvent.Sent({ mutation }) },
-  )
+      yield* Effect.sleep(CONFIRM_MS)
+      return BoardEvent.Unconfirmed({ mutation: item.mutation })
+    }),
+  })

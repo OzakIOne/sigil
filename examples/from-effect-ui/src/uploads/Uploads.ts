@@ -1,8 +1,14 @@
-import { Context, Effect, PubSub, Schema, Stream } from "effect"
-import { Event, Machine, State } from "sigil/machine"
+import { Effect, Schema } from "effect"
 import { h } from "sigil/dom"
-import { component, For, provideService, Show } from "sigil/render"
-import { useMachine, valueMachine } from "sigil/machine"
+import {
+  Event,
+  Machine,
+  type Projected,
+  type Senders,
+  State,
+  useMachine,
+} from "sigil/machine"
+import { component, For, Show } from "sigil/render"
 import { useTitle } from "../head.ts"
 import { styles } from "../styles.ts"
 
@@ -12,12 +18,11 @@ import { styles } from "../styles.ts"
  *
  * effect/ui keeps every upload's status in one Model and runs each upload as
  * a `switch` Command grouped by `uploadId`, interrupted with
- * `Command.interrupt(UploadFile, { uploadId })`. A sigil machine's work
- * belongs to its state, and a machine is in one state, so each upload is its
- * own machine: `Uploading` runs the upload as its `.task`, and leaving it
- * (Cancel) interrupts it. The list's machine only holds which files were
- * started. What crosses between them (a "Cancel all" every row hears, and
- * which rows still upload) is a service the list gives its rows.
+ * `Command.interrupt(UploadFile, { uploadId })`. Here the list is one
+ * machine too: each upload's status is in its state, and `.each` runs one
+ * upload per row whose status is `Uploading`, keyed by its id. Cancelling is
+ * a transition that marks the row `Cancelled`: it leaves the list `.each`
+ * reads, so its upload is interrupted. "Cancel all" marks them all.
  */
 
 export const UploadStatus = Schema.Literals(["Uploading", "Done", "Cancelled"])
@@ -27,6 +32,7 @@ export const Upload = Schema.Struct({
   id: Schema.Number,
   fileName: Schema.String,
   sizeMegabytes: Schema.Number,
+  status: UploadStatus,
 })
 export type Upload = typeof Upload.Type
 
@@ -45,100 +51,86 @@ export const FAKE_FILES: ReadonlyArray<FakeFile> = [
 
 export const MILLISECONDS_PER_MEGABYTE = 100
 
-/** What the list gives its rows: the "Cancel all" they listen to, and where they say they upload. */
-export class UploadsContext extends Context.Service<
-  UploadsContext,
-  {
-    readonly cancelAll: Stream.Stream<void>
-    readonly began: (id: number) => Effect.Effect<void>
-    readonly ended: (id: number) => Effect.Effect<void>
-  }
->()("from-effect-ui/UploadsContext") {}
-
-export const UploadState = State({
-  Uploading: { upload: Upload },
-  Done: { upload: Upload },
-  Cancelled: { upload: Upload },
+export const UploadsState = State({
+  Ready: { nextId: Schema.Number, uploads: Schema.Array(Upload) },
 })
-export const UploadEvent = Event({ Cancel: {}, Restart: {}, Completed: {} })
+type Ready = typeof UploadsState.Type
 
-/** One upload. Done takes no event: cancelling a finished upload changes nothing. */
-export const upload = Machine.make({
-  name: "upload",
-  state: UploadState,
-  event: UploadEvent,
-  initial: (upload: Upload) => UploadState.Uploading({ upload }),
+export const UploadsEvent = Event({
+  Start: {},
+  Cancel: { id: Schema.Number },
+  Restart: { id: Schema.Number },
+  CancelAll: {},
+  Completed: { id: Schema.Number },
 })
-  .task(
-    UploadState.Uploading,
-    ({ state }) =>
-      Effect.sleep(state.upload.sizeMegabytes * MILLISECONDS_PER_MEGABYTE),
-    { name: "upload-file", onSuccess: () => UploadEvent.Completed },
-  )
-  // While it uploads, the row counts as running and hears "Cancel all".
-  .spawn(UploadState.Uploading, ({ state, self }) =>
-    Effect.gen(function* () {
-      const uploads = yield* UploadsContext
-      const { id } = state.upload
-      yield* Effect.acquireRelease(uploads.began(id), () => uploads.ended(id))
-      yield* uploads.cancelAll.pipe(
-        Stream.runForEach(() => self.send(UploadEvent.Cancel)),
-      )
-    }),
-  )
-  .on(UploadState.Uploading, UploadEvent.Completed, ({ state }) =>
-    UploadState.Done({ upload: state.upload }),
-  )
-  .on(UploadState.Uploading, UploadEvent.Cancel, ({ state }) =>
-    UploadState.Cancelled({ upload: state.upload }),
-  )
-  .on(UploadState.Cancelled, UploadEvent.Restart, ({ state }) =>
-    UploadState.Uploading({ upload: state.upload }),
-  )
+type UploadsEvent = typeof UploadsEvent.Type
 
-/** The files started, and the ids of those still uploading (for "Cancel all"). */
-export const uploads = valueMachine({
+/** The row `id` goes `from` → `to`; a row in another status is left as it is. */
+const mark = (state: Ready, id: number, from: UploadStatus, to: UploadStatus) =>
+  UploadsState.Ready({
+    ...state,
+    uploads: state.uploads.map((row) =>
+      row.id === id && row.status === from ? { ...row, status: to } : row,
+    ),
+  })
+
+export const uploads = Machine.make({
   name: "uploads",
-  schema: Schema.Struct({
-    uploadId: Schema.Number,
-    uploads: Schema.Array(Upload),
-    running: Schema.Array(Schema.Number),
-  }),
-  initial: { uploadId: 0, uploads: [], running: [] },
-  events: {
-    Start: {},
-    Began: { id: Schema.Number },
-    Ended: { id: Schema.Number },
-  },
-  on: {
-    Start: (list) => {
-      const file = FAKE_FILES[list.uploadId % FAKE_FILES.length]!
-      return {
-        ...list,
-        uploadId: list.uploadId + 1,
-        uploads: [
-          ...list.uploads,
-          {
-            id: list.uploadId,
-            fileName: file.name,
-            sizeMegabytes: file.sizeMegabytes,
-          },
-        ],
-      }
-    },
-    Began: (list, { id }) => ({ ...list, running: [...list.running, id] }),
-    Ended: (list, { id }) => ({
-      ...list,
-      running: list.running.filter((running) => running !== id),
-    }),
-  },
+  state: UploadsState,
+  event: UploadsEvent,
+  initial: UploadsState.Ready({ nextId: 0, uploads: [] }),
 })
+  .on(UploadsState.Ready, UploadsEvent.Start, ({ state }) => {
+    const file = FAKE_FILES[state.nextId % FAKE_FILES.length]!
+    return UploadsState.Ready({
+      nextId: state.nextId + 1,
+      uploads: [
+        ...state.uploads,
+        {
+          id: state.nextId,
+          fileName: file.name,
+          sizeMegabytes: file.sizeMegabytes,
+          status: "Uploading",
+        },
+      ],
+    })
+  })
+  // A finished upload is not cancelled: `mark` leaves it Done.
+  .on(UploadsState.Ready, UploadsEvent.Cancel, ({ state, event }) =>
+    mark(state, event.id, "Uploading", "Cancelled"),
+  )
+  .on(UploadsState.Ready, UploadsEvent.Restart, ({ state, event }) =>
+    mark(state, event.id, "Cancelled", "Uploading"),
+  )
+  .on(UploadsState.Ready, UploadsEvent.Completed, ({ state, event }) =>
+    mark(state, event.id, "Uploading", "Done"),
+  )
+  .on(UploadsState.Ready, UploadsEvent.CancelAll, ({ state }) =>
+    UploadsState.Ready({
+      ...state,
+      uploads: state.uploads.map((row) =>
+        row.status === "Uploading" ? { ...row, status: "Cancelled" } : row,
+      ),
+    }),
+  )
+  // One upload per row that is Uploading: a row that stops being one is interrupted.
+  .each(UploadsState.Ready, {
+    name: "upload-file",
+    items: (state) => state.uploads.filter((row) => row.status === "Uploading"),
+    key: (row) => row.id,
+    run: ({ item }) =>
+      Effect.sleep(item.sizeMegabytes * MILLISECONDS_PER_MEGABYTE).pipe(
+        Effect.as(UploadsEvent.Completed({ id: item.id })),
+      ),
+  })
 
-const UploadRow = component((props: { readonly upload: Upload }) =>
-  Effect.gen(function* () {
-    const row = yield* useMachine(upload, { input: props.upload })
-    const status = row.select((state) => state._tag)
-    const { id, fileName, sizeMegabytes } = props.upload
+const UploadRow = component(
+  (props: {
+    readonly row: Projected<Upload>
+    readonly send: Senders<UploadsEvent>
+  }) => {
+    const { row, send } = props
+    const { id, fileName, sizeMegabytes } = row
     return h.li(
       { class: styles.card },
       h.div(
@@ -150,25 +142,25 @@ const UploadRow = component((props: { readonly upload: Upload }) =>
         ),
         h.div(
           { class: styles.row },
-          h.span({ class: styles.badge }, status),
+          h.span({ class: styles.badge }, () => row.status),
           Show({
-            when: () => status() === "Uploading",
+            when: () => row.status === "Uploading",
             children: h.button(
               {
                 class: styles.danger,
                 "aria-label": `Cancel upload ${id}`,
-                onClick: () => row.send.Cancel(),
+                onClick: () => send.Cancel({ id }),
               },
               "Cancel",
             ),
           }),
           Show({
-            when: () => status() === "Cancelled",
+            when: () => row.status === "Cancelled",
             children: h.button(
               {
                 class: styles.quiet,
                 "aria-label": `Restart upload ${id}`,
-                onClick: () => row.send.Restart(),
+                onClick: () => send.Restart({ id }),
               },
               "Restart",
             ),
@@ -176,26 +168,21 @@ const UploadRow = component((props: { readonly upload: Upload }) =>
         ),
       ),
       Show({
-        when: () => status() === "Uploading",
+        when: () => row.status === "Uploading",
         children: h.progress({ "aria-label": `Uploading ${fileName}` }),
       }),
     )
-  }),
+  },
 )
 
 export const Uploads = component(() =>
   Effect.gen(function* () {
     const list = yield* useMachine(uploads)
-    const started = list.project((value) => value.uploads)
-    const anyRunning = list.select((value) => value.running.length > 0)
-    // A "Cancel all" is a message to every row: a PubSub the component owns.
-    const cancelAll = yield* PubSub.unbounded<void>()
+    const rows = list.project((state) => state.uploads)
+    const anyRunning = list.select((state) =>
+      state.uploads.some((row) => row.status === "Uploading"),
+    )
     useTitle(() => "Effect UI Interrupting Commands Example")
-    const context = UploadsContext.of({
-      cancelAll: Stream.fromPubSub(cancelAll),
-      began: (id) => Effect.sync(() => list.send.Began({ id })),
-      ended: (id) => Effect.sync(() => list.send.Ended({ id })),
-    })
     return h.div(
       { class: styles.page },
       h.h1({ class: styles.title }, "File Uploads"),
@@ -208,39 +195,24 @@ export const Uploads = component(() =>
         Show({
           when: anyRunning,
           children: h.button(
-            {
-              class: styles.danger,
-              onClick: () => {
-                PubSub.publishUnsafe(cancelAll, undefined)
-              },
-            },
+            { class: styles.danger, onClick: () => list.send.CancelAll() },
             "Cancel all",
           ),
         }),
       ),
       Show({
-        when: () => started().length > 0,
+        when: () => rows().length > 0,
         fallback: h.p(
           { class: styles.muted },
           "Nothing here yet. Start an upload.",
         ),
         children: h.ul(
           { class: styles.list },
-          provideService(
-            For({
-              each: started,
-              children: (row) =>
-                UploadRow({
-                  upload: {
-                    id: row.id,
-                    fileName: row.fileName,
-                    sizeMegabytes: row.sizeMegabytes,
-                  },
-                }),
-            }),
-            UploadsContext,
-            context,
-          ),
+          For({
+            each: rows,
+            key: (row) => row.id,
+            children: (row) => UploadRow({ row, send: list.send }),
+          }),
         ),
       }),
     )

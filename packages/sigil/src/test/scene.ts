@@ -361,15 +361,14 @@ export function make(
         case "@machine.spawn":
           names.set(event.actorId, name)
           return
-        case "@machine.task":
+        case "@machine.task": {
+          // One `.each` runs once per item: its key tells the runs apart.
+          const id = `${key}/${event.state._tag}/${event.taskName ?? ""}/${event.key ?? ""}`
           if (event.phase === "start")
-            tasks.set(`${key}/${event.state._tag}/${event.taskName ?? ""}`, {
-              actor: event.actorId,
-              state: event.state._tag,
-            })
-          else
-            tasks.delete(`${key}/${event.state._tag}/${event.taskName ?? ""}`)
+            tasks.set(id, { actor: event.actorId, state: event.state._tag })
+          else tasks.delete(id)
           return
+        }
         case "@machine.error":
           failed(
             `machine ${name} failed in ${event.phase} (state ${event.state._tag}, event ${event.event._tag}): ${event.error}`,

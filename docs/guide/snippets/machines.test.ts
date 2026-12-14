@@ -78,6 +78,68 @@ it.effect("until waits for a state the handle shows", () =>
   }).pipe(Effect.scoped),
 )
 
+const Upload = Schema.Struct({
+  id: Schema.Number,
+  ms: Schema.Number,
+  done: Schema.Boolean,
+})
+const UploadsState = State({ Ready: { uploads: Schema.Array(Upload) } })
+const UploadsEvent = Event({
+  Add: { id: Schema.Number, ms: Schema.Number },
+  Cancel: { id: Schema.Number },
+  CancelAll: {},
+  Finished: { id: Schema.Number },
+})
+
+const uploads = Machine.make({
+  name: "uploads",
+  state: UploadsState,
+  event: UploadsEvent,
+  initial: UploadsState.Ready({ uploads: [] }),
+})
+  .on(UploadsState.Ready, UploadsEvent.Add, ({ state, event }) =>
+    UploadsState.Ready({
+      uploads: [...state.uploads, { id: event.id, ms: event.ms, done: false }],
+    }),
+  )
+  .on(UploadsState.Ready, UploadsEvent.Cancel, ({ state, event }) =>
+    UploadsState.Ready({
+      uploads: state.uploads.filter((upload) => upload.id !== event.id),
+    }),
+  )
+  .on(UploadsState.Ready, UploadsEvent.CancelAll, () =>
+    UploadsState.Ready({ uploads: [] }),
+  )
+  .on(UploadsState.Ready, UploadsEvent.Finished, ({ state, event }) =>
+    UploadsState.Ready({
+      uploads: state.uploads.map((upload) =>
+        upload.id === event.id ? { ...upload, done: true } : upload,
+      ),
+    }),
+  )
+  // One run per upload not done yet: one that leaves the list is interrupted.
+  .each(UploadsState.Ready, {
+    items: (state) => state.uploads.filter((upload) => !upload.done),
+    key: (upload) => upload.id,
+    run: ({ item }) =>
+      Effect.sleep(item.ms).pipe(
+        Effect.as(UploadsEvent.Finished({ id: item.id })),
+      ),
+  })
+
+it.effect("each runs one piece of work per item of the state", () =>
+  Effect.gen(function* () {
+    const actor = yield* Actor.make(uploads)
+    actor.send.Add({ id: 1, ms: 100 })
+    actor.send.Add({ id: 2, ms: 200 })
+    actor.send.Cancel({ id: 1 })
+    yield* TestClock.adjust(200)
+    assert.deepStrictEqual(actor.select((state) => state.uploads)(), [
+      { id: 2, ms: 200, done: true },
+    ])
+  }).pipe(Effect.scoped),
+)
+
 const parts = anatomy("timer", ["root", "toggle"])
 
 const connect = (

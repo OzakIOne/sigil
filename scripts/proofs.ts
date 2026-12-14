@@ -64,6 +64,22 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "each-unhandled-failure.ts",
+    line: 17,
+    errors: [
+      { code: "TS2769", text: "No overload matches this call." },
+      {
+        code: "TS377003",
+        text: "Missing errors string in the expected Effect type.",
+      },
+    ],
+  },
+  {
+    file: "each-run-returns-a-value.ts",
+    line: 16,
+    errors: [{ code: "TS2769", text: "No overload matches this call." }],
+  },
+  {
     file: "port-listen-maps-to-a-string.ts",
     line: 7,
     errors: [

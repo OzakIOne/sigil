@@ -67,11 +67,13 @@ export type Inspection =
       readonly timestamp: number
     }
   | {
-      /** A task (`.task`) started or ended; a `.timeout` is a timer and reports none. */
+      /** A task (`.task`, or one item's `.each` work) started or ended; a `.timeout` is a timer and reports none. */
       readonly type: "@machine.task"
       readonly actorId: string
       readonly state: Tagged
       readonly taskName: string | undefined
+      /** For an item's `.each` work: the item's key. */
+      readonly key?: string | number
       readonly phase: "start" | "success" | "failure" | "interrupt" | "defect"
       readonly timestamp: number
     }
@@ -115,6 +117,18 @@ export interface ActorOptions {
   /** While true, `send` drops events (time travel); the machine's own work still sends. */
   readonly blocked?: (() => boolean) | undefined
 }
+
+/**
+ * `.each` work of a state entry: by entry Scope, each work's running items by
+ * key, each in its own Scope (a child of the entry's). Kept outside the
+ * actor, so an actor without `.each` holds nothing for it.
+ */
+const entries = new WeakMap<
+  Scope.Scope,
+  Map<Work, Map<string | number, Scope.Closeable>>
+>()
+/** An item's Scope, while its item is in the list: the entry Scope it belongs to. */
+const itemEntry = new WeakMap<Scope.Scope, Scope.Scope>()
 
 const initEvent: Tagged = { _tag: "$init" }
 const enterEvent: Tagged = { _tag: "$enter" }
@@ -384,9 +398,17 @@ class Runner implements Running<Tagged, Tagged> {
     })
   }
 
-  /** Queues a task's event, unless the state entry that ran it has ended. */
+  /** Whether `owner` (a state entry's Scope, or an item's) still runs: its events are taken. */
+  current(owner: Scope.Scope): boolean {
+    const scope = this.stateScope
+    return (
+      scope !== undefined && (owner === scope || itemEntry.get(owner) === scope)
+    )
+  }
+
+  /** Queues a task's event, unless the state entry (or the item) that ran it has ended. */
   owned(owner: Scope.Scope, event: Tagged): void {
-    if (this.stopped || owner !== this.stateScope) return
+    if (this.stopped || !this.current(owner)) return
     ;(this.queue ??= []).push(new Owned(owner, event))
     if (!this.busy) this.drain()
   }
@@ -396,6 +418,7 @@ class Runner implements Running<Tagged, Tagged> {
     work: Work,
     context: WorkContext<any, any, any>,
     scope: Scope.Scope,
+    key: string | number | undefined,
   ): Effect.Effect<unknown, unknown, never> {
     const task = work.task!
     let ended = false
@@ -410,6 +433,7 @@ class Runner implements Running<Tagged, Tagged> {
         actorId: this.options.id,
         state: context.state,
         taskName: task.name,
+        ...(key === undefined ? undefined : { key }),
         phase,
         timestamp,
       }))
@@ -452,20 +476,20 @@ class Runner implements Running<Tagged, Tagged> {
     )
   }
 
-  /** Forks `work` (state work, or background work) in `scope`; `exited` sees how it ended. */
+  /** Forks `work` (state work, one item's, or background work) in `scope`; `exited` sees how it ended. */
   fork(
     work: Work,
-    state: Tagged,
+    context: WorkContext<any, any, any>,
     scope: Scope.Closeable,
     exited: (exit: Exit.Exit<unknown, unknown>) => void,
+    key?: string | number,
   ): void {
-    const context = { state, self: this.self }
     const fiber = Effect.runSyncWith(this.context())(
       Effect.forkIn(
         Effect.provideService(
           work.task === undefined
             ? Effect.suspend(() => work.run(context))
-            : this.task(work, context, scope),
+            : this.task(work, context, scope, key),
           Scope.Scope,
           scope,
         ),
@@ -488,18 +512,83 @@ class Runner implements Running<Tagged, Tagged> {
     const scope = (this.stateScope = Scope.makeUnsafe())
     for (const work of works) {
       if (this.stopped || this.stateScope !== scope) return
-      this.fork(work, entered, scope, (exit) => {
-        if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
-          if (failStart !== undefined && !this.started) failStart(exit.cause)
-          else
-            this.fail(
-              exit.cause,
-              work.task === undefined ? "spawn" : "task",
-              enterEvent,
-            )
-        }
-      })
+      if (work.each !== undefined) {
+        this.items(work, entered, scope, failStart)
+        continue
+      }
+      this.fork(work, { state: entered, self: this.self }, scope, (exit) =>
+        this.exited(exit, work, failStart),
+      )
     }
+  }
+
+  /** State work that ended: one that failed (not interrupted) stops the actor, or fails its start. */
+  exited(
+    exit: Exit.Exit<unknown, unknown>,
+    work: Work,
+    failStart?: (cause: Cause.Cause<unknown>) => void,
+  ): void {
+    if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) return
+    if (failStart !== undefined && !this.started) failStart(exit.cause)
+    else
+      this.fail(
+        exit.cause,
+        work.task === undefined ? "spawn" : "task",
+        enterEvent,
+      )
+  }
+
+  /**
+   * Brings `work`'s items (`.each`) in step with `state`: starts the work of
+   * the items that joined, each in its own Scope, and closes the Scope of the
+   * ones that left (interrupting their work).
+   */
+  items(
+    work: Work,
+    state: Tagged,
+    scope: Scope.Scope,
+    failStart?: (cause: Cause.Cause<unknown>) => void,
+  ): void {
+    const { items, key } = work.each!
+    let works = entries.get(scope)
+    if (works === undefined) entries.set(scope, (works = new Map()))
+    let running = works.get(work)
+    if (running === undefined) works.set(work, (running = new Map()))
+    const kept = new Set<string | number>()
+    for (const item of items(state)) {
+      const id = key(item)
+      kept.add(id)
+      // Running already (or done) while it stays; a second item with its key adds nothing.
+      if (running.has(id)) continue
+      const own = Scope.forkUnsafe(scope)
+      running.set(id, own)
+      itemEntry.set(own, scope)
+      this.fork(
+        work,
+        { state, self: this.self, item } as WorkContext<any, any, any>,
+        own,
+        (exit) => this.exited(exit, work, failStart),
+        id,
+      )
+      if (this.stopped || this.stateScope !== scope) return
+    }
+    for (const [id, own] of running)
+      if (!kept.has(id)) {
+        running.delete(id)
+        itemEntry.delete(own)
+        Effect.runFork(Scope.close(own, Exit.void))
+      }
+  }
+
+  /** After a transition that stayed in a state with `.each` work: its items follow the new state. */
+  follow(state: Tagged): void {
+    const scope = this.stateScope
+    if (scope === undefined) return
+    for (const work of this.machine.workOf(state._tag))
+      if (work.each !== undefined) {
+        this.items(work, state, scope)
+        if (this.stopped || this.stateScope !== scope) return
+      }
   }
 
   notify(next: Tagged): void {
@@ -540,6 +629,7 @@ class Runner implements Running<Tagged, Tagged> {
         }))
     this.state = next
     if (lifecycle) this.enter(next)
+    else if (this.machine._each?.has(next._tag) === true) this.follow(next)
     this.notify(next)
     if (!lifecycle) return
     if (this.machine.isFinal(next._tag)) Effect.runFork(this.shutdown())
@@ -551,7 +641,7 @@ class Runner implements Running<Tagged, Tagged> {
   advance(queued: Tagged | Owned): boolean {
     let event: Tagged
     if (queued instanceof Owned) {
-      if (queued.owner !== this.stateScope) return true
+      if (!this.current(queued.owner)) return true
       event = queued.event
     } else event = queued
     const from = this.state
@@ -645,7 +735,7 @@ class Runner implements Running<Tagged, Tagged> {
         for (const background of machine._background)
           this.fork(
             background,
-            this.state,
+            { state: this.state, self: this.self },
             (this.actorScope ??= Scope.makeUnsafe()),
             (exit) => {
               if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
