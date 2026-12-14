@@ -10,6 +10,8 @@ const postsRoute = Route.make(rootRoute, {
   search: {
     page: Route.withDefault(Schema.Int, 1),
   },
+  // Kept in links and navigations to the posts pages that leave it out.
+  retain: ["page"],
   loaderDeps: ({ search }) => ({ page: search.page }),
   loader: ({ deps }) =>
     Effect.succeed([`post ${deps.page}a`, `post ${deps.page}b`]),
@@ -21,6 +23,10 @@ const postsRoute = Route.make(rootRoute, {
 - An optional last path param, `path: "news/:feed?"` with `feed: Route.withDefault(schema, "top")`, reads its
   default when the URL leaves it out, and `href` leaves it out when it is the default. `href`, `navigate`
   and `Link` may leave such a param out (`newsRoute.href()`).
+- **retain** names search fields kept from the URL shown: a `Link`, `navigate` or redirect to the route or one
+  below it that leaves them out takes them from the current URL, so a list's page, sort or filter stay in the
+  links to its rows. There is no `strip`: a value equal to its default is already left out of every URL.
+  `route.href` does not read the URL shown, so it keeps nothing.
 - **loaderDeps** names the search fields the loader depends on; other search changes never reload. A change
   of them reloads the data and keeps the page (and its focus); only `pendingMs` of waiting shows the pending
   component.

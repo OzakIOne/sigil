@@ -51,7 +51,7 @@ import {
   type RouteMeta,
   type SearchOf,
 } from "./route.ts"
-import { type HrefOptions, printHref, rawSearch } from "./url.ts"
+import { type HrefOptions, printHref, rawSearch, retainSearch } from "./url.ts"
 
 /**
  * The client router. Matching is FindMyWay, the radix tree under Effect's
@@ -882,8 +882,9 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         if (Cause.hasInterruptsOnly(exit.cause)) return
         const redirect = redirectOf(exit.cause)
         if (redirect !== undefined) {
-          if (redirect.replace) history.replace(redirect.href)
-          else history.push(redirect.href)
+          const href = hrefOf(redirect.route, redirect.to)
+          if (redirect.replace) history.replace(href)
+          else history.push(href)
           return
         }
         batch(() => {
@@ -1282,8 +1283,8 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
                   Effect.yieldNow,
                   Effect.sync(() =>
                     redirect.replace
-                      ? history.replace(redirect.href)
-                      : history.push(redirect.href),
+                      ? history.replace(hrefOf(redirect.route, redirect.to))
+                      : history.push(hrefOf(redirect.route, redirect.to)),
                   ),
                 )
               : Effect.sync(() => {
@@ -1480,8 +1481,12 @@ const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       const timer = FiberMap.getUnsafe(preloads, href)
       if (Option.isSome(timer)) timer.value.interruptUnsafe()
     }
+    /** The URL of `route` from here: its branch's `retain`ed search fields are kept. */
     const hrefOf = (route: AnyRoute, to: HrefOptions | undefined) =>
-      printHref(route, to)
+      printHref(route, {
+        ...to,
+        search: retainSearch(route, to?.search, location.peek().search),
+      })
 
     /** A shown match's state entry; deferred fields are sent resolved, and one that has not succeeded leaves the match to the browser. */
     const encodeMatch = Effect.fnUntraced(function* (match: Match) {

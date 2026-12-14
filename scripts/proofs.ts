@@ -639,6 +639,16 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "retain-unknown-search-field.ts",
+    line: 9,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Type '\"filter\"' is not assignable to type '\"sortBy\"'.",
+      },
+    ],
+  },
+  {
     file: "schema-not-the-loader-data.ts",
     line: 9,
     errors: [

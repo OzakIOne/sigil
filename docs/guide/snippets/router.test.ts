@@ -15,6 +15,8 @@ const postsRoute = Route.make(rootRoute, {
   search: {
     page: Route.withDefault(Schema.Int, 1),
   },
+  // Kept in links and navigations to the posts pages that leave it out.
+  retain: ["page"],
   loaderDeps: ({ search }) => ({ page: search.page }),
   loader: ({ deps }) =>
     Effect.succeed([`post ${deps.page}a`, `post ${deps.page}b`]),
@@ -98,6 +100,18 @@ it.effect("nested routes render inside their layout's Outlet", () =>
     expect(postRoute.href({ params: { id: 7 }, search: { page: 1 } })).toBe(
       "/posts/7",
     )
+  }).pipe(Effect.scoped),
+)
+
+it.effect("a retained search field stays in links below its route", () =>
+  Effect.gen(function* () {
+    const scene = yield* app("/posts/7?page=2", "ada")
+    yield* scene.run(
+      Effect.flatMap(Router, (router) =>
+        router.navigate(postRoute, { params: { id: 3 } }),
+      ),
+    )
+    yield* scene.expectUrl("/posts/3?page=2")
   }).pipe(Effect.scoped),
 )
 

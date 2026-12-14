@@ -176,7 +176,7 @@ Layer.launch(App).pipe(BrowserRuntime.runMain) // from @effect/platform-browser:
 
 `path`, `params` and `search` (Schema fields; `Route.withDefault(Schema.Int, 1)` is a search field with a
 default, read when the value is missing or bad and left out of URLs; an optional last path param `:feed?`
-takes one too, and `href`, `navigate` and `Link` may leave it out), `loaderDeps`,
+takes one too, and `href`, `navigate` and `Link` may leave it out), `retain` (search fields a `Link`, `navigate` or redirect to the route or below keeps from the URL shown when it leaves them out; `route.href` keeps nothing), `loaderDeps`,
 `beforeLoad` (gets `params`, `search`, `context`, `preload` and `location`; redirect with `Route.redirect(route, { params, search })`, `Route.notFound()`, or return route context), `loader`,
 `schema` (the data's Schema, for server rendering; deferred fields resolved), `defer` (`({ params, deps }) =>
 ({ activity: effect })`: loads not waited for, started beside the loader; the page reads each field beside the

@@ -79,11 +79,11 @@ export const UsersLayout = (match: Route.MatchHandle<typeof usersRoute>) => {
           <For each={shown} fallback={<li>No user matches.</li>}>
             {(user) => (
               <li>
-                {/* Keeps sort, filter and page in the user's link (TanStack's retainSearchParams). */}
+                {/* Sort, filter and page are kept: the users route retains them. */}
                 <Link
                   class={styles.link}
                   to={userRoute}
-                  search={(search) => ({ ...search, userId: user.id })}
+                  search={{ userId: user.id }}
                 >
                   {user.name}
                 </Link>

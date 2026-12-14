@@ -93,7 +93,7 @@ export const invoiceRoute = Route.make(invoicesRoute, {
 })
 
 /**
- * Sort, filter and page live in the URL. Only `sortBy` is a loader dep (the
+ * Sort, filter and page live in the URL, and links below keep them. Only `sortBy` is a loader dep (the
  * Api sorts); the filter and the page are applied to the loaded list in the view.
  */
 export const usersRoute = Route.make(dashboardRoute, {
@@ -106,6 +106,8 @@ export const usersRoute = Route.make(dashboardRoute, {
       1,
     ),
   },
+  // Kept in every link to the users pages (TanStack's retainSearchParams).
+  retain: ["sortBy", "filterBy", "page"],
   loaderDeps: ({ search }) => ({ sortBy: search.sortBy }),
   loader: ({ deps }) => Api.use((api) => api.users(deps)),
   reactivityKeys: () => [key("users")],

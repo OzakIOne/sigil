@@ -15,8 +15,11 @@ and the framework change that would remove it.
   by the page, which started only after the page mounted.
 - `<MatchRoute pending>` → the invoice row compares `router.pendingLocation()` with its href.
 - `activeOptions={{ exact }}` → `<Link exact>` on "Summary".
-- `<Link search={(old) => …}>` → the notes toggle and each user link (which keeps sort, filter and page, as
-  `retainSearchParams` would) are plain `Link`s with a `search` function; no region, no hand-built `<a>`.
+- `<Link search={(old) => …}>` → the notes toggle is a plain `Link` with a `search` function; no region, no
+  hand-built `<a>`.
+- `retainSearchParams([...])` → `retain: ["sortBy", "filterBy", "page"]` on the users route: each user link
+  sets only `userId` (was a `search` function spreading the current search in every link). `stripSearchParams`
+  is `Route.withDefault`: a value equal to its default is left out of every URL.
 - `location` in `beforeLoad` → the guard redirects to login with `location.href`; the login task reads it
   back with `router.parse` (a URL that is not a page of the app goes home).
 - Search defaults → `Route.withDefault(schema, value)` (was a local `optionalDefault` helper).
@@ -26,12 +29,11 @@ and the framework change that would remove it.
 
 ## Missing in sigil
 
-| TanStack                                      | Workaround here                                                       | Framework change                                                        |
-| --------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `retainSearchParams([...])`                   | Each user `Link` spreads the current search in its `search` function. | Search middlewares on the route (`retain`, `strip`), applied by `href`. |
-| `resetScroll={false}`, element scroll restore | Not ported. Window scroll restoration works (checked in Chrome).      | `Link` `resetScroll`, `data-scroll-restoration-id`.                     |
-| Route masks                                   | Not ported.                                                           | —                                                                       |
-| `defaultPendingMs` changed at runtime         | Not ported (the sandbox panel only has the loader delay).             | Read router defaults from an accessor.                                  |
+| TanStack                                      | Workaround here                                                  | Framework change                                    |
+| --------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------- |
+| `resetScroll={false}`, element scroll restore | Not ported. Window scroll restoration works (checked in Chrome). | `Link` `resetScroll`, `data-scroll-restoration-id`. |
+| Route masks                                   | Not ported.                                                      | —                                                   |
+| `defaultPendingMs` changed at runtime         | Not ported (the sandbox panel only has the loader delay).        | Read router defaults from an accessor.              |
 
 ## Surprises
 

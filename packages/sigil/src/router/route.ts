@@ -200,6 +200,14 @@ export interface RouteOptions<
   /** Decodes this route's search params. Invalid values fall back to their default. */
   readonly search?: StructFields
   /**
+   * Search fields kept from the URL shown in every link and navigation to
+   * this route or one below it that does not set them: `retain: ["sortBy",
+   * "filterBy"]` keeps a list's sort and filter in its rows' links. A field
+   * at its default stays out of URLs. `route.href` does not read the URL
+   * shown, so it keeps nothing.
+   */
+  readonly retain?: ReadonlyArray<keyof Search & string>
+  /**
    * Picks the search params the loader depends on. They are part of the match
    * id, so a change reloads; the rest of the search never does.
    */

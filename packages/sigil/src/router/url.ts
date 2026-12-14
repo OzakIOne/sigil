@@ -39,6 +39,30 @@ export interface HrefOptions {
   readonly hash?: string | undefined
 }
 
+/**
+ * The search a link or navigation to `route` prints: `search`, plus each
+ * field a route of its branch `retain`s and `search` leaves out, read from the
+ * URL shown (`current`, its `?search`). A retained field equal to its default
+ * stays out of the URL, as any default.
+ */
+export const retainSearch = (
+  route: AnyRoute,
+  search: Record<string, unknown> | undefined,
+  current: string,
+): Record<string, unknown> | undefined => {
+  let out = search
+  let shown: Record<string, unknown> | undefined
+  for (let r: AnyRoute | undefined = route; r !== undefined; r = r.parent) {
+    for (const key of r.options.retain ?? []) {
+      if (out?.[key] !== undefined) continue
+      shown ??= route.decodeSearch(rawSearch(current))
+      if (shown[key] === undefined) continue
+      out = { ...out, [key]: shown[key] }
+    }
+  }
+  return out
+}
+
 /** Fills `:param` and `*` segments with the params encoded by their Schemas, and appends the encoded search. */
 export const printHref = (
   route: AnyRoute,

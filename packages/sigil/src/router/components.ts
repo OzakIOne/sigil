@@ -26,7 +26,7 @@ import {
   type SearchOf,
 } from "./route.ts"
 import { internalsOf, type Match, Router, type RouterShape } from "./router.ts"
-import { printHref, rawSearch } from "./url.ts"
+import { printHref, rawSearch, retainSearch } from "./url.ts"
 
 /** How many Outlets are above: which match an Outlet renders. */
 const OutletDepth = Context.Reference<number>("sigil/router/OutletDepth", {
@@ -351,7 +351,7 @@ export const Link: <T extends AnyTypedRoute>(
         )
       : (search as Record<string, unknown> | undefined)
   const target = computed(() => {
-    const fields = searchOf()
+    const fields = retainSearch(to, searchOf(), router.location().search)
     return {
       href: printHref(to, { params: paramsOf(), search: fields, hash }),
       search: fields,

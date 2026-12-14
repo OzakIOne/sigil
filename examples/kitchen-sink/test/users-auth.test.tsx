@@ -48,17 +48,23 @@ it.effect("users sort, filter and page through the URL", () =>
   }).pipe(Effect.scoped),
 )
 
-it.effect("a user link keeps the list's search, and opens the user", () =>
-  Effect.gen(function* () {
-    const scene = yield* app("/dashboard/users?filterBy=%22er%22")
-    yield* scene.click(role("link", { name: "Ervin Howell" }))
-    yield* scene.expectUrl("/dashboard/users/user?filterBy=er&userId=2")
-    yield* scene.expect(role("heading", { name: "Ervin Howell" })).toBeVisible
-    yield* scene.expect(text("shanna@melissa.tv")).toBeVisible
-    yield* scene.expect(role("textbox")).toHaveValue("er")
-    yield* scene.navigate("/dashboard/users/user?userId=42")
-    yield* scene.expect(role("alert")).toHaveText("Nothing here.")
-  }).pipe(Effect.scoped),
+it.effect(
+  "links below the users list keep its search; a user link opens the user",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* app("/dashboard/users?filterBy=%22er%22")
+      yield* scene.click(role("link", { name: "Ervin Howell" }))
+      yield* scene.expectUrl("/dashboard/users/user?filterBy=er&userId=2")
+      yield* scene.expect(role("heading", { name: "Ervin Howell" })).toBeVisible
+      yield* scene.expect(text("shanna@melissa.tv")).toBeVisible
+      yield* scene.expect(role("textbox")).toHaveValue("er")
+      // The dashboard's Users link keeps it too (the route retains it).
+      yield* scene
+        .expect(role("link", { name: "Users" }))
+        .toHaveAttribute("href", "/dashboard/users?filterBy=er")
+      yield* scene.navigate("/dashboard/users/user?userId=42")
+      yield* scene.expect(role("alert")).toHaveText("Nothing here.")
+    }).pipe(Effect.scoped),
 )
 
 it.effect("the profile is guarded: login comes back, logout leaves", () =>
