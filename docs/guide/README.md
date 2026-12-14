@@ -17,3 +17,4 @@ follow the [glossary](../glossary.md).
 10. [Ports](10-ports.md): the typed door to the outside world: a port's messages in and out, JS land and
     WebSockets, recording and time travel, flags
 11. [Server](11-server.md): server rendering, server functions and forms that work without JavaScript, `start`
+12. [Devtools](12-devtools.md): the in-page panel in `vite dev`: actors, event log, router, diagnostics, timeline
