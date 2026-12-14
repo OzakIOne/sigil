@@ -1,5 +1,3 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- a Vite plugin resolves paths
-import path from "node:path"
 import type { Css, Preset } from "@sigil/style"
 import type { CssFn } from "yumcss/css"
 import { yumcssExtractVite } from "yumcss/vite"
@@ -70,27 +68,9 @@ const core = (): Plugin => {
  * becomes a class string literal, and the atomic rules are served as one
  * stylesheet (`yumcss:css`), added to the page without an import.
  */
-const stylePlugin = <P extends Preset>(css: Css<P>): Plugin => {
-  // yumcss's extractor resolves files from its `root`, `process.cwd()` unless given: it is made once Vite's
-  // root is known, so `vite build path/to/app` from elsewhere builds the same CSS. Its hooks are copied on
-  // this plugin, which Vite reads after the `config` hooks.
-  const plugin: Plugin = {
-    name: "sigil:style",
-    enforce: "pre",
-    config(config) {
-      // `createCss` returns yumcss's own function, which carries the preset the extractor reads.
-      const {
-        name: _name,
-        enforce: _enforce,
-        ...hooks
-      } = yumcssExtractVite(css as unknown as CssFn<never>, {
-        root: path.resolve(config.root ?? process.cwd()),
-      })
-      Object.assign(plugin, hooks)
-    },
-  }
-  return plugin
-}
+const stylePlugin = <P extends Preset>(css: Css<P>): Plugin =>
+  // `createCss` returns yumcss's own function, which carries the preset the extractor reads.
+  yumcssExtractVite(css as unknown as CssFn<never>)
 
 /**
  * The Vite setup every sigil app needs, in one place:

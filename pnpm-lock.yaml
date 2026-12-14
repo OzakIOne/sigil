@@ -611,8 +611,8 @@ importers:
         specifier: workspace:*
         version: link:../sigil
       yumcss:
-        specifier: 0.2.0
-        version: 0.2.0(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12))
+        specifier: 0.2.1
+        version: 0.2.1(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12))
 
   packages/effect-ui:
     dependencies:
@@ -662,8 +662,8 @@ importers:
         specifier: 8.3.8
         version: 8.3.8(@types/node@26.6.12)
       yumcss:
-        specifier: 0.2.0
-        version: 0.2.0(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12))
+        specifier: 0.2.1
+        version: 0.2.1(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12))
     devDependencies:
       '@sigil/terminal':
         specifier: workspace:*
@@ -690,8 +690,8 @@ importers:
         specifier: 8.3.8
         version: 8.3.8(@types/node@26.6.12)
       yumcss:
-        specifier: 0.2.0
-        version: 0.2.0(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12))
+        specifier: 0.2.1
+        version: 0.2.1(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12))
 
 packages:
 
@@ -2179,8 +2179,8 @@ packages:
   xstate@5.33.5:
     resolution: {integrity: sha512-i6lL5nZqAUo98TfvOsRETUJS9tlXfcmDuNuyZyNCIR8jIdVorqoMcce5pGyWwA6g2aagtWobCrMsNbd93xgjhg==}
 
-  yumcss@0.2.0:
-    resolution: {integrity: sha512-fe+LLn+utazpqI8JYRDNj2LEoyZcacsG0oHRd8XxsYjSYMIFVUbt6Axbl1a9gAeKj0vzj7Um/qESjP8X8Nopew==}
+  yumcss@0.2.1:
+    resolution: {integrity: sha512-/xf3buWzaTIFrELiGah4ZfPttqUnt1XjNlUsdcbY7Ra/LuVyBW2mS+E5Fh7k5xfE7+NEohdApcNPOCvBkZPOag==}
     engines: {node: '>=22'}
     peerDependencies:
       astro: '>=5.0.0'
@@ -3459,7 +3459,7 @@ snapshots:
 
   xstate@5.33.5: {}
 
-  yumcss@0.2.0(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12)):
+  yumcss@0.2.1(oxc-parser@0.148.0)(react@19.3.1)(solid-js@2.0.5)(vite@8.3.8(@types/node@26.6.12)):
     dependencies:
       csstype: 3.2.3
     optionalDependencies:
