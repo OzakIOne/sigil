@@ -17,6 +17,28 @@ const core: Plugin = {
       resolve: { dedupe: ["effect"] },
     })
   },
+  // The browser build keeps everything the page loads first in the entry chunk. Left alone, Rolldown moves
+  // the code the entry shares with its `Route.lazy` pages (Effect, sigil) into a common chunk of its own: the
+  // first page then loads two or three files tied by an import list of hundreds of names, gzipped apart,
+  // which is more than one eager bundle holding every page (examples/notes/test/route-chunks.test.ts).
+  configEnvironment: (name, config) => {
+    const output = config.build?.rolldownOptions?.output
+    if (
+      name !== "client" ||
+      Array.isArray(output) ||
+      output?.codeSplitting !== undefined
+    )
+      return undefined
+    return {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: { groups: [{ name: "app", tags: ["$initial"] }] },
+          },
+        },
+      },
+    }
+  },
 }
 
 /**

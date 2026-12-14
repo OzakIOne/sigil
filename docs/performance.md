@@ -137,6 +137,7 @@ of size.
 | ------------------------------------------------ | ------------------------------------------------------------------------- |
 | `resolve.dedupe: ["effect"]`                     | one copy of Effect, or services and schemas from two copies stop matching |
 | JSX for `@sigil/jsx`, unless the app set its own | JSX apps need no config; React apps keep `importSource: "react"`          |
+| the first page's modules in the entry chunk      | a lazy page does not split the shared code into more files (below)        |
 
 **Lazy loading** needs no plugin: `Route.lazy(() => import("./Page.ts"))` makes one chunk per page, and the
 router fetches a page's chunk together with its data on intent (hover or focus, after 50 ms).
@@ -151,17 +152,23 @@ holds it, so it comes before the scripts run.
 
 | Build | Load                       |         JS files |  JS gzip |              Shown |
 | ----- | -------------------------- | ---------------: | -------: | -----------------: |
-| split | `/`                        |                3 | 114.8 kB |              97 ms |
-| eager | `/`                        |                1 | 107.6 kB |             106 ms |
-| split | `/settings` (direct)       |                4 | 116.9 kB |             100 ms |
-| eager | `/settings` (direct)       |                1 | 107.6 kB |             105 ms |
-| split | hover, then click Settings | 1 chunk on hover |          | click→render 55 ms |
+| split | `/`                        |                1 |  99.5 kB |              99 ms |
+| eager | `/`                        |                1 | 101.5 kB |             102 ms |
+| split | `/settings` (direct)       |                2 | 101.6 kB |             110 ms |
+| eager | `/settings` (direct)       |                1 | 101.5 kB |             102 ms |
+| split | hover, then click Settings | 1 chunk on hover |          | click→render 50 ms |
 | eager | hover, then click Settings | nothing to fetch |          | click→render 52 ms |
 
-Splitting does not pay here: every page of the split build downloads 7–9 kB more JS over two or three more
-requests (the shared code splits into more chunks), and the server's HTML shows the page before either build's
-scripts run. Hovering a link fetches the page's chunk before the click, and the click renders as fast as in
-the eager build. (On 2026-12-13, client-rendered, the split home page loaded 2% less JS than the eager one.)
+The home page loads 2 kB less JS than the eager build, and a direct load of another page about as much. It
+used to load more (105.0 kB in 3 files against 101.5 kB, measured on the same code): left alone, Rolldown put
+the code the entry shares with its lazy pages (Effect, sigil, the JSX runtime) in a common chunk of its own,
+so the first page loaded the entry, that chunk and a small one shared by two pages, gzipped apart and tied by
+an import list of some 700 minified names. `@sigil/vite` now keeps everything the first page loads in the
+entry chunk (a `codeSplitting` group of the `$initial` modules, client build only, unless the app set its own
+`codeSplitting`), and a lazy page imports what it needs from the entry.
+[route-chunks.test.ts](../examples/notes/test/route-chunks.test.ts) fails when the notes home page loads
+more than one file or more gzipped JS than the eager build. The server's HTML still shows the page before
+either build's scripts run; hovering a link fetches the page's chunk before the click.
 
 ## Next obvious steps (not done)
 

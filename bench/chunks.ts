@@ -10,6 +10,7 @@
 import { gzipSync } from "node:zlib"
 import { chromium } from "playwright-core"
 import { createBuilder, type Plugin, preview } from "vite"
+import { eagerRoutes } from "./eager-routes.ts"
 
 const runs = Number(
   process.argv.find((a) => a.startsWith("--runs="))?.slice(7) ?? 7,
@@ -17,26 +18,7 @@ const runs = Number(
 const root = new URL("../examples/notes/", import.meta.url).pathname
 const configFile = `${root}vite.config.ts`
 
-/** Rewrites `Route.lazy(() => import("./pages/X.tsx"))` into a static import. */
-const eager = (): Plugin => ({
-  name: "bench-eager-routes",
-  enforce: "pre",
-  transform: (code, id) => {
-    if (!id.endsWith("/routes.tsx")) return undefined
-    const imports: Array<string> = []
-    const out = code.replace(
-      /Route\.lazy\(\(\) => import\("(\.\/pages\/[^"]+)"\)\)/g,
-      (_, path: string) => {
-        const name = `Eager${imports.length}`
-        imports.push(`import * as ${name} from "${path}"`)
-        return `Route.lazy(() => Promise.resolve(${name}))`
-      },
-    )
-    return { code: `${imports.join("\n")}\n${out}`, map: null }
-  },
-})
-
-const variants = { split: [] as Array<Plugin>, eager: [eager()] }
+const variants = { split: [] as Array<Plugin>, eager: [eagerRoutes()] }
 // Inside the app's node_modules: the server build imports its packages.
 const scratch =
   process.argv.find((a) => a.startsWith("--out="))?.slice(6) ??
