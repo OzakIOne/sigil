@@ -60,6 +60,17 @@ export interface Readers<From> {
     f?: (from: From) => A,
     options?: { readonly key?: KeyOf },
   ) => Accessor<Projected<A>>
+  /**
+   * Waits until it satisfies `predicate`, as the handle shows it: succeeds at
+   * once when it does now, else with the first one shown that does.
+   * Interrupting it stops waiting. For an Effect that waits on a machine's
+   * answer, such as a `Router.block` asking a `Leaving` state:
+   * `form.until((state) => state._tag !== "Leaving")`.
+   */
+  readonly until: {
+    <B extends From>(refinement: (from: From) => from is B): Effect.Effect<B>
+    (predicate: (from: From) => boolean): Effect.Effect<From>
+  }
 }
 
 /**
@@ -202,7 +213,8 @@ class LiveBase<S extends Tagged, E extends Tagged> {
   /** @internal */ readonly _send: (event: E) => void
   /** @internal */ readonly _machine: AnyMachine
   /** @internal */ readonly _elements: () => Elements["Service"]
-  /** @internal */ _projections: Set<(next: S) => void> | undefined
+  /** @internal Called with each state shown: projections, and `until`'s waits. */
+  _listeners: Set<(next: S) => void> | undefined
   /** @internal The owner of the component that made the handle: accessors made on first read belong to it. */
   readonly _owner: Owner | undefined
   constructor(
@@ -215,7 +227,7 @@ class LiveBase<S extends Tagged, E extends Tagged> {
     this._send = send
     this._machine = machine
     this._elements = elements
-    this._projections = undefined
+    this._listeners = undefined
     this._owner = ownerNow()
   }
   /** @internal `f` of the state, as an accessor notified when its value changes. */
@@ -233,8 +245,26 @@ class LiveBase<S extends Tagged, E extends Tagged> {
   /** @internal */
   _project<A>(f: (state: S) => A, key: KeyOf): Accessor<Projected<A>> {
     const projection = project(f(this._state.value), key)
-    ;(this._projections ??= new Set()).add((next) => projection.show(f(next)))
+    ;(this._listeners ??= new Set()).add((next) => projection.show(f(next)))
     return projection.value
+  }
+  /** @internal Waits for the first state shown (the current one included) that `test` accepts. */
+  _until<A>(
+    test: (state: S) => boolean,
+    out: (state: S) => A,
+  ): Effect.Effect<A> {
+    return Effect.callback<A>((resume) => {
+      const now = this._state.value
+      if (test(now)) return resume(Effect.succeed(out(now)))
+      const listeners = (this._listeners ??= new Set())
+      const listener = (next: S) => {
+        if (!test(next)) return
+        listeners.delete(listener)
+        resume(Effect.succeed(out(next)))
+      }
+      listeners.add(listener)
+      return Effect.sync(() => listeners.delete(listener))
+    })
   }
   declare readonly state: () => S
   matches(tag: S["_tag"]): boolean {
@@ -258,8 +288,8 @@ class LiveBase<S extends Tagged, E extends Tagged> {
   /** @internal Shows `next` through the handle. */
   _show(next: S): void {
     this._state.write(next)
-    if (this._projections !== undefined)
-      for (const reconcile of this._projections) reconcile(next)
+    if (this._listeners !== undefined)
+      for (const listener of this._listeners) listener(next)
   }
 }
 // `state` is called detached (`const { state } = handle`): it reads through the handle it was taken from.
@@ -283,7 +313,12 @@ class LiveHandle<S extends Tagged, E extends Tagged> extends LiveBase<S, E> {
   ): Accessor<Projected<A>> {
     return this._project(f, options.key ?? defaultKey)
   }
+  until(test: (state: S) => boolean): Effect.Effect<S> {
+    return this._until(test, identity)
+  }
 }
+
+const identity = <A>(a: A): A => a
 
 type Valued = Tagged & {
   readonly value: unknown
@@ -311,6 +346,9 @@ class LiveValueHandle extends LiveBase<Valued, Tagged> {
     options: { readonly key?: KeyOf } = {},
   ): Accessor<Projected<A>> {
     return this._project((state) => f(state.value), options.key ?? defaultKey)
+  }
+  until(test: (value: unknown) => boolean): Effect.Effect<unknown> {
+    return this._until((state) => test(state.value), valueOf)
   }
   get value(): Accessor<unknown> {
     return lazy(this, "value", this._own(valueOf))

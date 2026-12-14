@@ -65,6 +65,19 @@ yield* TestClock.adjust(499)
 assert.isTrue(actor.matches("Running"))
 ```
 
+An Effect that needs a machine's answer waits for it with `until`: it succeeds with the first state the handle
+shows that passes (the current one included), and interrupting it stops waiting. A `Router.block` that asks a
+`Leaving` state waits with `form.until((state) => state._tag !== "Leaving")`.
+
+```ts snippets/machines.test.ts
+    // Succeeds with the first state shown that passes; interrupting it stops waiting.
+    const stopped = yield* Effect.forkChild(
+      actor.until((state) => state._tag === "Idle"),
+    )
+    yield* TestClock.adjust(500)
+    assert.strictEqual((yield* Fiber.join(stopped))._tag, "Idle")
+```
+
 ## connect and bind
 
 `connect` reads a **handle** and returns the component's API: one function per **part** that returns its

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { Effect, Schema } from "effect"
+import { Effect, Fiber, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { expect } from "vitest"
 import { h, render } from "sigil/dom"
@@ -62,6 +62,19 @@ it.effect("an actor runs the state's work and timeouts", () =>
     assert.isTrue(actor.matches("Running"))
     yield* TestClock.adjust(1)
     assert.isTrue(actor.matches("Idle"))
+  }).pipe(Effect.scoped),
+)
+
+it.effect("until waits for a state the handle shows", () =>
+  Effect.gen(function* () {
+    const actor = yield* Actor.make(timer)
+    actor.send.Start()
+    // Succeeds with the first state shown that passes; interrupting it stops waiting.
+    const stopped = yield* Effect.forkChild(
+      actor.until((state) => state._tag === "Idle"),
+    )
+    yield* TestClock.adjust(500)
+    assert.strictEqual((yield* Fiber.join(stopped))._tag, "Idle")
   }).pipe(Effect.scoped),
 )
 

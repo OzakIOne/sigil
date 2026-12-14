@@ -1,25 +1,12 @@
 import { Effect } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { For } from "sigil/render"
-import { type MachineHandle, useMachine } from "sigil/machine"
+import { useMachine } from "sigil/machine"
 import { Link, type Route, Router } from "sigil/router"
-import { untrack, watch } from "sigil/signal"
-import { dirty, editor, type EditorEvent, type EditorState } from "../editor.ts"
+import { untrack } from "sigil/signal"
+import { dirty, editor } from "../editor.ts"
 import { invoiceRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
-
-/** Waits until the editor has left `Leaving`: whether the user chose to stay. */
-const answer = (form: MachineHandle<EditorState, typeof EditorEvent.Type>) =>
-  Effect.callback<boolean>((resume) => {
-    let stop = () => {}
-    stop = watch(() => {
-      const tag = form.state()._tag
-      if (tag === "Leaving") return
-      resume(Effect.succeed(tag !== "Left"))
-      queueMicrotask(() => stop())
-    })
-    return Effect.sync(() => stop())
-  })
 
 /**
  * Closing the tab with unsaved changes: the browser asks (the router's blocker
@@ -58,7 +45,10 @@ export default Effect.fnUntraced(function* (
     to.pathname !== here && untrack(isDirty)
       ? Effect.andThen(
           Effect.sync(() => form.send.Leave()),
-          answer(form),
+          // The user's answer: whether to stay.
+          form
+            .until((state) => state._tag !== "Leaving")
+            .pipe(Effect.map((state) => state._tag !== "Left")),
         )
       : Effect.succeed(false),
   )

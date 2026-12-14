@@ -5,7 +5,6 @@ import { h } from "sigil/dom"
 import { component } from "sigil/render"
 import { Event, Machine, State, useMachine } from "sigil/machine"
 import { Link, Route, Router, RouterView } from "sigil/router"
-import { watch } from "sigil/signal"
 import { label, role, Scene, text } from "sigil/test"
 
 /** An editor: typing makes it dirty; leaving a dirty editor asks first. */
@@ -53,16 +52,9 @@ const EditPage = component(function EditPage() {
       handle.matches("Dirty")
         ? Effect.andThen(
             Effect.sync(() => handle.send.Leave()),
-            Effect.callback<boolean>((resume) => {
-              let stop = () => {}
-              stop = watch(() => {
-                const tag = handle.state()._tag
-                if (tag === "Leaving") return
-                resume(Effect.succeed(tag !== "Left"))
-                queueMicrotask(() => stop())
-              })
-              return Effect.sync(() => stop())
-            }),
+            handle
+              .until((state) => state._tag !== "Leaving")
+              .pipe(Effect.map((state) => state._tag !== "Left")),
           )
         : Effect.succeed(false),
     )
