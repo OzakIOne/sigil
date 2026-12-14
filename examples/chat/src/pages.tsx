@@ -64,7 +64,7 @@ const RootLayout = Effect.fnUntraced(function* () {
 const ComposerView = (props: {
   readonly composer: {
     readonly state: () => {
-      readonly _tag: "Idle" | "Sending" | "Opening"
+      readonly _tag: "Idle" | "Sending"
       readonly draft: string
       readonly error: string | null
     }

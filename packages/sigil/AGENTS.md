@@ -103,7 +103,7 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
 | `sigil/log` | `EventLog` (a service: `layer`; `entries`, `subscribe`), `note`; types `Entry`, `Kind`, `Json` |
 | `sigil/devtools` | `Devtools` (`layer`: the log intake and an MCP server on the app's `HttpRouter`; `layerClient`: the browser side, posting the log and applying travel requests); types `Devtools.Options`, `Devtools.ClientOptions` |
 | `sigil/replay` | `Replay` (a service: `layer`; `goTo`, `back`, `forward`, `resume`, `recording`, `load`, `at`, `steps`), the Schema `Recording`; type `ReplayShape` |
-| `sigil/port` | `Port` (`make`, `app`, `layerSocket`, `layerEventSource`, `serve`, `Status`; types `Port.Port`, `Port.PortHandle`, `Port.Connected`, `Port.Listener`, `Port.ReconnectOptions`, `Port.EventSourceOptions`, `Port.ServeOptions`) |
+| `sigil/port` | `Port` (`make`, `app`, `layerSocket`, `layerEventSource`, `serve`, `Status`, `PortTimeout`; types `Port.RequestOptions`, `Port.Port`, `Port.PortHandle`, `Port.Connected`, `Port.Listener`, `Port.ReconnectOptions`, `Port.EventSourceOptions`, `Port.ServeOptions`) |
 | `sigil/webmcp` | `WebMcp` (`layer`, `layerFor(modelContext)`); types `WebMcp.ToolsOptions`, `WebMcp.ModelContext`, `WebMcp.ModelContextTool`, `WebMcp.ToolResult` |
 | `sigil/test` | `Scene` (`make`: a scene, the app in happy-dom driven as a user drives it; `renderPage`: a server render under the `TestClock`; types `Scene.Scene`, `Scene.Options`, `Scene.Provided`, `Scene.Expectation`, `Scene.Step`, `Scene.StepOptions`, `Scene.StepResult`, `Scene.ServerOptions`), the locators `role`, `label`, `text`, `SceneError`, `check` (a property check of a machine); types `Locator`, `RoleOptions`, `TextMatch`, `CheckOptions` |
 | `@sigil/kit` | `Dialog`, `Tabs`: each has `use` (`yield* Dialog.use(input, { id, tools })` in a component body: the API, one binding per part, and `handle`), and for adapters `machine`, `setup`, `connect` (`connect(handle, setup)`), `parts`, its state/event Schemas and options service |
@@ -302,7 +302,9 @@ Async work stops when what started it goes away, down to the server:
 A port is the one typed door to the outside world (a WebSocket, a widget, the page that embeds the app):
 `const chat = Port.make({ name: "chat", incoming, outgoing })`, both Schemas encoding to JSON (make each a tagged
 union). Inside, a state listens in its `.spawn`: `chat.listen(self, (message) => Event.Heard({ … }))` (leaving the
-state stops it), and a task sends: `yield* chat.send({ _tag: "Say", text })`. Both need `Connected<"chat">`, a
+state stops it; a message mapped to `undefined` is skipped), and a task sends: `yield* chat.send({ _tag: "Say", text })`,
+or asks and waits for the answer: `yield* chat.request(message, { reply: (m) => (m.id === id ? m : undefined), timeout })`
+(listens before it sends, waits for `Open`; no answer in `timeout`, 10 s, fails with `Port.PortTimeout`). Both need `Connected<"chat">`, a
 service like any: unconnected, the app does not compile. Outside, `const app = Port.app(chat)` (provide
 `app.layer`) gives JS land `app.ports.chat.subscribe(fn)` and `app.ports.chat.send(json)` (`false` when rejected;
 sent before the app runs, held until it does); `Port.layerSocket(chat)` connects it to the current `Socket`

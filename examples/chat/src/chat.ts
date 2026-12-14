@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Event, Machine, State, valueMachine } from "sigil/machine"
 import { Port } from "sigil/port"
 import { Route, Router } from "sigil/router"
@@ -19,8 +19,7 @@ export const threadRoute = Route.make(rootRoute, {
 /**
  * The list of conversations and where the connection is. The port is its
  * background work, for as long as the app runs: it keeps the connection open
- * on every page. A port message for something else is `$Other`, which no
- * state takes.
+ * on every page. Port messages for something else are skipped.
  */
 export const SidebarState = State({
   Listing: { threads: Threads, link: Port.Status },
@@ -28,7 +27,6 @@ export const SidebarState = State({
 export const SidebarEvent = Event({
   Received: { threads: Threads },
   Link: { status: Port.Status },
-  $Other: {},
 })
 
 export const sidebarMachine = Machine.make({
@@ -41,7 +39,7 @@ export const sidebarMachine = Machine.make({
     chatPort.listen(self, (message) =>
       message._tag === "Threads"
         ? SidebarEvent.Received({ threads: message.threads })
-        : SidebarEvent.$Other,
+        : undefined,
     ),
   )
   .background(({ self }) =>
@@ -64,7 +62,7 @@ export const ThreadState = State({
   Loading: { id: Schema.String },
   Shown: { id: Schema.String, view: ThreadView },
 })
-export const ThreadEvent = Event({ Received: { view: ThreadView }, $Other: {} })
+export const ThreadEvent = Event({ Received: { view: ThreadView } })
 
 export const threadMachine = Machine.make({
   name: "thread",
@@ -76,13 +74,11 @@ export const threadMachine = Machine.make({
     chatPort.listen(self, (message) =>
       message._tag === "Thread" && message.id === state.id
         ? ThreadEvent.Received({ view: message.view })
-        : ThreadEvent.$Other,
+        : undefined,
     ),
   )
-  .task(
-    ThreadState.Loading,
-    ({ state }) => chatPort.send({ _tag: "Watch", threadId: state.id }),
-    { onSuccess: () => ThreadEvent.$Other },
+  .task(ThreadState.Loading, ({ state }) =>
+    chatPort.send({ _tag: "Watch", threadId: state.id }),
   )
   .on(
     [ThreadState.Loading, ThreadState.Shown],
@@ -104,22 +100,21 @@ const composerFields = {
 
 /**
  * Where a person types. Sending is `Sending`'s task: the field is cleared and
- * the message shows as a bubble at once. The answer comes on the port, keyed
- * by the message's id: `Accepted` (from the front page, with the thread the
- * server made, which `Opening` goes to) or `Refused` (the message goes back
- * in the field, with the reason).
+ * the message shows as a bubble at once. The task asks the server and waits
+ * for its answer, the port message that carries the message's id:
+ * `Accepted` (from the front page, with the thread the server made, which
+ * the task opens) or `Refused` (the message goes back in the field, with the
+ * reason).
  */
 export const ComposerState = State({
   Idle: composerFields,
   Sending: { ...composerFields, id: Schema.String, text: Schema.String },
-  Opening: composerFields,
 })
 export const ComposerEvent = Event({
   Typed: { text: Schema.String },
   Send: { id: Schema.String },
   Sent: { threadId: Schema.String },
   Refused: { message: Schema.String },
-  $Other: {},
 })
 
 export const composerMachine = Machine.make({
@@ -148,42 +143,46 @@ export const composerMachine = Machine.make({
       sent: [...state.sent, { id: event.id, text }],
     })
   })
-  .spawn(ComposerState.Sending, ({ self, state }) =>
-    chatPort.listen(self, (message) =>
-      message._tag === "Accepted" && message.id === state.id
-        ? ComposerEvent.Sent({ threadId: message.threadId })
-        : message._tag === "Refused" && message.id === state.id
-          ? ComposerEvent.Refused({ message: message.message })
-          : ComposerEvent.$Other,
-    ),
-  )
   .task(
     ComposerState.Sending,
     ({ state }) =>
-      chatPort.send({
-        _tag: "Send",
-        threadId: state.threadId,
-        id: state.id,
-        text: state.text,
+      Effect.gen(function* () {
+        const answer = yield* chatPort.request(
+          {
+            _tag: "Send",
+            threadId: state.threadId,
+            id: state.id,
+            text: state.text,
+          },
+          {
+            reply: (message) =>
+              (message._tag === "Accepted" || message._tag === "Refused") &&
+              message.id === state.id
+                ? message
+                : undefined,
+          },
+        )
+        if (answer._tag === "Refused")
+          return ComposerEvent.Refused({ message: answer.message })
+        // The front page's first message made a thread: open it (this page goes).
+        if (state.threadId === null)
+          yield* Router.use((router) =>
+            router.navigate(threadRoute, { params: { id: answer.threadId } }),
+          )
+        return ComposerEvent.Sent({ threadId: answer.threadId })
       }),
-    { onSuccess: () => ComposerEvent.$Other },
+    {
+      onFailure: () =>
+        ComposerEvent.Refused({ message: "The server did not answer." }),
+    },
   )
-  .on(ComposerState.Sending, ComposerEvent.Sent, ({ state, event }) => {
-    const fields = {
+  .on(ComposerState.Sending, ComposerEvent.Sent, ({ state, event }) =>
+    ComposerState.Idle({
       threadId: event.threadId,
       draft: state.draft,
       sent: state.sent,
       error: null,
-    }
-    return state.threadId === null
-      ? ComposerState.Opening(fields)
-      : ComposerState.Idle(fields)
-  })
-  // The front page's first message made a thread: open it (this page goes).
-  .spawn(ComposerState.Opening, ({ state }) =>
-    Router.use((router) =>
-      router.navigate(threadRoute, { params: { id: state.threadId! } }),
-    ),
+    }),
   )
   .on(ComposerState.Sending, ComposerEvent.Refused, ({ state, event }) =>
     ComposerState.Idle({

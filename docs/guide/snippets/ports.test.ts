@@ -108,6 +108,77 @@ it.live("JS land talks to the app through its port", () => {
   }).pipe(Effect.scoped, Effect.provide(ports))
 })
 
+// Who has an email: the app asks, the outside answers with the id it was asked with.
+const directory = Port.make({
+  name: "directory",
+  incoming: Schema.TaggedStruct("Found", {
+    id: Schema.String,
+    name: Schema.String,
+  }),
+  outgoing: Schema.TaggedStruct("Find", {
+    id: Schema.String,
+    email: Schema.String,
+  }),
+})
+
+const InviteState = State({
+  Idle: { name: Schema.NullOr(Schema.String) },
+  Finding: { id: Schema.String, email: Schema.String },
+})
+const InviteEvent = Event({
+  Find: { id: Schema.String, email: Schema.String },
+  Found: { name: Schema.String },
+  Unknown: {},
+})
+
+const invite = Machine.make({
+  name: "invite",
+  state: InviteState,
+  event: InviteEvent,
+  initial: InviteState.Idle({ name: null }),
+})
+  .on(InviteState.Idle, InviteEvent.Find, ({ event }) =>
+    InviteState.Finding(event),
+  )
+  // Asking is a task: it sends, then waits for the answer to this message.
+  .task(
+    InviteState.Finding,
+    ({ state }) =>
+      directory.request(
+        { _tag: "Find", id: state.id, email: state.email },
+        {
+          // The answer: the message that carries the id it was sent with.
+          reply: (message) =>
+            message.id === state.id ? message.name : undefined,
+          timeout: "5 seconds",
+        },
+      ),
+    {
+      onSuccess: (name) => InviteEvent.Found({ name }),
+      // No answer in time: a PortTimeout.
+      onFailure: () => InviteEvent.Unknown,
+    },
+  )
+  .on(InviteState.Finding, InviteEvent.Found, ({ event }) =>
+    InviteState.Idle({ name: event.name }),
+  )
+  .on(InviteState.Finding, InviteEvent.Unknown, () =>
+    InviteState.Idle({ name: null }),
+  )
+
+it.effect("a task asks through a port and gets its answer", () => {
+  const app = Port.app(directory)
+  app.ports.directory.subscribe(({ id }) =>
+    app.ports.directory.send({ _tag: "Found", id, name: "Ada" }),
+  )
+  return Effect.gen(function* () {
+    const handle = yield* Actor.make(invite)
+    handle.send.Find({ id: "f1", email: "ada@example.com" })
+    const done = yield* handle.until((state) => state._tag === "Idle")
+    expect(done).toEqual(InviteState.Idle({ name: "Ada" }))
+  }).pipe(Effect.scoped, Effect.provide(app.layer))
+})
+
 it("connects a port to a WebSocket in Effect land", () => {
   const socket = Port.layerSocket(chat).pipe(
     Layer.provide(Socket.layerWebSocket("wss://chat.example.com/room")),

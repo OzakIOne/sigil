@@ -35,8 +35,10 @@ writer of what it becomes. A WebSocket, a widget or another tab is a port too.
 ## Inside: machines listen and send
 
 A state listens with `port.listen(self, (message) => event)` in its `.spawn`: each message that comes in,
-decoded, becomes an event of the machine, for as long as the state lasts. A message that comes while no state
-listens is dropped. Sending is work, so it is a task: `yield* port.send(message)`, encoded with `outgoing`.
+decoded, becomes an event of the machine, for as long as the state lasts. A message this state does not want
+maps to `undefined` and is skipped, so a port that carries many kinds of messages needs no catch-all event. A
+message that comes while no state listens is dropped. Sending is work, so it is a task: `yield* port.send(message)`,
+encoded with `outgoing`.
 
 ```ts snippets/ports.test.ts
 const room = Machine.make({
@@ -79,6 +81,43 @@ const room = Machine.make({
 `listen` and `send` need the port's `Connected<"chat">` service. Like any service, it joins the machine's,
 then the component's and the view's: an app that renders the room without connecting the port does not
 compile (`SIGIL_MISSING_SERVICE`).
+
+## Asking: a request and its answer
+
+Some messages are questions: the app sends one and waits for the answer to it. `port.request(message, { reply })`
+is that task. It listens first (an answer that comes at once is not missed), waits for the connection to be
+`Open`, sends, and succeeds with the first incoming message that `reply` maps to a value: usually the one that
+carries the id the message was sent with. `reply` returns `undefined` for any other message, which reaches
+the states that listen as usual. No answer within `timeout` (10 s by default) fails the task with a
+`PortTimeout`, so the task says what that becomes (`onFailure`). The answer is an ordinary port message, over
+every connection: a socket, server-sent events with POST, or JS land; it is recorded like any other and held
+while the replay travels.
+
+```ts snippets/ports.test.ts
+  // Asking is a task: it sends, then waits for the answer to this message.
+  .task(
+    InviteState.Finding,
+    ({ state }) =>
+      directory.request(
+        { _tag: "Find", id: state.id, email: state.email },
+        {
+          // The answer: the message that carries the id it was sent with.
+          reply: (message) =>
+            message.id === state.id ? message.name : undefined,
+          timeout: "5 seconds",
+        },
+      ),
+    {
+      onSuccess: (name) => InviteEvent.Found({ name }),
+      // No answer in time: a PortTimeout.
+      onFailure: () => InviteEvent.Unknown,
+    },
+  )
+```
+
+The id is the app's: a field of the message, minted where it is sent (`crypto.randomUUID()`), so the outside
+needs no protocol besides answering with it. The chat example's composer sends a message and opens the
+thread the server made for it in one task (`examples/chat/src/chat.ts`).
 
 ## Outside: JS land and Effect land
 

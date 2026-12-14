@@ -595,3 +595,57 @@ it.live(
       expect(received).toHaveLength(2)
     }).pipe(Effect.scoped, Effect.provide(NodeHttpClient.layerNodeHttp)),
 )
+
+it.live(
+  "a request over SSE and POST opens the stream, waits until it is open, then posts and reads its answer",
+  () =>
+    Effect.gen(function* () {
+      const server = connectionsOf()
+      const origin = yield* startServer(
+        Port.serve(chat, {
+          path: "/chat",
+          events: server.events(),
+          // The answer goes only to the streams open when the POST comes.
+          receive: (message) =>
+            Effect.sync(() => {
+              for (const connection of server.connections)
+                if (!connection.closed)
+                  connection.push({
+                    _tag: "Said",
+                    from: "echo",
+                    text: message.text,
+                  })
+            }),
+        }),
+      )
+      // The stream's GET is slow to reach the server; a POST sent before it opens would be answered to no one.
+      const slowGet = Layer.effect(
+        HttpClient.HttpClient,
+        Effect.map(HttpClient.HttpClient, (client) =>
+          HttpClient.transform(client, (response, request) =>
+            request.method === "GET"
+              ? Effect.delay(response, "150 millis")
+              : response,
+          ),
+        ),
+      ).pipe(Layer.provide(NodeHttpClient.layerNodeHttp))
+      const app = Port.layerEventSource(chat, `${origin}/chat`, {
+        post: `${origin}/chat`,
+      }).pipe(Layer.provide(slowGet))
+      // Nothing listens before: the request alone opens the stream.
+      const echo = yield* chat
+        .request(
+          { _tag: "Say", text: "hello" },
+          {
+            reply: (message) =>
+              message._tag === "Said" && message.text === "hello"
+                ? message.from
+                : undefined,
+            timeout: "2 seconds",
+          },
+        )
+        .pipe(Effect.provide(app))
+      expect(echo).toBe("echo")
+      expect(server.connections).toHaveLength(1)
+    }).pipe(Effect.scoped),
+)

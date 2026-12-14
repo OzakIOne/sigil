@@ -1,6 +1,9 @@
 import {
   Context,
+  Deferred,
+  Duration,
   Effect,
+  Exit,
   FiberHandle,
   Layer,
   Result,
@@ -102,12 +105,26 @@ export interface Port<
   /**
    * Sends `toEvent(message)` to `self` for each message that comes in, until
    * interrupted: yield it in a state's `.spawn`, so leaving the state stops
-   * listening. A message that comes while no state listens is dropped.
+   * listening. `toEvent` returns `undefined` for a message this state does
+   * not want, which is skipped. A message that comes while no state listens
+   * is dropped.
    */
   readonly listen: <E>(
     self: Listener<E>,
-    toEvent: (message: In) => E,
+    toEvent: (message: In) => E | undefined,
   ) => Effect.Effect<never, never, Connected<Name>>
+  /**
+   * Sends `message` and waits for its answer: the first incoming message
+   * that `reply` maps to a value (`undefined` for any other), such as the one
+   * that carries the id the message was sent with. It listens before it
+   * sends, waits for the connection to be `Open`, and fails with
+   * `PortTimeout` when no answer comes within `timeout` (10 s). For a task:
+   * `yield* chat.request(Send({ id, text }), { reply: (m) => m.id === id ? m : undefined })`.
+   */
+  readonly request: <A>(
+    message: Out,
+    options: RequestOptions<In, A>,
+  ) => Effect.Effect<A, PortTimeout, Connected<Name>>
   /**
    * Sends `toEvent(status)` to `self` with the connection's current status,
    * then with each change, until interrupted: yield it in a state's
@@ -119,6 +136,20 @@ export interface Port<
     toEvent: (status: Status) => E,
   ) => Effect.Effect<never, never, Connected<Name>>
 }
+
+/** How `request` recognizes its answer, and how long it waits for it. */
+export interface RequestOptions<In, A> {
+  /** The answer to this request from an incoming message, or `undefined` for a message that is not it. */
+  readonly reply: (message: In) => A | undefined
+  /** How long to wait for the answer, from the send: 10 seconds by default. */
+  readonly timeout?: Duration.Input
+}
+
+/** A port's `request` got no answer in time. */
+export class PortTimeout extends Schema.TaggedError<PortTimeout>()(
+  "PortTimeout",
+  { port: Schema.String, message: Schema.String },
+) {}
 
 /** Any port, including one with no outgoing messages (`never` is not `any`'s). */
 /* eslint-disable typescript/no-explicit-any -- a port's message types are invariant */
@@ -202,8 +233,53 @@ export const make = <
       ),
     listen: (self, toEvent) =>
       holding((channel) =>
-        channel.listen((message) => self.client.send(toEvent(message))),
+        channel.listen((message) => {
+          const event = toEvent(message)
+          if (event !== undefined) self.client.send(event)
+        }),
       ),
+    request: (message, { reply, timeout = "10 seconds" }) =>
+      Effect.flatMap(key, (channel) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const answer = yield* Deferred.make<unknown>()
+            const open = yield* Deferred.make<void>()
+            // Listening first: an answer that comes at once is not missed (and an event source opens).
+            yield* Effect.acquireRelease(
+              Effect.sync(() =>
+                channel.listen((incoming) => {
+                  const value = reply(incoming)
+                  if (value !== undefined)
+                    Deferred.doneUnsafe(answer, Exit.succeed(value))
+                }),
+              ),
+              (stop) => Effect.sync(stop),
+            )
+            yield* Effect.acquireRelease(
+              Effect.sync(() =>
+                channel.watch((status) => {
+                  if (status === "Open") Deferred.doneUnsafe(open, Exit.void)
+                }),
+              ),
+              (stop) => Effect.sync(stop),
+            )
+            yield* Deferred.await(open)
+            yield* Effect.suspend(() => channel.send(encode(message)))
+            return yield* Deferred.await(answer)
+          }),
+        ).pipe(
+          Effect.timeoutOrElse({
+            duration: timeout,
+            orElse: () =>
+              Effect.fail(
+                new PortTimeout({
+                  port: options.name,
+                  message: `no answer within ${Duration.format(Duration.fromInputUnsafe(timeout))}`,
+                }),
+              ),
+          }),
+        ),
+      ) as never,
     status: (self, toEvent) =>
       holding((channel) =>
         channel.watch((status) => self.client.send(toEvent(status))),

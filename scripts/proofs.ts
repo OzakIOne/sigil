@@ -48,6 +48,32 @@ const missing = (service: string): ReadonlyArray<Expected> => [
 
 const proofs: ReadonlyArray<Proof> = [
   {
+    file: "port-request-unhandled-timeout.ts",
+    line: 17,
+    errors: [
+      { code: "TS2769", text: "No overload matches this call." },
+      {
+        code: "TS377003",
+        text: "Missing errors PortTimeout in the expected Effect type.",
+      },
+      {
+        code: "TS7006",
+        text: "Parameter 'text' implicitly has an 'any' type.",
+        line: 21,
+      },
+    ],
+  },
+  {
+    file: "port-listen-maps-to-a-string.ts",
+    line: 7,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Type 'string' is not assignable to type '{ readonly _tag: \"Heard\"; }'.",
+      },
+    ],
+  },
+  {
     file: "port-send-incoming-message.ts",
     line: 4,
     errors: [
