@@ -1,0 +1,21 @@
+{
+  "name": "@sigil/devtools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./panel": "./src/panel.ts"
+  },
+  "dependencies": {
+    "@sigil/design": "workspace:*",
+    "@sigil/kit": "workspace:*",
+    "@sigil/style": "workspace:*",
+    "sigil": "workspace:*",
+    "yumcss": "0.2.0"
+  },
+  "peerDependencies": {
+    "effect": "4.2.0"
+  },
+  "sideEffects": false
+}

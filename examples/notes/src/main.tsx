@@ -1,4 +1,5 @@
 import { BrowserRuntime } from "@effect/platform-browser"
+import { DevtoolsPanel } from "@sigil/devtools"
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Reactivity } from "effect/reactivity"
@@ -36,6 +37,8 @@ const App = Layer.effectDiscard(start(document.getElementById("app")!)).pipe(
   Layer.provide(FetchHttpClient.layer),
   // The chat port, recorded in the session like the machines.
   Layer.provide(ports.layer),
+  // In `vite dev`, the devtools panel (bottom right): actors, event log, router, diagnostics, timeline.
+  Layer.provide(DevtoolsPanel.layer),
   // The session's event log, and time travel in it (the bar under each page).
   Layer.provide(Replay.layer),
   Layer.provide(EventLog.layer()),

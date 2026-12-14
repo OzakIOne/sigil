@@ -27,6 +27,8 @@
     "browser:replay": "node bench/replay-notes.ts",
     "browser:style": "node bench/style-check.ts",
     "browser:webmcp": "node bench/webmcp.ts",
+    "browser:devtools": "node bench/devtools-notes.ts",
+    "browser:hmr": "node bench/hmr-todos.ts",
     "browser:forms": "node bench/forms-check.ts",
     "bench:machines": "node bench/machines.ts"
   },
@@ -36,6 +38,7 @@
     "@effect/tsgo": "0.70.0",
     "@effect/vitest": "4.2.0",
     "@sigil/design": "workspace:*",
+    "@sigil/devtools": "workspace:*",
     "@sigil/effect-ui": "workspace:*",
     "@sigil/jsx": "workspace:*",
     "@sigil/kit": "workspace:*",

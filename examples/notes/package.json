@@ -13,6 +13,7 @@
     "@effect/platform-browser": "4.2.0",
     "@effect/platform-node": "4.2.0",
     "@sigil/design": "workspace:*",
+    "@sigil/devtools": "workspace:*",
     "@sigil/jsx": "workspace:*",
     "@sigil/kit": "workspace:*",
     "effect": "4.2.0",
