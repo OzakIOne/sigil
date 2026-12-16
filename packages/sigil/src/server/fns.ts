@@ -40,6 +40,10 @@ const backTo = (referer: string | undefined): string => {
  *   `Referer`), which the browser loads again with the new data. Fields that
  *   do not decode, or a handler that fails, answer `400` with the reason.
  *
+ * A handler runs with its services on top of the caller's: in a server
+ * render, an RPC call and a form post, it reads the request it serves
+ * (`HttpServerRequest`: cookies, headers).
+ *
  * Needs `Live` (`Live.layer()`), whose `Reactivity` collects the keys, and
  * the services of the handlers and of the pages.
  */
