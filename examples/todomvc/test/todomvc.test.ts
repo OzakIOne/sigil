@@ -1,9 +1,9 @@
 import { it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
-import { HttpRouter } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { Live } from "sigil/server"
 import { expect } from "vitest"
+import { ServerFn } from "sigil/fn"
 import { Router, RouterView } from "sigil/router"
 import { label, role, Scene, text } from "sigil/test"
 import { app } from "../src/pages.ts"
@@ -15,7 +15,7 @@ import {
   type Write,
 } from "../src/Todo.ts"
 import { TodosUnavailable, WriteRefused } from "../src/api.ts"
-import { functions } from "../src/server/backend.ts"
+import { handlers } from "../src/server/backend.ts"
 import { Store } from "../src/server/Store.ts"
 
 /**
@@ -58,8 +58,7 @@ const backend = (start: Todos = []) => {
       })
     }),
   )
-  const layer = functions.pipe(
-    Layer.provide(HttpRouter.layer),
+  const layer = ServerFn.layerInPlace(handlers).pipe(
     Layer.provideMerge(store),
     Layer.provideMerge(Live.layer()),
   )

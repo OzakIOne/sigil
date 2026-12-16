@@ -13,7 +13,8 @@ import {
  *
  * The server entry's `export default` is a Layer of `HttpRouter` routes (its
  * services provided), such as a `GET /*` that answers with `renderDocument`
- * and `serverFns(...)`. `virtual:sigil/template` is the app's `index.html`
+ * and `serverFns(...)` merged in (`Layer.provideMerge`: it gives those
+ * requests their `ServerFns`). `virtual:sigil/template` is the app's `index.html`
  * with Vite's asset tags: the dev one in `vite dev`, the built one after a
  * build.
  *

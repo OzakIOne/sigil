@@ -153,7 +153,7 @@ const attachments = serverFns(
     ),
   ],
   { root: rootRoute, pages: [] },
-).pipe(Layer.provide(Live.layer()))
+).pipe(Layer.provideMerge(Live.layer()))
 ```
 
 A file input left empty posts no file: a `Schema.File` field refuses it (`400` without JavaScript), an optional
@@ -161,9 +161,12 @@ one is absent and an array is empty. The server reads each file into memory befo
 
 ## The server
 
-`serverFns` takes each function's handler (`fn.implement`) and serves them. During a server render, a loader
-that calls one runs its handler in place. It needs `Live.layer()`, the `Reactivity` that collects what a write
-invalidates and tells the other pages over the live channel.
+`serverFns` takes each function's handler (`fn.implement`) and serves them. `ServerFns` is a request service:
+an `HttpRouter` middleware gives it to each request of the routes this Layer is provided to, so during a server
+render a loader that calls a function runs its handler in place, in the request's fiber. It needs `Live.layer()`,
+the `Reactivity` that collects what a write invalidates and tells the other pages over the live channel. The
+handlers' services are merged into the app's Layer (`Layer.provideMerge`): a request reads what the app's Layer
+holds, so `HttpRouter.toWebHandler` and `HttpRouter.serve` refuse an app that leaves one out.
 
 ```ts snippets/server.test.ts
 const backend = serverFns(
@@ -199,6 +202,32 @@ const server = (template: string) =>
   HttpRouter.add("GET", "/*", (request) =>
     renderDocument(request.url, { root: rootRoute, pages, template }),
   ).pipe(Layer.provideMerge(backend))
+```
+
+A handler runs in the request it serves: it reads it (`yield* HttpServerRequest.HttpServerRequest`, its cookies
+and headers) and what a request middleware provides, such as the signed-in user. Provide the middleware to the
+server functions and to the page routes; a call with no request (a render in a test, a background fiber) does not
+compile until something gives it a `ServerFns`: `ServerFn.layerInPlace(handlers)` runs the handlers in place.
+
+```ts snippets/server.test.ts
+class Session extends Context.Service<Session, { readonly user: string }>()(
+  "guide/server/Session",
+) {}
+
+const session = HttpRouter.middleware<{ provides: Session }>()((effect) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest
+    const user = request.cookies["user"] ?? "guest"
+    return yield* Effect.provideService(effect, Session, { user })
+  }),
+).layer
+
+const whoAmI = ServerFn.make("whoAmI", { payload: {}, success: Schema.String })
+
+const signedIn = serverFns(
+  [whoAmI.implement(() => Session.use(({ user }) => Effect.succeed(user)))],
+  { root: rootRoute, pages },
+).pipe(Layer.provide(session))
 ```
 
 With `sigil({ server: "./src/server.ts" })` in `vite.config.ts`, the entry answers page requests in `vite dev`

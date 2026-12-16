@@ -384,7 +384,7 @@ nobody sees the page until it is done), renders `RouterView()` to HTML and embed
 routes with a `schema`, keyed by match id (a route's id is its place in the tree, so both sides agree).
 `start` in the browser lets the router take that state before hydrating, so the view it builds is the one the
 server drew. A server function ([fn/fn.ts](../packages/sigil/src/fn/fn.ts)) is an Effect RPC: its Schemas
-are the contract, `serverFns` serves it and runs it in place during a server render, and its answer is a
+are the contract, `serverFns` serves it and gives each request a `ServerFns` (an `HttpRouter` middleware) that runs it in place, in the request's fiber, during a server render, and its answer is a
 single-flight write. Its form is a plain `POST` of the same payload, so a page works before its script runs.
 `@sigil/vite`'s `server` option serves the server entry in dev and preview and builds it with the client, as
 its server handler: Effect's `NodeHttpServer` (`node`), or `HttpRouter.toWebHandler` (`web`: a Worker's

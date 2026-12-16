@@ -237,6 +237,19 @@ const proofs: ReadonlyArray<Proof> = [
     errors: missing("Notes"),
   },
   {
+    file: "server-fn-outside-request.ts",
+    line: 20,
+    errors: missing("ServerFns"),
+  },
+  {
+    file: "server-fn-handler-missing-service.ts",
+    line: 17,
+    errors: [
+      // `toWebHandler`'s handler then needs the request's context: the missing service.
+      { code: "TS2554", text: "Expected 2 arguments, but got 1." },
+    ],
+  },
+  {
     file: "scene-layer-missing-service.ts",
     line: 17,
     errors: [

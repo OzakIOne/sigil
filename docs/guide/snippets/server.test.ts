@@ -1,6 +1,6 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Layer, Ref, Schema } from "effect"
-import { FetchHttpClient, HttpRouter } from "effect/http"
+import { FetchHttpClient, HttpRouter, HttpServerRequest } from "effect/http"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { h, start } from "sigil/dom"
@@ -140,7 +140,7 @@ const attachments = serverFns(
     ),
   ],
   { root: rootRoute, pages: [] },
-).pipe(Layer.provide(Live.layer()))
+).pipe(Layer.provideMerge(Live.layer()))
 
 // server.ts: the handlers, then the server entry's routes.
 class Db extends Context.Service<
@@ -179,6 +179,26 @@ const server = (template: string) =>
   HttpRouter.add("GET", "/*", (request) =>
     renderDocument(request.url, { root: rootRoute, pages, template }),
   ).pipe(Layer.provideMerge(backend))
+
+// A handler reads the request it serves, and what a request middleware provides.
+class Session extends Context.Service<Session, { readonly user: string }>()(
+  "guide/server/Session",
+) {}
+
+const session = HttpRouter.middleware<{ provides: Session }>()((effect) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest
+    const user = request.cookies["user"] ?? "guest"
+    return yield* Effect.provideService(effect, Session, { user })
+  }),
+).layer
+
+const whoAmI = ServerFn.make("whoAmI", { payload: {}, success: Schema.String })
+
+const signedIn = serverFns(
+  [whoAmI.implement(() => Session.use(({ user }) => Effect.succeed(user)))],
+  { root: rootRoute, pages },
+).pipe(Layer.provide(session))
 
 // main.ts: the browser.
 export const browser = (container: HTMLElement) =>
@@ -382,5 +402,45 @@ it.effect(
       yield* scene
         .expect(role("status"))
         .toHaveText("1 a.txt text/plain: hello")
+    }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "a handler reads the session a middleware made from the request",
+  () =>
+    Effect.gen(function* () {
+      const web = HttpRouter.toWebHandler(
+        signedIn.pipe(
+          Layer.provideMerge(Db.layer),
+          Layer.provideMerge(Live.layer()),
+        ),
+        { disableLogger: true },
+      )
+      yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
+      const fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(
+          new URL(String(input), "http://notes.test"),
+          init,
+        )
+        request.headers.set("cookie", "user=ada")
+        return web.handler(request)
+      }
+      const user = yield* whoAmI({}).pipe(
+        Effect.provide(
+          ServerFn.layerClient.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                FetchHttpClient.layer,
+                Layer.succeed(
+                  FetchHttpClient.Fetch,
+                  fetch as typeof globalThis.fetch,
+                ),
+                Reactivity.layer,
+              ),
+            ),
+          ),
+        ),
+      )
+      expect(user).toBe("ada")
     }).pipe(Effect.scoped),
 )

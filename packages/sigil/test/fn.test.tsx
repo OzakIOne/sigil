@@ -1,12 +1,12 @@
 import { it } from "@effect/vitest"
 import { Effect, Exit, Fiber, Layer, Ref, Schema, Stream } from "effect"
-import { FetchHttpClient, HttpRouter } from "effect/http"
+import { FetchHttpClient } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { ServerFn } from "sigil/fn"
 import { origin } from "sigil/live"
 import { Router, RouterView } from "sigil/router"
-import { Live, renderPage, serverFns } from "sigil/server"
+import { Live, renderPage } from "sigil/server"
 import { label, role, Scene, text } from "sigil/test"
 import {
   addNote,
@@ -25,13 +25,12 @@ import {
  */
 
 it.effect(
-  "a loader that calls a server function runs its handler in place on the server",
+  "outside a request, a loader that calls a server function runs its handler in place",
   () =>
     Effect.gen(function* () {
       const page = yield* renderPage("/notes", options).pipe(
         Effect.provide(
-          serverFns(implementations, options).pipe(
-            Layer.provide(HttpRouter.layer),
+          ServerFn.layerInPlace(implementations).pipe(
             Layer.provideMerge(Layer.mergeAll(Db.layer, Live.layer())),
           ),
         ),

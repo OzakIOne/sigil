@@ -167,7 +167,7 @@ const makeServer = Effect.gen(function* () {
   )
   const web = HttpRouter.toWebHandler(
     serverFns(implementations, options).pipe(
-      Layer.provide(Layer.succeedContext(services)),
+      Layer.provideMerge(Layer.succeedContext(services)),
     ),
     { disableLogger: true },
   )

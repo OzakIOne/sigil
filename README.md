@@ -175,8 +175,8 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 | `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)                                                                                              |
 | `packages/sigil/src/machine` | machines (`Machine.make`, `State`, `Event`, `valueMachine`), their actor, `Actor.make`, `useMachine`: senders, `select`, `project`, `can`, `Elements`; `simulate` |
 | `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                                                                                                      |
-| `packages/sigil/src/server`  | `renderDocument`, `renderPage`, `serverFns`, `singleFlight`, the live channel                                                                                     |
-| `packages/sigil/src/fn`      | server functions: `ServerFn.make`, `layerClient`, `fn.form`                                                                                                       |
+| `packages/sigil/src/server`  | `renderDocument`, `renderPage`, `serverFns` (routes and a request `ServerFns`), `singleFlight`, the live channel                                                  |
+| `packages/sigil/src/fn`      | server functions: `ServerFn.make`, `layerClient`, `layerInPlace`, `fn.form`                                                                                       |
 | `packages/sigil/AGENTS.md`   | the whole public API on one page, with the error codes                                                                                                            |
 | `forbidden/`                 | mistakes that must not compile, checked by `scripts/proofs.ts`                                                                                                    |
 | `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`; their WAI-ARIA tables in `docs/kit/`                                                                                       |

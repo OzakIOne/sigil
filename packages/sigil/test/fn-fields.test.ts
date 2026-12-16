@@ -46,7 +46,7 @@ const server = Effect.gen(function* () {
         ),
       ],
       { root, pages: [] },
-    ).pipe(Layer.provide(Layer.succeedContext(live))),
+    ).pipe(Layer.provideMerge(Layer.succeedContext(live))),
     { disableLogger: true },
   )
   yield* Effect.addFinalizer(() => Effect.promise(() => web.dispose()))

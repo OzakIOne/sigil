@@ -1,6 +1,5 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Layer, Schema } from "effect"
-import { HttpRouter } from "effect/http"
 import { expect } from "vitest"
 import { render } from "sigil/dom"
 import { EventLog } from "sigil/log"
@@ -8,7 +7,7 @@ import { Port } from "sigil/port"
 import { Replay, Recording } from "sigil/replay"
 import { History, Router, RouterView } from "sigil/router"
 import { acrossTabs, chat } from "../src/Chat.ts"
-import { backend } from "../src/backend.ts"
+import { inPlace } from "../src/backend.ts"
 import { pages, rootRoute } from "../src/routes.tsx"
 import { Session } from "../src/Session.ts"
 
@@ -17,8 +16,7 @@ const app = (url: string, channel: string) => {
   const ports = Port.app(chat)
   const tabs = new BroadcastChannel(channel)
   const disconnect = acrossTabs(ports.ports.chat, tabs, "a new tab")
-  const layer = backend.pipe(
-    Layer.provide(HttpRouter.layer),
+  const layer = inPlace.pipe(
     Layer.provideMerge(Layer.mergeAll(Session.layer, History.layerMemory(url))),
     Layer.provideMerge(ports.layer),
     Layer.provideMerge(Layer.fresh(Replay.layer)),

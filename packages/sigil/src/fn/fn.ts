@@ -586,3 +586,41 @@ export const layerClient: Layer.Layer<
     })
   }),
 )
+
+/**
+ * A `ServerFns` outside a request: each call runs its handler in place, in
+ * the caller's fiber, with this Layer's services under the caller's. For a
+ * test that renders pages or drives a scene against the handlers, or a
+ * script; a server serves them with `serverFns`, whose `ServerFns` is the
+ * request's.
+ */
+export const layerInPlace = <
+  const Implementations extends ReadonlyArray<Implementation<unknown>>,
+>(
+  implementations: Implementations,
+): Layer.Layer<
+  ServerFns,
+  never,
+  Implementations extends ReadonlyArray<Implementation<infer R>> ? R : never
+> =>
+  Layer.effect(
+    ServerFns,
+    Effect.map(Effect.context<never>(), (context) => {
+      const byName = new Map(
+        implementations.map((implementation) => [
+          implementation.fn.name,
+          implementation,
+        ]),
+      )
+      return ServerFns.of({
+        call: (fn, input) =>
+          Effect.provideContext(
+            byName.get(fn.name)!.handler(input) as Effect.Effect<
+              unknown,
+              unknown
+            >,
+            context,
+          ),
+      })
+    }),
+  ) as never

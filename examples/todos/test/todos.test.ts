@@ -1,14 +1,13 @@
 import { it } from "@effect/vitest"
 import { Context, Effect, Layer } from "effect"
-import { HttpRouter } from "effect/http"
 import { expect } from "vitest"
 import { render } from "sigil/dom"
 import { History, Router, RouterView } from "sigil/router"
-import { backend } from "../src/backend.ts"
+import { inPlace } from "../src/backend.ts"
 import { pages, rootRoute } from "../src/pages.ts"
 
 /** The server's functions, run in place: the list is kept by the backend. */
-const server = backend.pipe(Layer.provide(HttpRouter.layer))
+const server = inPlace
 
 /** Types into the new-todo field and presses Enter: its form is submitted. */
 const type = (input: HTMLInputElement, value: string) => {
