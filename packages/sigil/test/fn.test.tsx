@@ -73,7 +73,7 @@ it.effect(
       expect(yield* Ref.get(server.db.lists)).toBe(3)
       // The live channel tells other pages, marked as this page's so it skips it.
       const [echo] = yield* Fiber.join(echoes)
-      expect(echo).toContain(`"origin":"${origin}"`)
+      expect(echo).toContain(`"origin":"${origin()}"`)
     }).pipe(Effect.scoped),
 )
 

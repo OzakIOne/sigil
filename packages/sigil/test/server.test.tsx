@@ -543,7 +543,7 @@ it.live(
         const response = yield* client.execute(
           HttpClientRequest.post(
             `http://server.local/rename/1?title=uno&href=/notes/1`,
-          ).pipe(HttpClientRequest.setHeader(originHeader, origin)),
+          ).pipe(HttpClientRequest.setHeader(originHeader, origin())),
         )
         const state = yield* decodeState(yield* response.text)
         expect(state.keys.toSorted()).toEqual(["note:1", "notes"])
@@ -576,7 +576,7 @@ it.live("the live channel skips the echo of this page's own writes", () =>
           ).pipe(HttpClientRequest.setHeader(originHeader, from)),
         )
       // This page sent it: it handled the keys itself, the echo is ignored.
-      yield* rename("uno", origin)
+      yield* rename("uno", origin())
       yield* wait(80)
       expect(page.loads).toEqual([])
       // Another page sent it: the keys reload here.

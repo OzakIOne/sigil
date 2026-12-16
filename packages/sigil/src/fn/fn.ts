@@ -295,7 +295,7 @@ export const make = <
  * `Router`) sends the page's URL, so the answer carries the new data of the
  * page's loaders that the write invalidated, applied with `router.apply`
  * before the call returns; elsewhere the invalidated keys reload what reads
- * them. Its page id (`origin`) goes along, so the live channel's echo of the
+ * them. Its page id (`origin()`) goes along, so the live channel's echo of the
  * write is skipped.
  */
 const isClientError = Schema.is(RpcClientError.RpcClientError)
@@ -342,7 +342,7 @@ export const layerClient: Layer.Layer<
         const router = yield* Effect.serviceOption(Router)
         const { value, state } = yield* send(input).pipe(
           RpcClient.withHeaders({
-            [originHeader]: origin,
+            [originHeader]: origin(),
             ...(Option.isSome(router)
               ? { [hrefHeader]: router.value.location().href }
               : {}),

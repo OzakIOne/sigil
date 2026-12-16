@@ -38,8 +38,13 @@ export const originHeader = "x-sigil-origin"
  * This page's id. Send it as `originHeader` with a write whose keys this page
  * already handled (it invalidated them, or applied the write's
  * `RouterState`): `follow` then ignores the echo of that write.
+ *
+ * Made on the first call, then the same for the page's life: importing this
+ * module generates nothing, so a server runtime that forbids random values in
+ * its global scope (Cloudflare Workers) can load it.
  */
-export const origin: string = SecureRandom.uuidV4Unsafe()
+let made: string | undefined
+export const origin = (): string => (made ??= SecureRandom.uuidV4Unsafe())
 
 export interface FollowOptions {
   /**
@@ -88,7 +93,7 @@ export const follow = (
             )
           if (event.event !== "invalidate") return
           const data = yield* decode(event.data)
-          if (data.origin === origin) return
+          if (data.origin === origin()) return
           yield* note("invalidate", "live", { from: "live", keys: data.keys })
           yield* reactivity.invalidate(data.keys)
         }),
