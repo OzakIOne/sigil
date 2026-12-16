@@ -4,7 +4,7 @@ import { FetchHttpClient, HttpRouter } from "effect/http"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { expect } from "vitest"
 import { h, start } from "sigil/dom"
-import { For } from "sigil/render"
+import { component, For } from "sigil/render"
 import { ServerFn, ServerFnError } from "sigil/fn"
 import { useMachine, valueMachine } from "sigil/machine"
 import { History, Route, Router } from "sigil/router"
@@ -106,6 +106,34 @@ const noteRow = (
     h.button({ ...removeNote.button(remove) }, "Delete"),
   )
 
+// A file field: the form and the call post multipart/form-data.
+const attachFile = ServerFn.make("attachFile", {
+  payload: { id: Schema.Number, file: Schema.File },
+  success: Schema.String,
+})
+
+const attachForm = (
+  note: typeof Note.Type,
+  attach: (input: typeof attachFile.payload.Type) => void,
+) =>
+  h.form(
+    { ...attachFile.form(attach) },
+    h.input({ type: "hidden", name: "id", value: String(note.id) }),
+    h.input({ type: "file", name: "file", "aria-label": "File" }),
+    h.button({ type: "submit" }, "Attach"),
+  )
+
+const attachments = serverFns(
+  [
+    attachFile.implement(({ id, file }) =>
+      Effect.promise(() => file.text()).pipe(
+        Effect.map((text) => `${id} ${file.name} ${file.type}: ${text}`),
+      ),
+    ),
+  ],
+  { root: rootRoute, pages: [] },
+).pipe(Layer.provide(Live.layer()))
+
 // server.ts: the handlers, then the server entry's routes.
 class Db extends Context.Service<
   Db,
@@ -177,7 +205,9 @@ it.effect(
         fetch("/notes").then((r) => r.text()),
       )
       expect(page).toContain("<li>one</li>")
-      expect(page).toContain('<form method="post" action="/_sigil/fn/addNote">')
+      expect(page).toContain(
+        '<form method="post" action="/_sigil/fn/addNote" enctype="application/x-www-form-urlencoded">',
+      )
       expect(page).toContain(
         '<script type="application/json" id="sigil-state">',
       )
@@ -284,5 +314,62 @@ it.live(
       }
       expect(rest).toContain("42 views")
       expect(rest.endsWith("</body></html>")).toBe(true)
+    }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "a file field: the machine's call posts the file, the handler reads its bytes",
+  () =>
+    Effect.gen(function* () {
+      const web = HttpRouter.toWebHandler(attachments, { disableLogger: true })
+      yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
+      const attacher = valueMachine({
+        name: "attach-file",
+        task: {
+          input: attachFile.payload,
+          success: Schema.String,
+          error: ServerFnError,
+          run: ({ input }) => attachFile(input),
+        },
+      })
+      const Attach = component(() =>
+        Effect.gen(function* () {
+          const attach = yield* useMachine(attacher)
+          return h.section(
+            attachForm({ id: 1, title: "one" }, (input) => attach.run(input)),
+            h.output(() => attach.result() ?? ""),
+          )
+        }),
+      )
+      const scene = yield* Scene.make(Attach(), {
+        layers: [
+          ServerFn.layerClient.pipe(
+            Layer.provide(FetchHttpClient.layer),
+            Layer.provide(
+              Layer.succeed(FetchHttpClient.Fetch, ((
+                input: RequestInfo | URL,
+                init?: RequestInit,
+              ) =>
+                web.handler(
+                  new Request(
+                    new URL(String(input), "http://notes.test"),
+                    init,
+                  ),
+                )) as typeof globalThis.fetch),
+            ),
+          ),
+        ],
+      })
+      // Without JavaScript the form posts multipart/form-data.
+      yield* scene
+        .expect(role("form"))
+        .toHaveAttribute("enctype", "multipart/form-data")
+      yield* scene.upload(label("File"), [
+        new File(["hello"], "a.txt", { type: "text/plain" }),
+      ])
+      yield* scene.click(role("button", { name: "Attach" }))
+      yield* scene
+        .expect(role("status"))
+        .toHaveText("1 a.txt text/plain: hello")
     }).pipe(Effect.scoped),
 )

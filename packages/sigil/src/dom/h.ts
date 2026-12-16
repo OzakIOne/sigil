@@ -88,6 +88,8 @@ interface ElementProps {
     readonly value?: Reactive<string | number>
     readonly formaction?: Reactive<string>
     readonly formmethod?: "get" | "post" | "dialog"
+    readonly formenctype?:
+      "application/x-www-form-urlencoded" | "multipart/form-data" | "text/plain"
     readonly formnovalidate?: boolean
   }
   readonly input: FieldProps & {
@@ -104,6 +106,9 @@ interface ElementProps {
     readonly maxlength?: number
     readonly pattern?: string
     readonly formaction?: Reactive<string>
+    /** A file input: the files it takes (`image/*`, `.pdf`) and whether more than one. */
+    readonly accept?: string
+    readonly multiple?: boolean
   }
   readonly textarea: FieldProps & {
     readonly value?: Reactive<string>

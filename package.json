@@ -30,6 +30,7 @@
     "browser:devtools": "node bench/devtools-notes.ts",
     "browser:hmr": "node bench/hmr-todos.ts",
     "browser:forms": "node bench/forms-check.ts",
+    "browser:upload": "node bench/upload-check.ts",
     "bench:machines": "node bench/machines.ts",
     "check:pack": "node scripts/pack-check.ts"
   },

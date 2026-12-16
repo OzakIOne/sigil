@@ -26,7 +26,7 @@ it.effect(
       // The page's forms post to the server functions.
       const empty = yield* text("/")
       expect(empty).toContain(
-        '<form method="post" action="/_sigil/fn/addTodo">',
+        '<form method="post" action="/_sigil/fn/addTodo" enctype="application/x-www-form-urlencoded">',
       )
       const added = yield* Effect.promise(() =>
         call(

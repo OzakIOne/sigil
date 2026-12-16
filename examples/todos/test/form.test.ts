@@ -29,7 +29,9 @@ it.effect(
       const page = yield* request("/")
       const html = yield* Effect.promise(() => page.text())
       // The form posts to the server function, the field named as its payload.
-      expect(html).toContain('<form method="post" action="/_sigil/fn/addTodo">')
+      expect(html).toContain(
+        '<form method="post" action="/_sigil/fn/addTodo" enctype="application/x-www-form-urlencoded">',
+      )
       expect(html).toContain('name="title"')
       const posted = yield* request("/_sigil/fn/addTodo", {
         method: "POST",

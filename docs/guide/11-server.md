@@ -109,6 +109,48 @@ const noteRow = (
 Save posts `id=1&pinned=on` to `pinNote`, which gets `{ id: 1, pinned: true }`; Delete posts the same fields to
 `removeNote`, which gets `{ id: 1 }`. A TodoMVC row is one such form, with a toggle and a delete button.
 
+### Uploads
+
+A payload field that is a `Schema.File` (optional, or a `Schema.Array(Schema.File)` for several) makes the
+function an **upload**: its form gets `enctype="multipart/form-data"`, so without JavaScript the browser posts
+the file input's files, and with JavaScript `send` gets each `File` as the input chose it. The call from the
+browser posts `multipart/form-data` to `/_sigil/fn/<name>` instead of the JSON RPC: the other fields as JSON in
+one part, each file in a part named by its field. Its answer is the RPC's, so a typed failure, single flight
+and the invalidated keys work as for any call. The handler gets a web `File`: `name`, `type`, `size`, and its
+bytes with `file.text()`, `file.arrayBuffer()` or `file.stream()`.
+
+```ts snippets/server.test.ts
+const attachFile = ServerFn.make("attachFile", {
+  payload: { id: Schema.Number, file: Schema.File },
+  success: Schema.String,
+})
+
+const attachForm = (
+  note: typeof Note.Type,
+  attach: (input: typeof attachFile.payload.Type) => void,
+) =>
+  h.form(
+    { ...attachFile.form(attach) },
+    h.input({ type: "hidden", name: "id", value: String(note.id) }),
+    h.input({ type: "file", name: "file", "aria-label": "File" }),
+    h.button({ type: "submit" }, "Attach"),
+  )
+
+const attachments = serverFns(
+  [
+    attachFile.implement(({ id, file }) =>
+      Effect.promise(() => file.text()).pipe(
+        Effect.map((text) => `${id} ${file.name} ${file.type}: ${text}`),
+      ),
+    ),
+  ],
+  { root: rootRoute, pages: [] },
+).pipe(Layer.provide(Live.layer()))
+```
+
+A file input left empty posts no file: a `Schema.File` field refuses it (`400` without JavaScript), an optional
+one is absent and an array is empty. The server reads each file into memory before the handler runs.
+
 ## The server
 
 `serverFns` takes each function's handler (`fn.implement`) and serves them. During a server render, a loader
