@@ -761,7 +761,14 @@ export function members(
       )
 }
 
-/** Renders `children` while `when` is truthy, else `fallback`. */
+/**
+ * Renders `children` while `when` is truthy, else `fallback`.
+ *
+ * A function `fallback` is an accessor, like any function child: it becomes a
+ * reactive region, so a signal it reads while building reruns it and rebuilds
+ * the whole fallback, descendants included. Pass a built view, or keep signal
+ * reads in inner accessors or components when only part of it should update.
+ */
 export const Show = <
   T,
   V extends AnyContent,
