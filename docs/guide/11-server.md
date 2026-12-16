@@ -31,6 +31,14 @@ const notesRoute = Route.make(rootRoute, {
   loader: () => listNotes({}),
   schema: Schema.Array(Note),
   reactivityKeys: () => [key("notes")],
+  // The page's head: the server writes it in the template, the browser keeps it in sync.
+  meta: ({ data }) => ({
+    title: "Notes",
+    description: `${data?.length ?? 0} notes`,
+    canonical: "https://notes.test/notes",
+    alternates: [{ hreflang: "fr", href: "https://notes.test/fr/notes" }],
+    jsonLd: [{ "@type": "CollectionPage", name: "Notes" }],
+  }),
 })
 ```
 
@@ -182,8 +190,8 @@ const backend = serverFns(
 ```
 
 The server entry's `export default` is a Layer of `HttpRouter` routes. `renderDocument` answers a page request:
-the page's HTML at the template's `<!--app-->` marker, the loader data the browser starts from, the route's
-title, a `302` for a redirect and a `404` for a URL nothing matches. A route that loads without a `schema`
+the page's HTML at the template's `<!--app-->` marker, the loader data the browser starts from, the page's
+head (below), a `302` for a redirect and a `404` for a URL nothing matches. A route that loads without a `schema`
 logs `SIGIL_DATA_NOT_SENT`: its data cannot go in the page, so the browser loads it again.
 
 ```ts snippets/server.test.ts
@@ -235,6 +243,21 @@ What it holds is per isolate too: `Live.layer()`'s invalidations reach the brows
 channel, and the `EventLog` and `Replay` record what ran there; a write served by another isolate is not seen.
 Keep shared data in a store all isolates reach (D1, KV, a Durable Object).
 
+## The head
+
+A route's `meta` gives the page's **head**: `title`, `description`, `canonical`, `alternates` (`hreflang`
+links, `x-default` included) and `jsonLd` (structured data, a list of JSON values), as `notesRoute` above
+does.
+
+The head is made from the shown matches' `meta`, root first: for `title`, `description`, `canonical` and
+`alternates` the deepest route that gives one wins, and `jsonLd` adds up (a layout's `Organization`, then the
+page's `Article`). `renderDocument` writes `<title>`, `<meta name="description">`, `<link rel="canonical">`,
+`<link rel="alternate" hreflang>` and one `<script type="application/ld+json">` per entry, escaped (attribute
+values, and `<` in JSON-LD), in place of the template's tags of the same kind; a kind the head leaves out keeps
+the template's, and one the template lacks goes before `</head>`. `renderPage` returns it as `head`. In the
+browser, `RouterView()` keeps `document.head` in sync on every navigation: it adopts the server's tags, and
+removes those it wrote for a page when the next page leaves that kind out.
+
 ## The browser
 
 `start(container)` waits until the router has settled on the server's data and hydrates `RouterView()`: it
@@ -264,7 +287,7 @@ const noteRoute = Route.make(rootRoute, {
 })```
 
 The navigation settles first, so a redirect, a `404` or a failed loader is decided before the first byte. Then
-the first chunk goes out: the template with the route's title, the page drawn with what loaded (`counting
+the first chunk goes out: the template with the page's head, the page drawn with what loaded (`counting
 views`), and the router state with `views` marked `pending`. When `views` resolves, a second chunk carries its
 value, encoded with the route's `schema` (a struct, so each field can be sent alone), and the HTML it changed.
 An inline script puts that HTML in the page until `start` runs; `start` hydrates with the values that arrived

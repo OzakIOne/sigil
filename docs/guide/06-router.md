@@ -169,6 +169,13 @@ sends their values with the route's `schema`, which describes the data with each
 the browser shows them without loading. See
 [router-defer.test.tsx](../../packages/sigil/test/router-defer.test.tsx).
 
+## The head
+
+A route's `meta: ({ params, data }) => ({ title, description, canonical, alternates, jsonLd, breadcrumb })` gives
+the page's head: the deepest route that gives a field wins, and `jsonLd` adds up. `RouterView()` keeps
+`document.head` in sync with it on every navigation, and the server writes it in the page; see
+[Server](11-server.md#the-head).
+
 ## Failures
 
 A `beforeLoad` or `loader` that fails with a typed error shows its page's `error`, given as the third

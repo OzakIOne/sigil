@@ -31,6 +31,7 @@
     "browser:hmr": "node bench/hmr-todos.ts",
     "browser:forms": "node bench/forms-check.ts",
     "browser:upload": "node bench/upload-check.ts",
+    "browser:head": "node bench/head-notes.ts",
     "bench:machines": "node bench/machines.ts",
     "check:pack": "node scripts/pack-check.ts"
   },

@@ -519,7 +519,7 @@ describe("server rendering", () => {
     Effect.gen(function* () {
       const page = yield* Scene.renderPage("/slow", { root, pages })
       expect(page.status).toBe(200)
-      expect(page.title).toBe("Slow")
+      expect(page.head.title).toBe("Slow")
       expect(page.html).toContain("<h1>loaded after 5 s</h1>")
       expect(yield* Clock.currentTimeMillis).toBe(5000)
     }),

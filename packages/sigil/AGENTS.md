@@ -97,7 +97,7 @@ Inside the repo each entry resolves to its `src/*.ts`. Outside it, an app instal
 | `sigil/dom` | `h`, `render`, `renderUnsafe`, `hydrate` (adopts `renderToString` HTML), `start` (`start(el)`: in a page `renderDocument` sent, settles the router on its state and hydrates `RouterView()`; elsewhere renders it), `normalize` (a binding as web props), `domEffects` (the browser's `HostEffects`), `keyPress`. Components and views come from `sigil/render`: one import path per name |
 | `sigil/tree` | `renderTree`, `renderTreeUnsafe`, `renderToString` (an Effect), `toHtml`, `textOf`, `findAll` |
 | `sigil/host` | for host and adapter authors, not apps: `view`, `element`, `nodes`, `isView`, `mount` (`mount(host, view, container)`), `mountUnsafe`, `makeRuntime`, `withHost`, `inertEffects`, the owner tree (`owner`, `getOwner`, `runWithOwner`), a handle's pieces for another renderer (`makeSenders`, `makeElements`), `domHost`, `treeHost`, `makeElement`, `makeRoot`; types `Host`, `HostNode`, `Props`, `Content`, `Owner`, `Handler`, `EventProp`, `TreeNode`, `TreeElement`, `TreeText`, `TreeMarker`, `TreeFragment`, `TreeParent` |
-| `sigil/router` | `Route` (`root`, `make`, `page`, `lazy`, `keys`, `withDefault`, `redirect`, `notFound`, `Redirect`, `NotFound`; types `MatchHandle`, `Parsed`, `PageErrorProps`, `RouteError`), `Router` (a service: `layer`, `block`), `RouterState`, `History` (a service: `layerBrowser`, `layerMemory`), `RouterView`, `Outlet`, `Link`; types `RouterShape`, `RouterOptions`, `Defaults`, `Location` |
+| `sigil/router` | `Route` (`root`, `make`, `page`, `lazy`, `keys`, `withDefault`, `redirect`, `notFound`, `Redirect`, `NotFound`; types `MatchHandle`, `Parsed`, `PageErrorProps`, `RouteError`), `Router` (a service: `layer`, `block`), `RouterState`, `History` (a service: `layerBrowser`, `layerMemory`), `RouterView`, `Outlet`, `Link`; types `Route.Head`, `Route.RouteMeta`, `RouterShape`, `RouterOptions`, `Defaults`, `Location` |
 | `sigil/machine` | `Machine` (`make`; the builder: `on`, `when`, `reenter`, `reenterWhen`, `onAny`, `immediate`, `spawn`, `task`, `timeout`, `each`, `background`, `postpone`, `final`), `State`, `Event` (Schema tagged unions with a constructor per variant), `Actor` (`make`: a machine run by a Scope, outside a component), `useMachine` (`Actor.make` in a component body; returns a `MachineHandle`: `state`, `select`, `project`, `until`, `send` (the senders), `can`, `matches`, `elements`; for a value machine `select` / `project` read the value, and it adds `value`, and with `task`: `run`, `running`, `result`, `error`, `reset`), `simulate` (`simulate(machine, events, { input } \| { from })`: transitions only), `valueMachine`, `anatomy`, `Elements`; types `MachineHandle`, `HandleOf`, `Handle`, `Can`, `Readers`, `Senders`, `EventFields`, `Tagged`, `Variant`, `Variants`, `VariantsOf`, `Constructors`, `Projected`, `KeyOf`, `UseMachineOptions`, `ValueMachine`, `ValueOptions`, `ValueEvents`, `ValueHandlers`, `ValueEvent`, `ValueTask`, `TaskContext`, `TaskEvent`, `ValueState`, `ValueIdle`, `ValueHandle`, `WorkingValueHandle`, `ValueHandleOf` |
 | `sigil/query` | `Query` (`make`: `get` for loaders, `use` for component bodies), `QueryClient` (a service: `layer`) |
 | `sigil/live` | `follow` (the browser side of the live channel), `Invalidation`, `origin` (`origin()`: this page's id, made on the first call), `originHeader`, `layerCrossTab` (a `Reactivity` shared by the app's tabs) |
@@ -195,7 +195,9 @@ that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gi
 any app service, which `Router.layer` then requires); `errorComponent` is the root's only: the app's fallback for defects and typed failures no page's `error` shows,
 given the `Cause`). A page's typed failures: `Route.page(route, page, { error: ({ error, cause, reset }) => … })`,
 `error` typed by the route's and its parents' `loader` / `beforeLoad` failures (a route without page passes them
-to the page below), `meta` (`title`, `breadcrumb`),
+to the page below), `meta` (`({ params, data }) => ({ title, description, canonical, alternates: [{ hreflang, href }], jsonLd: [json], breadcrumb })`:
+the page's **head**, made from the shown matches' meta: the deepest route giving a field wins, `jsonLd` adds up;
+`RouterView()` keeps `document.head` in sync on each navigation, adopting the server's tags),
 `staleTime`, `preloadStaleTime`, `gcTime`, `pendingMs`, `pendingMinMs`. The router (`yield* Router`) has the
 accessors `location`, `matches`, `pending`, `pendingLocation`, `notFound`, `meta`; `parse(href)`; the Effects `navigate(route, {
 params, search, hash, replace, resetScroll })` (`resetScroll: false`, also on `Link` and `setSearch`, keeps the window's scroll on a push; Back and forward restore the window and each element with a `data-scroll-restoration-id`), `preload(route, …)`, `cancelPreload(route, …)`, `invalidate`, `refresh`,
@@ -227,13 +229,16 @@ id. `Router.layer` needs a `Reactivity`
   `.task` runs the write and sends `Added` or `Failed` (`onFailure`), and `Failed`'s transition drops it.
 - **Server**: give routes a `schema` for their data (a route that loads without one logs `SIGIL_DATA_NOT_SENT`).
   `renderDocument(href, { root, pages, template })` is the response to a page request, streamed: status (302
-  redirect, 404 not found, 500) and escaped title decided before the first byte, then the page's HTML at the
+  redirect, 404 not found, 500) and the page's head decided before the first byte (`<title>`,
+  `<meta name="description">`, `<link rel="canonical">`, `<link rel="alternate" hreflang>`,
+  `<script type="application/ld+json">`, escaped, in place of the template's tags of the same kind, else
+  before `</head>`; a kind the head leaves out keeps the template's), then the page's HTML at the
   template's `<!--app-->` marker with each `defer` field still loading drawn pending, and its state; each field
   follows as it settles (value encoded with the route's struct `schema`, plus the HTML it changed). The
   template's module scripts move after the page, `async`. The request's Scope owns the loads (a disconnect
   interrupts them). In the browser, `start(document.getElementById("app")!)` (with `Router.layer`) runs no loader
   for that page and hydrates `RouterView()` with the fields that arrived; later ones update the hydrated view.
-  `renderPage(href, { root, pages })` waits for every field: the same render as data (`status`, `location`, `html`, `title`, `state`; `stateScript(state)`). A raw HTML
+  `renderPage(href, { root, pages })` waits for every field: the same render as data (`status`, `location`, `html`, `head`, `state`; `stateScript(state)`). A raw HTML
   prop, `innerHTML`, is set by the DOM, printed as is by the server, and adopted without comparing.
 - **Server functions**: `const addNote = ServerFn.make("addNote", { payload: { title: Schema.String }, success: Note, error })`
   in a module both sides import. On the server, `serverFns([addNote.implement(({ title }) => …)], { root, pages })`

@@ -31,7 +31,17 @@ export const rootRoute = Route.root({
     </div>
   ),
   notFoundComponent: () => <p>Nothing here.</p>,
-  meta: () => ({ title: "sigil notes" }),
+  meta: () => ({
+    title: "sigil notes",
+    description: "Notes that sync across tabs and devices.",
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        name: "sigil notes",
+      },
+    ],
+  }),
 })
 
 export const indexRoute = Route.make(rootRoute, {
@@ -62,8 +72,16 @@ export const noteRoute = Route.make(notesRoute, {
   schema: Note,
   reactivityKeys: ({ params }) => [key("note", params.id)],
   notFoundComponent: () => <p>That note does not exist.</p>,
-  meta: ({ data }) =>
-    data === undefined ? {} : { breadcrumb: data.title, title: data.title },
+  meta: ({ params, data }) => ({
+    canonical: `/notes/${params.id}`,
+    ...(data === undefined
+      ? {}
+      : {
+          breadcrumb: data.title,
+          title: data.title,
+          description: `The note "${data.title}".`,
+        }),
+  }),
 })
 
 export const searchRoute = Route.make(rootRoute, {

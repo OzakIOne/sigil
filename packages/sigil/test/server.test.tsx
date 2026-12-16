@@ -374,7 +374,7 @@ it.effect(
       Effect.gen(function* () {
         const page = yield* renderPage("/notes/1", options)
         expect(page.status).toBe(200)
-        expect(page.title).toBe("one")
+        expect(page.head.title).toBe("one")
         const container = document.createElement("div")
         container.innerHTML = page.html
         expect(text(container)).toEqual({ list: "one,two", note: "one" })

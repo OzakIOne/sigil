@@ -22,7 +22,9 @@ it.effect(
     Effect.gen(function* () {
       const page = yield* serve("/stories/101")
       expect(page.status).toBe(200)
-      expect(page.title).toBe("Sigil ships a Hacker News clone | Hacker News")
+      expect(page.head.title).toBe(
+        "Sigil ships a Hacker News clone | Hacker News",
+      )
       // HN's HTML, printed unescaped (`innerHTML`).
       expect(page.html).toContain("Fine-grained updates <i>and</i> machines.")
       expect(page.html).toContain('aria-label="Collapse the replies to carol"')

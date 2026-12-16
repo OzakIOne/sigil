@@ -16,6 +16,7 @@ import {
   view,
   withRuntime,
 } from "../render/view.ts"
+import { type HeadKind, headOf, syncHead } from "./head.ts"
 import type { Location } from "./history.ts"
 import {
   type AnyRoute,
@@ -191,7 +192,8 @@ export const Outlet: () => View<string, never, Scope.Scope> = component(
  * The root of a routed app: renders the matches of the `Router` service,
  * runs pages with the services `Router.layer` was given (and the renderer's
  * `HostEffects`), and keeps the
- * document title in sync. It needs `Router`, so a missing one is a type error
+ * document's head (title, description, canonical, alternates, JSON-LD) in
+ * sync with the shown matches' `meta`. It needs `Router`, so a missing one is a type error
  * at `render`.
  */
 export const RouterView = (): View<string, never, Router> =>
@@ -215,13 +217,10 @@ export const RouterView = (): View<string, never, Router> =>
             : routed
         }),
       () => {
+        const written = new Set<HeadKind>()
         watch(() => {
-          const titles = router
-            .meta()
-            .flatMap((meta) => (meta.title === undefined ? [] : [meta.title]))
-          const title = titles[titles.length - 1]
-          if (title !== undefined && typeof document !== "undefined")
-            document.title = title
+          const head = headOf(router.meta())
+          if (typeof document !== "undefined") syncHead(document, head, written)
         })
         return nodes(MatchAt(router, 0))
       },

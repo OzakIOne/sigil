@@ -20,7 +20,15 @@ import {
 import { diagnose } from "../diagnostics/index.ts"
 import { RouterView } from "../router/components.ts"
 import { History, type Location } from "../router/history.ts"
-import type { Page } from "../router/route.ts"
+import {
+  type HeadKind,
+  type HeadTag,
+  headKinds,
+  headOf,
+  isKind,
+  tagsOf,
+} from "../router/head.ts"
+import type { Head, Page } from "../router/route.ts"
 import {
   type PagesServices,
   Router,
@@ -61,8 +69,8 @@ export interface Rendered {
   readonly location: string | undefined
   /** The body of the app's container; empty for a redirect. */
   readonly html: string
-  /** The last route `meta` title. */
-  readonly title: string | undefined
+  /** The page's head, from the shown matches' `meta` (empty for a redirect). */
+  readonly head: Head
   readonly state: RouterState
 }
 
@@ -127,13 +135,6 @@ const statusOf = (router: RouterShape): number => {
   if (statuses.includes("error")) return 500
   return 200
 }
-
-/** The last route `meta` title. */
-const titleOf = (router: RouterShape): string | undefined =>
-  router
-    .meta()
-    .flatMap((meta) => (meta.title === undefined ? [] : [meta.title]))
-    .at(-1)
 
 /** The live channel's id before the loaders run, when `Live` is provided. */
 const liveId: Effect.Effect<string | undefined> = Effect.flatMap(
@@ -207,7 +208,7 @@ const warnUnsent = (unsent: ReadonlyArray<string>, href: string) =>
 
 /**
  * Renders the app at `href` as data, once every deferred field has settled:
- * the status, the HTML of `RouterView()`, the title, and the state to embed
+ * the status, the HTML of `RouterView()`, the head, and the state to embed
  * with `stateScript`. With `Live` provided, the state carries the live
  * channel's id from before the loaders ran, so a page that follows from it
  * misses no write. A page request is answered by `renderDocument`, which
@@ -226,7 +227,7 @@ export const renderPage = <const Pages extends ReadonlyArray<Page<unknown>>>(
           status: 302,
           location: redirect,
           html: "",
-          title: undefined,
+          head: {},
           state: { matches: [], keys: [] },
         }
       yield* internalsOf(router).awaitDeferred
@@ -240,7 +241,7 @@ export const renderPage = <const Pages extends ReadonlyArray<Page<unknown>>>(
         status: statusOf(router),
         location: undefined,
         html,
-        title: titleOf(router),
+        head: headOf(router.meta()),
         state:
           live === undefined
             ? { matches, keys: [] }
@@ -258,48 +259,114 @@ export const stateScript = (state: RouterState): string =>
 const escapeText = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 
+const escapeAttribute = (text: string) =>
+  escapeText(text).replace(/"/g, "&quot;")
+
+const printTag = (tag: HeadTag): string =>
+  `<${tag.name}${tag.attributes
+    .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
+    .join("")}>${tag.name === "script" ? `${tag.text ?? ""}</script>` : ""}`
+
+/** A `<meta>` or `<link>` tag, or a `<script>` with its content. */
+const headTag = /<(meta|link)\b[^>]*>|<script\b[^>]*>[\s\S]*?<\/script>/gi
+
+/** The attributes of a tag's opening, by lower-case name. */
+const attributesOf = (tag: string): Map<string, string> => {
+  const opening = tag.slice(0, tag.indexOf(">"))
+  const attributes = new Map<string, string>()
+  for (const [, name, double, single, bare] of opening.matchAll(
+    /\s([^\s="'>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g,
+  ))
+    attributes.set(name!.toLowerCase(), double ?? single ?? bare ?? "")
+  return attributes
+}
+
+/**
+ * `template` with one kind of head tags in place of its own: the first one
+ * it has is replaced, the others removed; with none, they go before
+ * `</head>`.
+ */
+const withTags = (template: string, kind: HeadKind, tags: string): string => {
+  let placed = false
+  const replaced = template.replace(headTag, (tag) => {
+    const name = /^<(\w+)/.exec(tag)![1]!.toLowerCase()
+    const attributes = attributesOf(tag)
+    if (!isKind(kind, name, (attribute) => attributes.get(attribute)))
+      return tag
+    if (placed) return ""
+    placed = true
+    return tags
+  })
+  if (placed) return replaced
+  return template.includes("</head>")
+    ? template.replace("</head>", () => `${tags}</head>`)
+    : tags + template
+}
+
+/**
+ * `template` with `head`: its `<title>` and, for each kind the head defines
+ * (description, canonical, alternates, JSON-LD), its tags in place of the
+ * template's. Attribute values are escaped, and `<` in JSON-LD, so a value
+ * cannot end its tag.
+ */
+const withHead = (template: string, head: Head): string => {
+  let out = template
+  if (head.title !== undefined) {
+    const tag = `<title>${escapeText(head.title)}</title>`
+    const titled = /<title>[\s\S]*?<\/title>/
+    // Functions as replacements, so `$&` in the title stays as it is.
+    out = titled.test(out)
+      ? out.replace(titled, () => tag)
+      : out.includes("</head>")
+        ? out.replace("</head>", () => `${tag}</head>`)
+        : tag + out
+  }
+  for (const kind of headKinds) {
+    const tags = tagsOf(head, kind)
+    if (tags !== undefined)
+      out = withTags(out, kind, tags.map(printTag).join(""))
+  }
+  return out
+}
+
 /** A module script with a `src` (an entry such as Vite's), with what follows it on its line. */
 const moduleScript = /<script\b([^>]*)>\s*<\/script>[^\S\n]*\n?/g
 
 /**
- * `template` around the page: what goes before its HTML (with the title in
- * `<title>`), what goes after it up to `</body>`, where the streamed chunks
+ * `template` around the page: what goes before its HTML (with the page's
+ * head, `withHead`), what goes after it up to `</body>`, where the streamed chunks
  * go, and the rest. Its module scripts with a `src` go at the end of `after`,
  * `async`: the app's code runs once it has loaded, after the page's HTML,
  * while the rest of the page streams (deferred, it would wait for the end).
  */
 const partsOf = (
   template: string,
-  title: string | undefined,
+  head: Head,
 ): {
   readonly before: string
   readonly after: string
   readonly end: string
 } => {
   const scripts: Array<string> = []
-  const moved = template.replace(moduleScript, (tag, attributes: string) => {
-    if (!/\btype=["']?module\b/.test(attributes) || !/\bsrc=/.test(attributes))
-      return tag
-    scripts.push(
-      /\basync\b/.test(attributes)
-        ? `<script${attributes}></script>`
-        : `<script${attributes} async></script>`,
-    )
-    return ""
-  })
+  const moved = withHead(template, head).replace(
+    moduleScript,
+    (tag, attributes: string) => {
+      if (
+        !/\btype=["']?module\b/.test(attributes) ||
+        !/\bsrc=/.test(attributes)
+      )
+        return tag
+      scripts.push(
+        /\basync\b/.test(attributes)
+          ? `<script${attributes}></script>`
+          : `<script${attributes} async></script>`,
+      )
+      return ""
+    },
+  )
   const marker = moved.indexOf("<!--app-->")
-  let before = moved.slice(0, marker)
-  let rest = moved.slice(marker + "<!--app-->".length)
-  if (title !== undefined) {
-    const tag = `<title>${escapeText(title)}</title>`
-    const titled = /<title>[\s\S]*?<\/title>/
-    // Functions as replacements, so `$&` in the title stays as it is.
-    if (titled.test(before)) before = before.replace(titled, () => tag)
-    else if (titled.test(rest)) rest = rest.replace(titled, () => tag)
-    else if (before.includes("</head>"))
-      before = before.replace("</head>", () => `${tag}</head>`)
-    else before = tag + before
-  }
+  const before = moved.slice(0, marker)
+  const rest = moved.slice(marker + "<!--app-->".length)
   const body = rest.lastIndexOf("</body>")
   const after = body < 0 ? rest : rest.slice(0, body)
   return {
@@ -314,8 +381,9 @@ const partsOf = (
  * inside `template`, the app's `index.html`. The navigation settles first, so
  * a redirect (302), a URL nothing matches or a `NotFound` (404) and a failed
  * loader (500) are decided before the first byte. Then the first chunk goes
- * out: the template up to `</body>` with the last route title, escaped, in
- * `<title>`, the page's HTML at the `<!--app-->` marker (inside the app's
+ * out: the template up to `</body>` with the page's head (the shown matches'
+ * `meta`: title, description, canonical, alternates, JSON-LD; escaped) in
+ * place of the template's tags of the same kind, the page's HTML at the `<!--app-->` marker (inside the app's
  * container) drawn with what has loaded (each deferred field still loading
  * shows its pending view), and the state the browser starts from. Each
  * deferred field (a route's `defer`) follows as it settles: its value encoded
@@ -353,7 +421,7 @@ export const renderDocument = <
     yield* warnUnsent(unsent, href)
     const state: RouterState =
       live === undefined ? { matches, keys: [] } : { matches, keys: [], live }
-    const parts = partsOf(options.template, titleOf(router))
+    const parts = partsOf(options.template, headOf(router.meta()))
     let swaps = 0
     const next = () => ++swaps
     // A field that failed before the page was drawn: the page shows its

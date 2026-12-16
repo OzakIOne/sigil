@@ -284,7 +284,11 @@ export interface RouteOptions<
   readonly gcTime?: number
   readonly pendingMs?: number
   readonly pendingMinMs?: number
-  /** Arbitrary typed metadata, such as a breadcrumb label. */
+  /**
+   * The route's head entries (`title`, `description`, `canonical`,
+   * `alternates`, `jsonLd`) and its `breadcrumb`. The shown matches' meta
+   * make the page's head (see `Head`).
+   */
   readonly meta?: (args: {
     readonly params: Params
     readonly data: Shown<NoInfer<Data>, NoInfer<Def>> | undefined
@@ -307,8 +311,31 @@ export type AnyRouteOptions = RouteOptions<
   any
 >
 
-export interface RouteMeta {
+/**
+ * A page's head: what the server puts in the document's `<head>` and the
+ * browser keeps in sync on each navigation. Made from the shown matches'
+ * `meta`, root first: for `title`, `description`, `canonical` and
+ * `alternates` the deepest route that defines one wins; `jsonLd` is every
+ * match's entries, in order (a layout's `Organization` beside a page's
+ * `Article`).
+ */
+export interface Head {
+  /** `<title>`. */
   readonly title?: string
+  /** `<meta name="description" content>`. */
+  readonly description?: string
+  /** `<link rel="canonical" href>`. */
+  readonly canonical?: string
+  /** One `<link rel="alternate" hreflang href>` each (`x-default` included). */
+  readonly alternates?: ReadonlyArray<{
+    readonly hreflang: string
+    readonly href: string
+  }>
+  /** One `<script type="application/ld+json">` each, `JSON.stringify`d. */
+  readonly jsonLd?: ReadonlyArray<unknown>
+}
+
+export interface RouteMeta extends Head {
   readonly breadcrumb?: string
 }
 

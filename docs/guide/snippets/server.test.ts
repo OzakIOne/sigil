@@ -40,6 +40,14 @@ const notesRoute = Route.make(rootRoute, {
   loader: () => listNotes({}),
   schema: Schema.Array(Note),
   reactivityKeys: () => [key("notes")],
+  // The page's head: the server writes it in the template, the browser keeps it in sync.
+  meta: ({ data }) => ({
+    title: "Notes",
+    description: `${data?.length ?? 0} notes`,
+    canonical: "https://notes.test/notes",
+    alternates: [{ hreflang: "fr", href: "https://notes.test/fr/notes" }],
+    jsonLd: [{ "@type": "CollectionPage", name: "Notes" }],
+  }),
 })
 
 // A slow part: the page goes out without waiting for it, and it follows in the same response.
@@ -205,6 +213,9 @@ it.effect(
         fetch("/notes").then((r) => r.text()),
       )
       expect(page).toContain("<li>one</li>")
+      expect(page).toContain(
+        '<title>Notes</title><meta name="description" content="1 notes"><link rel="canonical" href="https://notes.test/notes"><link rel="alternate" hreflang="fr" href="https://notes.test/fr/notes"><script type="application/ld+json">{"@type":"CollectionPage","name":"Notes"}</script></head>',
+      )
       expect(page).toContain(
         '<form method="post" action="/_sigil/fn/addNote" enctype="application/x-www-form-urlencoded">',
       )
