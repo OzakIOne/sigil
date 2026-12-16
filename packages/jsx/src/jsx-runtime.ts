@@ -36,23 +36,30 @@ export type JsxChild = ServiceFreeChild
 
 type Accessible<A> = A | (() => A)
 
-/** A plain function that sends events; an Effect, or a function returning one, is a type error. */
+/**
+ * A plain function that sends events; an Effect, or a function returning one,
+ * is a type error. `undefined` (a wrapper's optional prop) attaches nothing.
+ */
 type EventHandlers = {
-  readonly [K in keyof GlobalEventHandlersEventMap as EventProp<K>]?: Handler<
-    GlobalEventHandlersEventMap[K]
-  >
+  readonly [K in keyof GlobalEventHandlersEventMap as EventProp<K>]?:
+    Handler<GlobalEventHandlersEventMap[K]> | undefined
 }
 
-/** Attributes accept a value or an accessor; an accessor binds the attribute fine-grained. */
+/**
+ * Attributes accept a value or an accessor; an accessor binds the attribute
+ * fine-grained. Each also takes `undefined`, so a wrapper forwards its optional
+ * props under `exactOptionalPropertyTypes`: the attribute is then absent.
+ */
 export interface HTMLAttributes extends EventHandlers {
-  readonly children?: JsxChild
+  readonly children?: JsxChild | undefined
   /** A class, an accessor of one, or a list of them (falsy entries dropped). */
-  readonly class?: Accessible<string | undefined> | ClassList
-  readonly id?: Accessible<string | undefined>
-  readonly style?: Accessible<Record<string, string | number | undefined>>
+  readonly class?: Accessible<string | undefined> | ClassList | undefined
+  readonly id?: Accessible<string | undefined> | undefined
+  readonly style?:
+    Accessible<Record<string, string | number | undefined>> | undefined
   /** A part's reactive binding from `connect`; the host normalizes it to props. */
-  readonly bind?: () => Binding
-  readonly ref?: (element: HTMLElement) => void
+  readonly bind?: (() => Binding) | undefined
+  readonly ref?: ((element: HTMLElement) => void) | undefined
   readonly [attribute: string]: unknown
 }
 

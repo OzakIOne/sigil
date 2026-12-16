@@ -77,7 +77,11 @@ function dispatch(this: Element, event: Event): void {
 const setEvent = (el: Element, type: string, value: unknown): void => {
   const slot = el as unknown as Record<string, unknown>
   const key = `$$${type}`
-  if (!(key in slot)) el.addEventListener(type, dispatch)
+  if (!(key in slot)) {
+    // No handler (an optional prop left `undefined`): no listener until one comes.
+    if (value === undefined || value === null) return
+    el.addEventListener(type, dispatch)
+  }
   slot[key] = value ?? undefined
 }
 
@@ -111,10 +115,9 @@ const setProp = (node: HostNode, key: string, value: unknown): void => {
     return
   }
   if (key === "class" || key === "className") {
-    el.setAttribute(
-      "class",
-      value === undefined || value === null ? "" : String(value),
-    )
+    // No class is no attribute, as the server prints it.
+    if (value === undefined || value === null) el.removeAttribute("class")
+    else el.setAttribute("class", String(value))
     return
   }
   if (key === "innerHTML") {
