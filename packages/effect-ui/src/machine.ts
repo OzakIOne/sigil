@@ -36,13 +36,13 @@ export const make = <M extends Machine.AnyMachine>(machine: M) => {
   const event = machine.eventSchema as unknown as Schema.Codec<E, unknown>
 
   /** This instance's running actor. */
-  class CurrentActor extends Context.Service<CurrentActor, Handle<S, E>>()(
+  const CurrentActor = Context.Service<CurrentActor<M>, Handle<S, E>>(
     `@sigil/effect-ui/${name}`,
-  ) {}
+  )
 
-  class Send extends Command.Service<Send>()(`${name}/Send`, {
+  const Send = Command.Service<Send<M>>()(`${name}/Send`, {
     args: { events: Schema.Array(event) },
-  }) {}
+  })
 
   const layer = <P>(setup: Setup<I, P>, id: string) =>
     Send.toLayer(
@@ -174,6 +174,16 @@ export const make = <M extends Machine.AnyMachine>(machine: M) => {
     view,
     send: (events: ReadonlyArray<E>) => Send.make({ events }),
   }
+}
+
+/** The identity of the service holding an instance's actor of `M`. */
+export interface CurrentActor<M> {
+  readonly _CurrentActor: M
+}
+
+/** The identity of the Command that sends events to an instance's actor of `M`. */
+export interface Send<M> {
+  readonly _Send: M
 }
 
 interface Loose<Msg> {

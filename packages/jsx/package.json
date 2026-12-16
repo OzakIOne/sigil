@@ -1,8 +1,10 @@
 {
   "name": "@sigil/jsx",
   "version": "0.0.0",
-  "private": true,
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": "./src/jsx-runtime.ts",
     "./jsx-runtime": "./src/jsx-runtime.ts",
@@ -11,5 +13,21 @@
   "dependencies": {
     "sigil": "workspace:*"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/jsx-runtime.d.ts",
+        "default": "./dist/jsx-runtime.js"
+      },
+      "./jsx-runtime": {
+        "types": "./dist/jsx-runtime.d.ts",
+        "default": "./dist/jsx-runtime.js"
+      },
+      "./jsx-dev-runtime": {
+        "types": "./dist/jsx-runtime.d.ts",
+        "default": "./dist/jsx-runtime.js"
+      }
+    }
+  }
 }

@@ -9,8 +9,8 @@
     "dev:hn": "pnpm -F @sigil/example-hackernews dev",
     "dev:todomvc": "pnpm -F @sigil/example-todomvc dev",
     "dev:solid-notes": "pnpm -F @sigil/example-solid-notes dev",
-    "build": "pnpm -r --filter './examples/*' --if-present build",
-    "check": "pnpm build && tsc --noEmit && oxlint && prettier --check . && node scripts/check-docs.mjs && node scripts/proofs.ts && node scripts/build-anywhere.ts",
+    "build": "node scripts/build-packages.ts && pnpm -r --filter \"./examples/*\" --if-present build",
+    "check": "pnpm build && tsc --noEmit && oxlint && prettier --check . && node scripts/check-docs.mjs && node scripts/proofs.ts && node scripts/build-anywhere.ts && node scripts/pack-check.ts",
     "test": "vitest run",
     "bench": "node packages/sigil/bench/signals.ts",
     "prepare": "effect-tsgo patch --typescript --no-oxlint",
@@ -30,7 +30,8 @@
     "browser:devtools": "node bench/devtools-notes.ts",
     "browser:hmr": "node bench/hmr-todos.ts",
     "browser:forms": "node bench/forms-check.ts",
-    "bench:machines": "node bench/machines.ts"
+    "bench:machines": "node bench/machines.ts",
+    "check:pack": "node scripts/pack-check.ts"
   },
   "devDependencies": {
     "@dunky.dev/state-machine": "0.3.4",

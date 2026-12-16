@@ -1,8 +1,10 @@
 {
   "name": "@sigil/effect-ui",
   "version": "0.0.0",
-  "private": true,
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": "./src/index.ts"
   },
@@ -12,5 +14,13 @@
   "peerDependencies": {
     "effect": "4.2.0"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  }
 }

@@ -184,6 +184,22 @@ and the same apps side by side in four stacks (built by `pnpm site`).
 | `packages/design/src`        | the examples' design system, built on `@sigil/style`                                                                                                              |
 | `examples/`                  | the example apps (see Examples)                                                                                                                                   |
 
+## Install
+
+Each push to `main` and each pull request publishes the packages, built to JS and declarations, to
+[pkg.pr.new](https://github.com/stackblitz-labs/pkg.pr.new): `sigil` and `@sigil/*`, with their dependencies on
+each other pinned to the same commit. Install them by commit (short SHA), pull request number or `main`:
+
+```sh
+pnpm add effect \
+  https://pkg.pr.new/neolectron/sigil/sigil@<sha> \
+  https://pkg.pr.new/neolectron/sigil/@sigil/vite@<sha>
+```
+
+Add `@sigil/jsx`, `@sigil/style`, `@sigil/kit` and the others the same way. Node loads `@sigil/vite` from
+`vite.config.ts`, and `tsc` with `skipLibCheck` reads only their declarations. `pnpm check:pack` packs every
+package and installs the tarballs into an app outside the repo to check exactly that.
+
 ## Run
 
 ```sh

@@ -1,6 +1,13 @@
 export * as Machine from "./machine-api.ts"
 export * as Actor from "./actor-api.ts"
-export { Event, State, type Variant, type Variants } from "./schema.ts"
+export {
+  type Constructors,
+  Event,
+  State,
+  type Variant,
+  type Variants,
+  type VariantsOf,
+} from "./schema.ts"
 export { simulate } from "./simulate.ts"
 export {
   anatomy,

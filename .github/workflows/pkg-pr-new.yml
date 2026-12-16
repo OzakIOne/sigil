@@ -1,0 +1,29 @@
+name: Packages
+
+# Every push to main and every pull request publishes the packages under
+# packages/ to pkg.pr.new: built JS and declarations (`publishConfig`), with
+# their `workspace:*` dependencies on each other pointing at the same commit.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/build-packages.ts
+      # The packed packages, installed into an app outside the repo: tsc, Node and vite build.
+      - run: node scripts/pack-check.ts
+      - run: pnpx pkg-pr-new publish --pnpm './packages/*'

@@ -112,7 +112,13 @@ const themed = tokens.defineSemanticTokens(
   },
 )
 
-const config: YumCSSProperties = {}
+/**
+ * Which CSS properties the preset takes, and their values: an interface, so the
+ * built declarations name it instead of spelling out yumcss's internal types.
+ */
+export interface Properties extends YumCSSProperties {}
+
+const config: Properties = {}
 const color = { $tokens: "semantic", $strict: false } as const
 const space = { $tokens: "spacing" } as const
 /** Also takes the property's keywords: `auto` for margins and offsets. */
