@@ -4,3 +4,4 @@ docs/research
 docs/dx.html
 scripts/dx/results.json
 /site
+.tmp/

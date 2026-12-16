@@ -385,8 +385,9 @@ routes with a `schema`, keyed by match id (a route's id is its place in the tree
 server drew. A server function ([fn/fn.ts](../packages/sigil/src/fn/fn.ts)) is an Effect RPC: its Schemas
 are the contract, `serverFns` serves it and runs it in place during a server render, and its answer is a
 single-flight write. Its form is a plain `POST` of the same payload, so a page works before its script runs.
-`@sigil/vite`'s `server` option serves the server entry through Effect's `NodeHttpServer` in dev and preview,
-and builds it with the client.
+`@sigil/vite`'s `server` option serves the server entry in dev and preview and builds it with the client, as
+its server handler: Effect's `NodeHttpServer` (`node`), or `HttpRouter.toWebHandler` (`web`: a Worker's
+`{ fetch }`, which dev and preview reach through a Node-to-`Request` adapter).
 
 ## 6. Verification
 

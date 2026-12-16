@@ -156,6 +156,43 @@ and `vite preview`, and its `template` is `import template from "virtual:sigil/t
 Vite's asset tags (`/// <reference types="@sigil/vite/template" />` types it). `vite build` writes
 `dist/client` and `dist/server`; `node dist/server/index.js` serves the app (on `PORT`, 3000 by default).
 
+## On Cloudflare Workers
+
+The **server handler** is what `vite build` makes of the server entry: a Node server (`server: "./src/server.ts"`,
+the same as `handler: "node"`) or a Web Fetch handler, for Workers and other platforms that answer a `Request`
+with a `Response`:
+
+```ts snippets/server.test.ts
+export const workerConfig = defineConfig({
+  plugins: [sigil({ server: { entry: "./src/server.ts", handler: "web" } })],
+})
+```
+
+The entry does not change. `vite build` writes `dist/client` and one module, `dist/server/index.js`, whose
+`export default` is `{ fetch }` (`HttpRouter.toWebHandler` of the entry's routes): every dependency is in it,
+and nothing comes from Node (no `node:` import, no `@effect/platform-node`). It does not serve files: the
+platform serves `dist/client`, here Workers Assets. Turn off their HTML handling, or `/` would get
+`dist/client/index.html`, the template, instead of the rendered page:
+
+```jsonc
+// wrangler.jsonc
+{
+  "name": "notes",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-12-16",
+  "assets": { "directory": "dist/client", "html_handling": "none" },
+}
+```
+
+`vite dev` and `vite preview` run the same `fetch` in Node: each request becomes a `Request` and the `Response`
+streams back; preview serves the files of `dist/client` first, as Workers
+Assets do.
+
+The entry's Layer is built when the module loads and kept for its life: on Workers, once per isolate.
+What it holds is per isolate too: `Live.layer()`'s invalidations reach the browsers following that isolate's live
+channel, and the `EventLog` and `Replay` record what ran there; a write served by another isolate is not seen.
+Keep shared data in a store all isolates reach (D1, KV, a Durable Object).
+
 ## The browser
 
 `start(container)` waits until the router has settled on the server's data and hydrates `RouterView()`: it

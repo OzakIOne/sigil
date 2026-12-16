@@ -3,7 +3,9 @@ import type { CssFn } from "yumcss/css"
 import { yumcssExtractVite } from "yumcss/vite"
 import { mergeConfig, type Plugin, type UserConfig } from "vite"
 import { hmrPlugin } from "./hmr.ts"
-import { serverPlugin } from "./server.ts"
+import { serverPlugin, type ServerOptions } from "./server.ts"
+
+export type { ServerOptions } from "./server.ts"
 
 /** How many entries a build input names: one for none (`index.html`) or a string. */
 const entries = (input: unknown): number =>
@@ -83,7 +85,9 @@ const stylePlugin = <P extends Preset>(css: Css<P>): Plugin =>
  * - with `server`, the app's server entry (`"./src/server.ts"`, whose
  *   `export default` is a Layer of `HttpRouter` routes) answers page requests
  *   in `vite dev` and `vite preview`, and `vite build` builds it next to the
- *   client: `node dist/server/index.js` serves the app;
+ *   client: `node dist/server/index.js` serves the app; with
+ *   `{ entry, handler: "web" }`, `dist/server/index.js` is a Web Fetch
+ *   handler, `export default { fetch }`, for Workers (`./server.ts`);
  * - in `vite dev`, hot updates: an edited component (or its machine) is
  *   rebuilt in place, its actors keep their state and the page its route
  *   data (`./hmr.ts`).
@@ -92,10 +96,22 @@ const stylePlugin = <P extends Preset>(css: Css<P>): Plugin =>
  * makes a chunk, and the router fetches it on hover with the route's data.
  */
 export const sigil = <P extends Preset>(
-  options: { readonly style?: Css<P>; readonly server?: string } = {},
+  options: {
+    readonly style?: Css<P>
+    /** The server entry: its path (a Node server), or `{ entry, handler }`. */
+    readonly server?: string | ServerOptions
+  } = {},
 ): Array<Plugin> => [
   core(),
   hmrPlugin(),
   ...(options.style === undefined ? [] : [stylePlugin(options.style)]),
-  ...(options.server === undefined ? [] : [serverPlugin(options.server)]),
+  ...(options.server === undefined
+    ? []
+    : [
+        serverPlugin(
+          typeof options.server === "string"
+            ? { entry: options.server }
+            : options.server,
+        ),
+      ]),
 ]

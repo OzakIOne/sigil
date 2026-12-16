@@ -10,6 +10,8 @@ import { useMachine, valueMachine } from "sigil/machine"
 import { History, Route, Router } from "sigil/router"
 import { Live, renderDocument, serverFns } from "sigil/server"
 import { label, role, Scene } from "sigil/test"
+import { sigil } from "@sigil/vite"
+import { defineConfig } from "vite"
 
 // api.ts: imported by the server and the browser.
 const Note = Schema.Struct({ id: Schema.Number, title: Schema.String })
@@ -149,6 +151,11 @@ export const browser = (container: HTMLElement) =>
     Layer.provide([History.layerBrowser, ServerFn.layerClient]),
     Layer.provide([FetchHttpClient.layer, Reactivity.layer]),
   )
+
+// vite.config.ts of an app on Cloudflare Workers: the same server entry, built as a Web Fetch handler.
+export const workerConfig = defineConfig({
+  plugins: [sigil({ server: { entry: "./src/server.ts", handler: "web" } })],
+})
 
 const template = `<html><head><title>notes</title></head><body><div id="app"><!--app--></div></body></html>`
 
