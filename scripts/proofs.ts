@@ -265,6 +265,11 @@ const proofs: ReadonlyArray<Proof> = [
     ],
   },
   {
+    file: "fallback-missing-service.ts",
+    line: 25,
+    errors: missing("Notes"),
+  },
+  {
     file: "router-layer-missing-service.ts",
     line: 23,
     errors: missing("Notes"),

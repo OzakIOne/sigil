@@ -15,6 +15,8 @@ const postsRoute = Route.make(rootRoute, {
   loaderDeps: ({ search }) => ({ page: search.page }),
   loader: ({ deps }) =>
     Effect.succeed([`post ${deps.page}a`, `post ${deps.page}b`]),
+  // Shown for a missing post, inside the posts page.
+  notFoundComponent: NotFound,
 })
 ```
 
@@ -52,6 +54,27 @@ a child component, pass it as a prop.
 A page body may be an Effect, like a component's; `Route.lazy(() => import("./PostPage.ts"))` loads a module
 whose default export is the page on first use.
 
+## Fallbacks
+
+A route's `pendingComponent` (shown after `pendingMs` of loading), `notFoundComponent` (a `Route.notFound()`
+here or below, or a URL no child matches) and the root's `errorComponent` are its **fallbacks**. The nearest
+one up the tree is shown, inside the layouts above. They read services like a page: `yield* Router` for the
+location, and any app service, which joins the route's services, so `Router.layer` requires it.
+
+```ts snippets/router.test.ts
+// A fallback reads services like a page: Router.layer requires Locale.
+const NotFound = component(() =>
+  Effect.gen(function* () {
+    const locale = yield* Locale
+    const router = yield* Router
+    return h.p(() => `${locale.notFound}: ${router.location().pathname}`)
+  }),
+)
+```
+
+A root given its context type (`Route.root<{ user: … }>({ … })`) infers none of its other types, so its
+fallbacks there may read the `Router` only; a child route's infer theirs.
+
 ## beforeLoad and route context
 
 `beforeLoad` runs parent to child before the loaders. It can redirect, or extend the **route context**:
@@ -68,18 +91,20 @@ whose default export is the page on first use.
 ## Running it
 
 `Router` is a service, made by the Layer `Router.layer({ root, pages })`. It requires the services of every
-page and every loader, a `History`: `History.layerBrowser` in an app (it removes its `popstate` listener when
+page, loader and fallback, a `History`: `History.layerBrowser` in an app (it removes its `popstate` listener when
 its Scope closes), `History.layerMemory(url)` in tests and on the server, and Effect's `Reactivity`
 (`Reactivity.layer` from `effect/reactivity`). A missing service is a type error where the app is assembled. A
-route that loads data must have a page, at it or below it, or `Router.layer` fails: its loader's services would
-go unchecked. `RouterView()` needs `Router`. A test gives the Layer to a scene, which provides the `History`
+route that loads data or has a fallback must have a page, at it or below it, or `Router.layer` fails: their
+services would go unchecked. `RouterView()` needs `Router`. A test gives the Layer to a scene, which provides the `History`
 and the `Reactivity`:
 
 ```ts snippets/router.test.ts
+const locale = Layer.succeed(Locale, Locale.of({ notFound: "Missing" }))
+
 const app = (url: string, user?: string) =>
   Scene.make(RouterView(), {
     url,
-    layers: [Router.layer({ root: rootRoute, pages, context: { user } })],
+    layers: [locale, Router.layer({ root: rootRoute, pages, context: { user } })],
   })
 ```
 

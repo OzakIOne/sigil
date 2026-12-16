@@ -63,7 +63,7 @@ export const SIGIL_UNCHECKED_LOADER: Diagnostic = {
   code: "SIGIL_UNCHECKED_LOADER",
   kind: "run",
   shows: "[SIGIL_UNCHECKED_LOADER]",
-  what: "A route loads data but neither it nor a route below it has a page, so its loader's services are not checked.",
+  what: "A route loads data or has a fallback (`pendingComponent`, `notFoundComponent`, `errorComponent`) but neither it nor a route below it has a page, so their services are not checked.",
   fix: "Add `Route.page(route, (match) => …)` for it or a child.",
 }
 

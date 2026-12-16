@@ -523,11 +523,16 @@ const checkPages = (
   route: AnyRoute,
   pages: ReadonlyMap<AnyRoute, unknown>,
 ): void => {
-  const loads =
-    route.options.loader !== undefined ||
-    route.options.defer !== undefined ||
-    route.options.beforeLoad !== undefined
-  if (loads && !covered(route, pages))
+  const { options } = route
+  // Its loads' and fallbacks' services are checked through the pages at or below it.
+  const needs =
+    options.loader !== undefined ||
+    options.defer !== undefined ||
+    options.beforeLoad !== undefined ||
+    options.pendingComponent !== undefined ||
+    options.notFoundComponent !== undefined ||
+    options.errorComponent !== undefined
+  if (needs && !covered(route, pages))
     throw new SigilError(
       SIGIL_UNCHECKED_LOADER,
       `Router.layer, route "${route.fullPath}"`,

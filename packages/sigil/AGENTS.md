@@ -50,7 +50,7 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
    `const run = yield* FiberSet.makeRuntime()`, then `onClick={() => void run(router.navigate(homeRoute))}`.
 7. **Services are checked by the compiler.** A component body that is an Effect reads a service with
    `yield* Tag`; the view's type `View<Tag, E, R>` carries it in `R`, and `render`, `renderTree`, `renderToString` and
-   `Router.layer` (for pages and loaders) require it. Provide one Layer to the Effect that runs them, or give a
+   `Router.layer` (for pages, loaders and route fallbacks) require it. Provide one Layer to the Effect that runs them, or give a
    subtree a service with `provideService(view, Tag, service)`. The router is the `Router` service:
    `yield* Router`. `renderUnsafe` / `renderTreeUnsafe` take only views that need no service, and JSX only
    service-free components as tags (a tag's type is always `JSX.Element`, which cannot carry a service): build
@@ -187,8 +187,9 @@ takes one too, and `href`, `navigate` and `Link` may leave it out), `retain` (se
 ({ activity: effect })`: loads not waited for, started beside the loader; the page reads each field beside the
 loader's data as an accessor of `AsyncResult`; `renderDocument` streams them, `renderPage` waits for them), `reactivityKeys` (`({ params, deps }) => [key("note", 1)]`: invalidating a key with Effect's `Reactivity` reloads
 that loader in place; an SSE carrying keys piped into `Reactivity.invalidate` gives live queries),
-`pendingComponent`, `notFoundComponent` (their only service may be `Router`, e.g. to show the missing path),
-`errorComponent` (the root's only: the app's fallback for defects and typed failures no page's `error` shows,
+`pendingComponent`, `notFoundComponent` and
+`errorComponent`, the route's fallbacks: they read services like a page (`yield* Router` for the missing path,
+any app service, which `Router.layer` then requires); `errorComponent` is the root's only: the app's fallback for defects and typed failures no page's `error` shows,
 given the `Cause`). A page's typed failures: `Route.page(route, page, { error: ({ error, cause, reset }) => … })`,
 `error` typed by the route's and its parents' `loader` / `beforeLoad` failures (a route without page passes them
 to the page below), `meta` (`title`, `breadcrumb`),
@@ -374,7 +375,7 @@ Every report starts with its code, then says where it happened (`in:`) and what 
 | `SIGIL_NO_RUNTIME` (run) | [SIGIL_NO_RUNTIME] | A component whose body is an Effect was built by `renderUnsafe` or `renderTreeUnsafe`. | Render it with `render`, `renderTree` or `mount` (scoped Effects). |
 | `SIGIL_PORT_REJECTED` (warning) | [SIGIL_PORT_REJECTED] | A message came in through a port that its `incoming` Schema does not decode (or a socket frame that is not JSON); it was dropped before any machine saw it. | Send what the port's `incoming` Schema decodes (the Schema's issue follows `in:`), or change the Schema. |
 | `SIGIL_TOOL_REJECTED` (warning) | [SIGIL_TOOL_REJECTED] | The browser refused to register a WebMCP tool (`document.modelContext.registerTool` rejected), so agents do not see it. | Read the cause: a tool of the same name registered outside sigil, or a page that is not a secure context. |
-| `SIGIL_UNCHECKED_LOADER` (run) | [SIGIL_UNCHECKED_LOADER] | A route loads data but neither it nor a route below it has a page, so its loader's services are not checked. | Add `Route.page(route, (match) => …)` for it or a child. |
+| `SIGIL_UNCHECKED_LOADER` (run) | [SIGIL_UNCHECKED_LOADER] | A route loads data or has a fallback (`pendingComponent`, `notFoundComponent`, `errorComponent`) but neither it nor a route below it has a page, so their services are not checked. | Add `Route.page(route, (match) => …)` for it or a child. |
 | `SIGIL_VIEW_OUTSIDE_RENDERER` (run) | [SIGIL_VIEW_OUTSIDE_RENDERER] | A view was built with no renderer running, for example at module top level. | Build views inside `render` or `mount`, not at module top level. |
 
 <!-- /diagnostics -->

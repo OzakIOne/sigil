@@ -115,15 +115,19 @@ export type DeferServices<Def> = Def[keyof Def] extends infer V
   : never
 
 /**
- * What a route's pending, error and not-found components may render: views
- * whose only service is the `Router` (to show the missing path, or a link
- * home), which is there wherever they render. Other services would not be
- * checked anywhere.
+ * What a route's fallbacks (its pending, error and not-found components)
+ * render: views that may need services `R`, as a page's do. The `Router` is
+ * there wherever they render (to show the missing path, or a link home); any
+ * other service joins the route's services, which `Router.layer` requires.
  */
-export type FallbackChild = Content<
-  View<string, never, Scope.Scope | Router> | string | number | true
+export type FallbackChild<R = never> = Content<
+  View<string, never, R | Scope.Scope | Router> | string | number | true
 >
-export type Component = () => FallbackChild
+/** A pending or not-found component: a fallback with no props. */
+export type Component<R = never> = () => FallbackChild<R>
+
+/** The services of a route's fallbacks, apart from those they always have. */
+export type FallbackServices<R> = Exclude<R, Scope.Scope | Router>
 
 /** A page that is loaded on first use (route-level code splitting). */
 export interface Lazy<F> {
@@ -192,6 +196,10 @@ export interface RouteOptions<
   E,
   R,
   Def = {},
+  /** The services of the pending, error and not-found components, each its own so each is inferred. */
+  PendingR = never,
+  ErrorR = never,
+  NotFoundR = never,
 > {
   /** Segment relative to the parent. Omit it for a pathless layout. */
   readonly path?: string
@@ -259,7 +267,7 @@ export interface RouteOptions<
     readonly deps: Deps
   }) => ReadonlyArray<ReactivityKey>
   /** Shown when the loader takes longer than `pendingMs`. Inherited from the parent. */
-  readonly pendingComponent?: Component
+  readonly pendingComponent?: Component<PendingR>
   /**
    * The root's only: the app's fallback for what no page's `error` shows. A
    * defect (a loader, beforeLoad or page body that died: a bug), or a typed
@@ -268,9 +276,9 @@ export interface RouteOptions<
    * navigation. A layout that wants its own fallback for its pages' defects
    * wraps its `Outlet()` in `ErrorBoundary`.
    */
-  readonly errorComponent?: (props: ErrorProps) => FallbackChild
+  readonly errorComponent?: (props: ErrorProps) => FallbackChild<ErrorR>
   /** Shown when a `NotFound` is thrown here or below, or no child matches. */
-  readonly notFoundComponent?: Component
+  readonly notFoundComponent?: Component<NotFoundR>
   readonly staleTime?: number
   readonly preloadStaleTime?: number
   readonly gcTime?: number
@@ -283,6 +291,22 @@ export interface RouteOptions<
   }) => RouteMeta
 }
 
+/** Any route's options, as the router reads them. */
+export type AnyRouteOptions = RouteOptions<
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any
+>
+
 export interface RouteMeta {
   readonly title?: string
   readonly breadcrumb?: string
@@ -294,7 +318,7 @@ export interface AnyRoute {
   readonly parent: AnyRoute | undefined
   readonly depth: number
   readonly children: Array<AnyRoute>
-  readonly options: RouteOptions<any, any, any, any, any, any, any, any, any>
+  readonly options: AnyRouteOptions
   readonly decodeParams: (
     raw: Record<string, string | undefined>,
   ) => Option.Option<Record<string, unknown>>
@@ -595,7 +619,7 @@ const positionOf = (route: AnyRoute): string =>
 
 const build = (
   parent: AnyRoute | undefined,
-  options: RouteOptions<any, any, any, any, any, any, any, any, any>,
+  options: AnyRouteOptions,
   id: string | undefined,
 ): AnyRoute => {
   const fullPath =
@@ -694,9 +718,25 @@ export const root = <
   E = never,
   R = never,
   Def extends DeferFields = {},
+  PendingR = never,
+  ErrorR = never,
+  NotFoundR = never,
 >(
   options: Omit<
-    RouteOptions<{}, FieldsType<SF>, Deps, Ctx, Own, Data, E, R, Def>,
+    RouteOptions<
+      {},
+      FieldsType<SF>,
+      Deps,
+      Ctx,
+      Own,
+      Data,
+      E,
+      R,
+      Def,
+      PendingR,
+      ErrorR,
+      NotFoundR
+    >,
     "path" | "params" | "search"
   > & {
     readonly search?: SF
@@ -707,13 +747,8 @@ export const root = <
   Simplify<Merge<Ctx, Own>>,
   Shown<Data, Def>,
   E,
-  R | DeferServices<Def>
-> =>
-  build(
-    undefined,
-    options as RouteOptions<any, any, any, any, any, any, any, any, any>,
-    "__root__",
-  ) as never
+  R | DeferServices<Def> | FallbackServices<PendingR | ErrorR | NotFoundR>
+> => build(undefined, options as AnyRouteOptions, "__root__") as never
 
 /** A child route. Params, search and context accumulate from the parent. */
 export const make = <
@@ -726,6 +761,8 @@ export const make = <
   E = never,
   R = never,
   Def extends DeferFields = {},
+  PendingR = never,
+  NotFoundR = never,
 >(
   parent: P,
   options: Omit<
@@ -738,7 +775,10 @@ export const make = <
       Data,
       E,
       R,
-      Def
+      Def,
+      PendingR,
+      never,
+      NotFoundR
     >,
     "params" | "search" | "errorComponent"
   > & { readonly params?: PF; readonly search?: SF; readonly id?: string },
@@ -748,21 +788,9 @@ export const make = <
   Simplify<Merge<ContextOf<P>, Own>>,
   Shown<Data, Def>,
   E | ErrorOf<P>,
-  R | ServicesOf<P> | DeferServices<Def>,
+  | R
+  | ServicesOf<P>
+  | DeferServices<Def>
+  | FallbackServices<PendingR | NotFoundR>,
   Simplify<ParamsInOf<P> & FieldsInput<PF>>
-> =>
-  build(
-    parent,
-    options as unknown as RouteOptions<
-      any,
-      any,
-      any,
-      any,
-      any,
-      any,
-      any,
-      any,
-      any
-    >,
-    options.id,
-  ) as never
+> => build(parent, options as unknown as AnyRouteOptions, options.id) as never

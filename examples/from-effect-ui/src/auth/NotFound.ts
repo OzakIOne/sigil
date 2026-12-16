@@ -3,8 +3,8 @@ import { styles } from "../styles.ts"
 
 /**
  * effect/ui's `NotFound` shows the path it did not find (the route union's
- * `/*` param). A sigil `notFoundComponent` must need no service, so it
- * cannot read the `Router`'s location: the path is left out.
+ * `/*` param). This port leaves the path out; a sigil `notFoundComponent`
+ * that shows it reads `(yield* Router).location()`.
  */
 export const NotFound = () =>
   h.div(

@@ -189,7 +189,7 @@ export type AnyContent = Content<
 /**
  * A child that needs no services. Components with Effect bodies (`Scope`)
  * are allowed: they run with the services of whatever renders them. JSX
- * children, route fallbacks and islands are this.
+ * children and islands are this.
  */
 export type ServiceFreeChild = Content<
   View<string, never, Scope.Scope> | string | number | true

@@ -1,10 +1,24 @@
 import { it } from "@effect/vitest"
-import { Data, Effect, Option, Schema } from "effect"
+import { Context, Data, Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { expect } from "vitest"
 import { h } from "sigil/dom"
+import { component } from "sigil/render"
 import { Link, Outlet, Route, Router, RouterView } from "sigil/router"
 import { role, Scene, text } from "sigil/test"
+
+class Locale extends Context.Service<Locale, { readonly notFound: string }>()(
+  "guide/Locale",
+) {}
+
+// A fallback reads services like a page: Router.layer requires Locale.
+const NotFound = component(() =>
+  Effect.gen(function* () {
+    const locale = yield* Locale
+    const router = yield* Router
+    return h.p(() => `${locale.notFound}: ${router.location().pathname}`)
+  }),
+)
 
 const rootRoute = Route.root<{ readonly user: string | undefined }>({
   notFoundComponent: () => h.p("Not found"),
@@ -20,6 +34,8 @@ const postsRoute = Route.make(rootRoute, {
   loaderDeps: ({ search }) => ({ page: search.page }),
   loader: ({ deps }) =>
     Effect.succeed([`post ${deps.page}a`, `post ${deps.page}b`]),
+  // Shown for a missing post, inside the posts page.
+  notFoundComponent: NotFound,
 })
 
 const postRoute = Route.make(postsRoute, {
@@ -29,7 +45,10 @@ const postRoute = Route.make(postsRoute, {
     context.user === undefined
       ? Effect.fail(Route.redirect(loginRoute))
       : Effect.succeed({ reader: context.user }),
-  loader: ({ params }) => Effect.succeed({ title: `Post ${params.id}` }),
+  loader: ({ params }) =>
+    params.id > 100
+      ? Effect.fail(Route.notFound())
+      : Effect.succeed({ title: `Post ${params.id}` }),
 })
 
 const loginRoute = Route.make(rootRoute, { path: "login" })
@@ -86,10 +105,15 @@ const pages = [
   ),
 ]
 
+const locale = Layer.succeed(Locale, Locale.of({ notFound: "Missing" }))
+
 const app = (url: string, user?: string) =>
   Scene.make(RouterView(), {
     url,
-    layers: [Router.layer({ root: rootRoute, pages, context: { user } })],
+    layers: [
+      locale,
+      Router.layer({ root: rootRoute, pages, context: { user } }),
+    ],
   })
 
 it.effect("nested routes render inside their layout's Outlet", () =>
@@ -113,6 +137,16 @@ it.effect("a retained search field stays in links below its route", () =>
     )
     yield* scene.expectUrl("/posts/3?page=2")
   }).pipe(Effect.scoped),
+)
+
+it.effect(
+  "a missing post shows the nearest notFoundComponent, with its services",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* app("/posts/404", "ada")
+      yield* scene.expect(text(/^post 1a/)).toBeVisible
+      yield* scene.expect(text(/^Missing/)).toHaveText("Missing: /posts/404")
+    }).pipe(Effect.scoped),
 )
 
 it.effect("beforeLoad redirects", () =>

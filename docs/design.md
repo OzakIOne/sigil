@@ -158,8 +158,9 @@ an Effect adds its own `R` and `Scope`, and `h`, `For` and `Show` collect the `R
 (`ServicesOf`). `render`, `mount`, `renderTree` and `renderToString` are Effects that require `R`, so a missing
 service fails to compile where the app is assembled, not when the view is built. The `Unsafe` forms run
 outside Effect and accept only views with no service. JSX has one element type and cannot carry `R`, so it
-accepts only service-free components (`ServiceFreeChild`); route fallbacks and islands are the same, because
-nothing would check their services.
+accepts only service-free components (`ServiceFreeChild`); islands are the same, because nothing would
+check their services. A route's fallbacks (pending, not found, error) may need services: they join the
+route's, which `Router.layer` requires, like its page's and loaders'.
 
 ## 3. Machines: zag's split, state-owned work
 
