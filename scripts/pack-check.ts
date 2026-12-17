@@ -37,6 +37,7 @@ interface Manifest {
   readonly name: string
   readonly version: string
   readonly publishConfig?: { readonly exports?: Record<string, unknown> }
+  readonly files?: ReadonlyArray<string>
   readonly devDependencies?: Record<string, string>
 }
 const read = (file: string): Manifest =>
@@ -57,12 +58,22 @@ try {
   const manifests = readdirSync(packagesDir)
     .filter((name) => existsSync(join(packagesDir, name, "package.json")))
     .map((name) => {
+      const manifest = read(join(packagesDir, name, "package.json"))
+      // `exports` point at `src/` inside the repo; git-hosted installs pack
+      // only the `files` entries, so shipping `src` keeps that path working.
+      if (
+        manifest.files?.includes("src") !== true ||
+        manifest.files.includes("dist") !== true
+      )
+        throw new Error(
+          `${manifest.name}: package.json files must include both src and dist`,
+        )
       run(
         "pnpm",
         ["pack", "--pack-destination", tarballs],
         join(packagesDir, name),
       )
-      return read(join(packagesDir, name, "package.json"))
+      return manifest
     })
   const tarball = (manifest: Manifest) =>
     `file:${join(tarballs, `${manifest.name.replace("@", "").replace("/", "-")}-${manifest.version}.tgz`)}`
