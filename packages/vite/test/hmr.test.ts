@@ -80,6 +80,11 @@ import { h } from "sigil/dom"
 export const Vendored = () => h.p(${JSON.stringify(text)})
 `
 
+const badge = (text: string) => `
+import { h } from "sigil/dom"
+export const Badge = () => h.strong(${JSON.stringify(text)})
+`
+
 const main = `
 import { Effect } from "effect"
 import { render } from "sigil/dom"
@@ -89,13 +94,14 @@ import { title } from "./settings.ts"
 import { Banner, bannerText } from "./Banner.ts"
 import { Footer } from "./Footer.ts"
 import { Vendored } from "./vendor/sigil/fake/src/Vendored.ts"
+import { Badge } from "./packages/ui/src/Badge.ts"
 
 const runs = (globalThis.__sigilRuns = (globalThis.__sigilRuns ?? 0) + 1)
 document.body.innerHTML = '<div id="app"></div>'
 Effect.runFork(
   Effect.scoped(
     Effect.andThen(
-      render(h.main({ "data-runs": String(runs), title, "aria-label": bannerText }, Counter(), Banner(), Footer(), Vendored()), document.getElementById("app")),
+      render(h.main({ "data-runs": String(runs), title, "aria-label": bannerText }, Counter(), Banner(), Footer(), Vendored(), Badge()), document.getElementById("app")),
       Effect.never,
     ),
   ),
@@ -136,6 +142,11 @@ describe("hot updates in vite dev", () => {
       JSON.stringify({ name: "@sigil/fake", private: true, type: "module" }),
     )
     write("vendor/sigil/fake/src/Vendored.ts", vendored("first vendored"))
+    write(
+      "packages/ui/package.json",
+      JSON.stringify({ name: "@app/ui", private: true, type: "module" }),
+    )
+    write("packages/ui/src/Badge.ts", badge("first badge"))
     write("main.ts", main)
     server = await createServer({
       root: dir,
@@ -216,6 +227,14 @@ describe("hot updates in vite dev", () => {
     expect((globalThis as { __sigilRuns?: number }).__sigilRuns).toBe(1)
   })
 
+  it("a component in a workspace package of the app is updated in place", async () => {
+    write("packages/ui/src/Badge.ts", badge("second badge"))
+    await vi.waitFor(() => expect(shown("strong")).toBe("second badge"), {
+      timeout: 5000,
+    })
+    expect((globalThis as { __sigilRuns?: number }).__sigilRuns).toBe(1)
+  })
+
   it("an edit nothing accepts reloads the app", async () => {
     write("settings.ts", settings("second"))
     // The module that starts the app runs again (a browser would load a fresh page).
@@ -235,13 +254,61 @@ describe("hot updates in vite dev", () => {
     )
   }, 40_000)
 
-  it("a component in a nested workspace package is not transformed and reloads the app", async () => {
+  it("a component in a vendored sigil package is not transformed and reloads the app", async () => {
     write("vendor/sigil/fake/src/Vendored.ts", vendored("second vendored"))
     await vi.waitFor(
       () =>
         expect((globalThis as { __sigilRuns?: number }).__sigilRuns).toBe(4),
       { timeout: 30_000 },
     )
+  }, 40_000)
+})
+
+describe("sigil vendored under the app's root", () => {
+  it("loads when `sigil/hmr` is the first module imported", async () => {
+    // Vite resolves links to real paths, and macOS's temporary directory is one.
+    const root = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "sigil-vendored-")),
+    )
+    const source = path.join(repo, "packages/sigil")
+    const vendor = path.join(root, "vendor/sigil")
+    fs.cpSync(path.join(source, "src"), path.join(vendor, "src"), {
+      recursive: true,
+    })
+    fs.copyFileSync(
+      path.join(source, "package.json"),
+      path.join(vendor, "package.json"),
+    )
+    fs.mkdirSync(path.join(root, "node_modules"))
+    fs.symlinkSync(vendor, path.join(root, "node_modules/sigil"))
+    fs.symlinkSync(
+      fs.realpathSync(path.join(repo, "node_modules/effect")),
+      path.join(root, "node_modules/effect"),
+    )
+    const vendoredServer = await createServer({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [sigil()],
+    })
+    const vendoredRunner = createServerModuleRunner(
+      vendoredServer.environments.ssr,
+      { hmr: { logger: false } },
+    )
+    try {
+      const hmr = await vendoredRunner.import("sigil/hmr")
+      expect(hmr.registry).toBeTypeOf("function")
+      // The vendored copy was loaded, not the workspace's.
+      expect(
+        vendoredServer.environments.ssr.moduleGraph.getModulesByFile(
+          path.join(vendor, "src/hmr/index.ts"),
+        )?.size,
+      ).toBe(1)
+    } finally {
+      await vendoredRunner.close()
+      await vendoredServer.close()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
   }, 40_000)
 })
 

@@ -173,14 +173,22 @@ const versionOf = (file: string) => {
   }
 }
 
-/** Whether `id` belongs to the app's own package under `root`, not a nested workspace package. */
-const owns = (root: string, id: string): boolean => {
+/** Whether `id` is a module of sigil itself, vendored under the app's `root`. */
+const isSigil = (root: string, id: string): boolean => {
   let dir = path.dirname(id)
   while (dir.startsWith(root + path.sep)) {
-    if (fs.existsSync(path.join(dir, "package.json"))) return dir === root
+    const manifest = path.join(dir, "package.json")
+    if (fs.existsSync(manifest)) {
+      const { name } = JSON.parse(fs.readFileSync(manifest, "utf8")) as {
+        readonly name?: string
+      }
+      // A manifest without a name only sets `type` for its directory.
+      if (name !== undefined)
+        return name === "sigil" || name.startsWith("@sigil/")
+    }
     dir = path.dirname(dir)
   }
-  return true
+  return false
 }
 
 /** Longer than the watcher's throttle of `change` events per file (50 ms). */
@@ -188,7 +196,8 @@ const recheckMs = 60
 
 /**
  * The hot update plugin: in `vite dev` only, for the modules under the
- * app's root (not its dependencies). It turns on Vite's
+ * app's root (not its dependencies, nor a copy of sigil vendored there,
+ * which `sigil/hmr` itself is part of). It turns on Vite's
  * `experimental.hmrPartialAccept`, unless the config sets it, so a module
  * accepts the update of its components alone.
  */
@@ -231,7 +240,7 @@ export const hmrPlugin = (): Plugin => {
         id.includes("/node_modules/") ||
         !script.test(id) ||
         !id.startsWith(root + path.sep) ||
-        !owns(root, id) ||
+        isSigil(root, id) ||
         code.includes("import.meta.hot")
       )
         return undefined
