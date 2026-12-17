@@ -612,7 +612,7 @@ importers:
         specifier: workspace:*
         version: link:../style
       effect:
-        specifier: 4.2.0
+        specifier: ^4.2.0
         version: 4.2.0
       sigil:
         specifier: workspace:*
@@ -624,7 +624,7 @@ importers:
   packages/effect-ui:
     dependencies:
       effect:
-        specifier: 4.2.0
+        specifier: ^4.2.0
         version: 4.2.0
       sigil:
         specifier: workspace:*
@@ -639,7 +639,7 @@ importers:
   packages/kit:
     dependencies:
       effect:
-        specifier: 4.2.0
+        specifier: ^4.2.0
         version: 4.2.0
       sigil:
         specifier: workspace:*
@@ -648,7 +648,7 @@ importers:
   packages/react:
     dependencies:
       effect:
-        specifier: 4.2.0
+        specifier: ^4.2.0
         version: 4.2.0
       react:
         specifier: 19.3.1
@@ -660,13 +660,13 @@ importers:
   packages/sigil:
     dependencies:
       effect:
-        specifier: 4.2.0
+        specifier: ^4.2.0
         version: 4.2.0
 
   packages/style:
     dependencies:
       vite:
-        specifier: 8.3.8
+        specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.12)
       yumcss:
         specifier: 0.2.1
@@ -679,7 +679,7 @@ importers:
   packages/terminal:
     dependencies:
       effect:
-        specifier: 4.2.0
+        specifier: ^4.2.0
         version: 4.2.0
       sigil:
         specifier: workspace:*
@@ -694,7 +694,7 @@ importers:
         specifier: 0.148.0
         version: 0.148.0
       vite:
-        specifier: 8.3.8
+        specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.12)
       yumcss:
         specifier: 0.2.1
