@@ -75,6 +75,11 @@ export const footerNote = "unused"
 export const Footer = () => h.footer(${JSON.stringify(text)})
 `
 
+const vendored = (text: string) => `
+import { h } from "sigil/dom"
+export const Vendored = () => h.p(${JSON.stringify(text)})
+`
+
 const main = `
 import { Effect } from "effect"
 import { render } from "sigil/dom"
@@ -83,13 +88,14 @@ import { Counter } from "./Counter.ts"
 import { title } from "./settings.ts"
 import { Banner, bannerText } from "./Banner.ts"
 import { Footer } from "./Footer.ts"
+import { Vendored } from "./vendor/sigil/fake/src/Vendored.ts"
 
 const runs = (globalThis.__sigilRuns = (globalThis.__sigilRuns ?? 0) + 1)
 document.body.innerHTML = '<div id="app"></div>'
 Effect.runFork(
   Effect.scoped(
     Effect.andThen(
-      render(h.main({ "data-runs": String(runs), title, "aria-label": bannerText }, Counter(), Banner(), Footer()), document.getElementById("app")),
+      render(h.main({ "data-runs": String(runs), title, "aria-label": bannerText }, Counter(), Banner(), Footer(), Vendored()), document.getElementById("app")),
       Effect.never,
     ),
   ),
@@ -102,9 +108,11 @@ let runner: ModuleRunner
 
 /** Writes `file` in one step (a rename), so the watcher never reads it half written. */
 const write = (file: string, code: string) => {
-  const temp = path.join(dir, `.${file}.tmp`)
+  const target = path.join(dir, file)
+  const temp = path.join(path.dirname(target), `.${path.basename(target)}.tmp`)
+  fs.mkdirSync(path.dirname(target), { recursive: true })
   fs.writeFileSync(temp, code)
-  fs.renameSync(temp, path.join(dir, file))
+  fs.renameSync(temp, target)
 }
 
 const shown = (selector: string) =>
@@ -123,6 +131,11 @@ describe("hot updates in vite dev", () => {
     write("settings.ts", settings("first"))
     write("Banner.ts", banner("hello"))
     write("Footer.ts", footer("first footer"))
+    write(
+      "vendor/sigil/fake/package.json",
+      JSON.stringify({ name: "@sigil/fake", private: true, type: "module" }),
+    )
+    write("vendor/sigil/fake/src/Vendored.ts", vendored("first vendored"))
     write("main.ts", main)
     server = await createServer({
       root: dir,
@@ -218,6 +231,15 @@ describe("hot updates in vite dev", () => {
     await vi.waitFor(
       () =>
         expect((globalThis as { __sigilRuns?: number }).__sigilRuns).toBe(3),
+      { timeout: 30_000 },
+    )
+  }, 40_000)
+
+  it("a component in a nested workspace package is not transformed and reloads the app", async () => {
+    write("vendor/sigil/fake/src/Vendored.ts", vendored("second vendored"))
+    await vi.waitFor(
+      () =>
+        expect((globalThis as { __sigilRuns?: number }).__sigilRuns).toBe(4),
       { timeout: 30_000 },
     )
   }, 40_000)

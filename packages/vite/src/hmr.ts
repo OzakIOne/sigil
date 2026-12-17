@@ -173,6 +173,16 @@ const versionOf = (file: string) => {
   }
 }
 
+/** Whether `id` belongs to the app's own package under `root`, not a nested workspace package. */
+const owns = (root: string, id: string): boolean => {
+  let dir = path.dirname(id)
+  while (dir.startsWith(root + path.sep)) {
+    if (fs.existsSync(path.join(dir, "package.json"))) return dir === root
+    dir = path.dirname(dir)
+  }
+  return true
+}
+
 /** Longer than the watcher's throttle of `change` events per file (50 ms). */
 const recheckMs = 60
 
@@ -221,6 +231,7 @@ export const hmrPlugin = (): Plugin => {
         id.includes("/node_modules/") ||
         !script.test(id) ||
         !id.startsWith(root + path.sep) ||
+        !owns(root, id) ||
         code.includes("import.meta.hot")
       )
         return undefined
