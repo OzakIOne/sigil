@@ -18,3 +18,4 @@ follow the [glossary](../glossary.md).
     WebSockets, recording and time travel, flags
 11. [Server](11-server.md): server rendering, server functions and forms that work without JavaScript, `start`
 12. [Devtools](12-devtools.md): the in-page panel in `vite dev`: actors, event log, router, diagnostics, timeline
+13. [Translations](13-i18n.md): typed catalogs in each locale, plurals with exact branches, the locale of a URL or a request
