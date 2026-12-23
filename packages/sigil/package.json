@@ -26,7 +26,8 @@
     "./webmcp": "./src/webmcp/index.ts",
     "./test": "./src/test/index.ts",
     "./port": "./src/port/index.ts",
-    "./fn": "./src/fn/index.ts"
+    "./fn": "./src/fn/index.ts",
+    "./i18n": "./src/i18n/index.ts"
   },
   "peerDependencies": {
     "effect": "4.2.0"
@@ -118,6 +119,10 @@
       "./fn": {
         "types": "./dist/fn/index.d.ts",
         "default": "./dist/fn/index.js"
+      },
+      "./i18n": {
+        "types": "./dist/i18n/index.d.ts",
+        "default": "./dist/i18n/index.js"
       }
     }
   }

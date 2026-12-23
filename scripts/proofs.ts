@@ -48,6 +48,21 @@ const missing = (service: string): ReadonlyArray<Expected> => [
 
 const proofs: ReadonlyArray<Proof> = [
   {
+    file: "i18n-locale-lacks-a-key.ts",
+    line: 9,
+    errors: [
+      {
+        code: "TS2322",
+        text: "Property 'empty' is missing in type '{ title: \"Leçons\"; }'",
+      },
+    ],
+  },
+  {
+    file: "i18n-placeholder-without-value.ts",
+    line: 10,
+    errors: [{ code: "TS2554", text: "Expected 2 arguments, but got 1." }],
+  },
+  {
     file: "port-request-unhandled-timeout.ts",
     line: 17,
     errors: [
